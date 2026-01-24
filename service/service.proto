@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+package app.henrix.treble.pi;
+
+message Coordinate {
+  double x = 1;
+  double y = 2;
+}
+
+message Line {
+  Coordinate a = 1;
+  Coordinate b = 2;
+}
+
+message Corner {
+  string     name        = 1;
+  Coordinate image_coord = 2;
+}
+
+message BoardConfig {
+  repeated Corner corners = 2;
+}
+
+enum Multiplicity {
+  MISS   = 0;
+  SINGLE = 1;
+  DOUBLE = 2;
+  TREBLE = 3;
+}
+
+enum Field {
+  MISSFIELD  = 0;
+  ONE        = 1;
+  TWO        = 2;
+  THREE      = 3;
+  FOUR       = 4;
+  FIVE       = 5;
+  SIX        = 6;
+  SEVEN      = 7;
+  EIGHT      = 8;
+  NINE       = 9;
+  TEN        = 10;
+  ELEVEN     = 11;
+  TWELVE     = 12;
+  THIRTEEN   = 13;
+  FOURTEEN   = 14;
+  FIFTEEN    = 15;
+  SIXTEEN    = 16;
+  SEVENTEEN  = 17;
+  EIGHTEEN   = 18;
+  NINETEEN   = 19;
+  TWENTY     = 20;
+  SINGLEBULL = 25;
+}
+
+message SingleDartScore {
+  Multiplicity multiplicity = 1;
+  Field        field        = 2;
+  Coordinate   coords       = 3;
+}
+
+message ConnectRequest {}
+
+enum StatusType {
+  FAIL    = 0;
+  SUCCESS = 1;
+}
+
+message ConfigStatus {
+  StatusType status      = 1;
+  string     status_text = 2;
+}
+
+message GetBoardConfigMessage {
+
+}
+
+service TrebleService {
+  rpc GetBoardConfig(GetBoardConfigMessage) returns  (BoardConfig){}
+  rpc SetBoardConfig(BoardConfig) returns (ConfigStatus) {}
+  rpc StreamScores(ConnectRequest) returns (stream SingleDartScore) {}
+}
