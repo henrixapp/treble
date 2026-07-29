@@ -1,16 +1,24 @@
 import logging
 from concurrent import futures
-from service import service_pb2, service_pb2_grpc
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+try:
+    from service import service_pb2, service_pb2_grpc
+except ImportError:
+    import service_pb2, service_pb2_grpc
+
 import grpc
 import cv2
 import asyncio
 import numpy as np
 import time
-import sys
 import threading
 from board_manager import BoardManager
 from zeroconf import ServiceInfo, Zeroconf
 import socket
+
 
 logging.basicConfig(
     level=logging.DEBUG, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -112,8 +120,7 @@ def serve(board_manager):
     server.wait_for_termination()
 
 
-if __name__ == "__main__":
-    # Use the function from the previous block
+def main():
     mdns_thread = threading.Thread(target=broadcast_service, daemon=True)
     mdns_thread.start()
     board_manager = BoardManager(logger, [int(i) for i in sys.argv[1:]])
@@ -122,8 +129,7 @@ if __name__ == "__main__":
     server_thread.start()
 
     board_manager.process()
-    # while True:
-    #     res = input("Score:")
-    #     mult = input("Multi:")
-    #     score = service_pb2.SingleDartScore(field=int(res),multiplicity=int(mult))
-    #     board_manager.queue.put(score)
+
+
+if __name__ == "__main__":
+    main()

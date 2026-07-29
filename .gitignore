@@ -1,2 +1,9 @@
 MODULE.bazel.lock
 bazel-*
+result
+result-*
+dist/
+build/
+*.egg-info
+__pycache__/
+

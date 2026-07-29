@@ -1,8 +1,15 @@
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 import grpc
 import time
-from service import service_pb2
-from service import service_pb2_grpc
+try:
+    from service import service_pb2, service_pb2_grpc
+except ImportError:
+    import service_pb2, service_pb2_grpc
 import numpy as np
+
 
 positions = {
     "outside1to20": np.array([935, 594]),
@@ -103,5 +110,10 @@ def run():
             print(f"Stream response: {r}")
 
 
-if __name__ == "__main__":
+def main():
     run()
+
+
+if __name__ == "__main__":
+    main()
+

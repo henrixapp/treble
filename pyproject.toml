@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "treble"
+version = "0.1.0"
+description = "Computer vision dartboard scoring gRPC server for Raspberry Pi"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "grpcio",
+    "protobuf",
+    "numpy",
+    "opencv-python",
+    "scikit-learn",
+    "scipy",
+    "threadpoolctl",
+    "joblib",
+    "ifaddr",
+    "zeroconf",
+]
+
+[project.scripts]
+treble = "service.server:main"
+treble-client = "service.client:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["service*"]
