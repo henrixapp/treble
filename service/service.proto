@@ -88,9 +88,63 @@ message CameraImage {
   int32 cam_id=1;
   Picture image = 2;
 }
+
+message SystemStatus {
+  enum State {
+    UNINITIALIZED = 0;
+    IDLE = 1;
+    MOTION_DETECTED = 2;
+    PROCESSING_DART = 3;
+    CALIBRATING = 4;
+    ERROR = 5;
+  }
+  State state = 1;
+  float system_fps = 2;
+  repeated CameraStatus camera_statuses = 3;
+  string message = 4;
+  int64 timestamp_ms = 5;
+}
+
+message CameraStatus {
+  int32 cam_id = 1;
+  bool connected = 2;
+  float fps = 3;
+  int32 dropped_frames = 4;
+}
+
+message CvDebugEvent {
+  string event_id = 1;
+  int64 timestamp_ms = 2;
+  string stage_name = 3;
+  repeated CameraRay camera_rays = 4;
+  Coordinate calculated_3d_point = 5;
+  Coordinate board_2d_point = 6;
+  float confidence = 7;
+  string debug_image_id = 8;
+}
+
+message CameraRay {
+  int32 cam_id = 1;
+  Coordinate origin = 2;
+  Coordinate direction = 3;
+  Line projected_line = 4;
+}
+
+message DebugImageRequest {
+  string image_id = 1;
+}
+
+message StreamCvDebugRequest {
+  bool include_motion_events = 1;
+  bool include_triangulation = 2;
+}
+
 service TrebleService {
-  rpc GetBoardConfig(GetBoardConfigMessage) returns  (BoardConfig){}
+  rpc GetBoardConfig(GetBoardConfigMessage) returns (BoardConfig) {}
   rpc SetBoardConfig(BoardConfig) returns (ConfigStatus) {}
   rpc StreamScores(ConnectRequest) returns (stream SingleDartScore) {}
-  rpc GetCameraPicture(CameraImageRequest) returns (CameraImage){}
+  rpc StreamSystemStatus(ConnectRequest) returns (stream SystemStatus) {}
+  rpc StreamCvDebug(StreamCvDebugRequest) returns (stream CvDebugEvent) {}
+  rpc GetCameraPicture(CameraImageRequest) returns (CameraImage) {}
+  rpc GetDebugImage(DebugImageRequest) returns (CameraImage) {}
 }

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { CameraConfig, Corner, CORNER_NAMES, BoardConfig } from '../types/service';
 import { trebleClient } from '../client';
 import { Save, RefreshCw, Crosshair } from 'lucide-react';
+import { imageToDataUrl } from '../utils/imageUtils';
 
 export const CameraCalibrator: React.FC = () => {
   const [selectedCam, setSelectedCam] = useState<number>(0);
@@ -30,15 +31,7 @@ export const CameraCalibrator: React.FC = () => {
 
     // 2. Fetch Camera Image
     const imgData = await trebleClient.getCameraPicture(camId);
-    if (imgData.image && imgData.image.data && imgData.image.data.length > 0) {
-      const dataStr =
-        typeof imgData.image.data === 'string'
-          ? imgData.image.data
-          : btoa(String.fromCharCode.apply(null, Array.from(imgData.image.data)));
-      setImageSrc(`data:image/${imgData.image.encoding};base64,${dataStr}`);
-    } else {
-      setImageSrc(null);
-    }
+    setImageSrc(imageToDataUrl(imgData.image));
   };
 
   // Draw camera frame & corner markers on canvas

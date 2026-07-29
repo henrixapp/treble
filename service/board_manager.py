@@ -2,7 +2,8 @@ import time
 from utils import darts
 from utils.fs import load_file_np, save_file_np, load_file_json, save_file_json
 from utils.darts import coords_to_score
-from utils.queue import OneInputQueue
+from utils.queue import TopicBroadcaster, OneInputQueue
+from utils.debug_storage import save_debug_frame
 from service import service_pb2
 import settings
 import cv2
@@ -43,11 +44,18 @@ class DartCamera(object):
             }
         else:
             logger.error(f"CAMERA {cam_id} failed")
-        self.camera_matrix = load_file_np(f"{settings.CONFIG_DIR}/cam{cam_id}.mtx.npy")
-        self.dist_coeffs = load_file_np(f"{settings.CONFIG_DIR}/cam{cam_id}.dist.npy")
-        self.tvec = load_file_np(f"{settings.CONFIG_DIR}/cam{cam_id}.tvec.npy")[0]
-        self.rvec = load_file_np(f"{settings.CONFIG_DIR}/cam{cam_id}.rvec.npy")[0]
+        self.camera_matrix = load_file_np(
+            f"{settings.CONFIG_DIR}/cam{cam_id}.mtx.npy"
+        )
+        self.dist_coeffs = load_file_np(
+            f"{settings.CONFIG_DIR}/cam{cam_id}.dist.npy"
+        )
+        tvec_raw = load_file_np(f"{settings.CONFIG_DIR}/cam{cam_id}.tvec.npy")
+        rvec_raw = load_file_np(f"{settings.CONFIG_DIR}/cam{cam_id}.rvec.npy")
+        self.tvec = tvec_raw[0] if tvec_raw is not None else None
+        self.rvec = rvec_raw[0] if rvec_raw is not None else None
         self.current_dart_line = None
+        self.last_debug_image_id = ""
         self.configured = (
             self.camera_matrix is not None and self.dist_coeffs is not None
         )
@@ -64,6 +72,8 @@ class DartCamera(object):
         return frame
 
     def debug_image(self):
+        if self.data["frame"] is None:
+            return ""
         img = self.data["frame"].copy()
         if self.current_dart_line is not None:
             cv2.line(
@@ -73,7 +83,7 @@ class DartCamera(object):
                 (255, 0, 255),
                 3,
             )
-        if self.camera_matrix is not None:
+        if self.camera_matrix is not None and self.rvec is not None and self.tvec is not None:
             angle = 9
             points = [np.array([0.0, 0.0, 0])]
             for j in range(20):
@@ -90,7 +100,6 @@ class DartCamera(object):
                 self.dist_coeffs,
             )
             for j in range(20):
-
                 cv2.line(
                     img,
                     img_points[0].ravel().astype(np.int32),
@@ -98,62 +107,53 @@ class DartCamera(object):
                     (124, 24, 124),
                     3,
                 )
-                # cv2.putText(
-                #     img,
-                # )
 
+        if not os.path.exists(settings.DEBUG_DIR):
+            os.makedirs(settings.DEBUG_DIR, exist_ok=True)
         cv2.imwrite(f"{settings.DEBUG_DIR}/cam_{self.cam_id}.png", img)
-        cv2.imwrite(
-            f"{settings.DEBUG_DIR}/cam_{self.cam_id}.delta.png",
-            self.data["frame_delta"],
-        )
+        if self.data["frame_delta"] is not None:
+            cv2.imwrite(
+                f"{settings.DEBUG_DIR}/cam_{self.cam_id}.delta.png",
+                self.data["frame_delta"],
+            )
+
+        img_id = save_debug_frame(img, prefix=f"cam_{self.cam_id}")
+        self.last_debug_image_id = img_id
+        return img_id
 
     def get_projection_matrix(self):
-        # 1. Convert the rotation vector (rvec) to a 3x3 rotation matrix (R)
         R, _ = cv2.Rodrigues(self.rvec)
-
-        # 2. Form the 3x4 Extrinsic Matrix [R|t]
-        # np.hstack stacks arrays horizontally
         Extrinsic_Matrix = np.hstack((R, self.tvec))
-
-        # 3. Compute the 3x4 Projection Matrix P = K * [R|t]
         P = self.camera_matrix @ Extrinsic_Matrix
-
         return P
 
     def detect_motion(self):
-        """ "
-        Performs motion detection logic for a single camera and updates its status.
-        """
         current_frame = self.get_image()
         self.data["frame"] = current_frame
-        # 1. Preprocess current frame
+        if current_frame is None:
+            return 0, 0.0, False, False
+
         gray_current = cv2.cvtColor(current_frame, cv2.COLOR_BGR2GRAY)
         gray_current = cv2.GaussianBlur(gray_current, (21, 21), 0)
         prev_gray = self.data["prev_gray"]
         total_pixels = current_frame.shape[0] * current_frame.shape[1]
 
-        if current_frame is None or prev_gray is None or total_pixels == 0:
-
+        if prev_gray is None or total_pixels == 0:
             self.data["prev_gray"] = gray_current
             return 0, 0.0, False, False
 
-        # 2. Compute difference and threshold
         frame_delta = cv2.absdiff(prev_gray, gray_current)
-        # Threshold: Pixels with difference > 30 are considered changed
         thresh = cv2.threshold(frame_delta, 30, 255, cv2.THRESH_BINARY)[1]
-        thresh = cv2.dilate(thresh, None, iterations=2)  # Fill in holes
+        thresh = cv2.dilate(thresh, None, iterations=2)
 
-        # 3. Calculate metrics
         changed_pixels = cv2.countNonZero(thresh)
         percent_change = (changed_pixels / total_pixels) * 100
 
-        # 4. Check criteria
         is_motion = (changed_pixels > settings.MIN_PIXEL_CHANGE) and (
             percent_change < settings.MAX_PERCENT_CHANGE
         )
         is_over_motion = settings.MAX_PERCENT_CHANGE < percent_change
-        # 5. Update global state for next iteration
+
         if is_motion and not is_over_motion:
             self.data["frame_delta"] = frame_delta
             return changed_pixels, percent_change, is_motion, is_over_motion
@@ -165,14 +165,13 @@ class DartCamera(object):
     def clear_camera(self):
         current_frame = self.get_image()
         self.data["frame"] = current_frame
-        # 1. Preprocess current frame
-        gray_current = cv2.cvtColor(current_frame, cv2.COLOR_BGR2GRAY)
-        gray_current = cv2.GaussianBlur(gray_current, (21, 21), 0)
-        self.data["prev_gray"] = gray_current
+        if current_frame is not None:
+            gray_current = cv2.cvtColor(current_frame, cv2.COLOR_BGR2GRAY)
+            gray_current = cv2.GaussianBlur(gray_current, (21, 21), 0)
+            self.data["prev_gray"] = gray_current
 
     def detect_dart(self):
         delta = self.data["frame_delta"]
-        # TODO: idea dynamic thresholding
         _, thresh = cv2.threshold(
             delta, settings.MIN_DART_DELTA_THRESHOLD, 255, cv2.THRESH_BINARY
         )
@@ -181,23 +180,19 @@ class DartCamera(object):
             return
         y_coords, x_coords = np.where(thresh > 0)
         points = np.column_stack((x_coords, y_coords))
-        # 2. Grid Downsampling (The "Density Fix")
-        # Change 'grid_size' to control how much you "thin out" the dense areas
         grid_size = 4
-        # This rounds coordinates to the nearest 'grid_size' and keeps unique ones
         downsampled_points = np.unique((points // grid_size) * grid_size, axis=0)
         if len(downsampled_points) < 2:
             return
         pca = PCA(n_components=1)
 
         pca.fit(downsampled_points)
-        # Calculate the start and end of the line for visualization
         mean = pca.mean_
         direction = pca.components_[0]
         projected = pca.transform(points)
         p1 = mean + projected.min() * direction
         p2 = mean + projected.max() * direction
-        self.logger.debug(f"{(self.cam_id,p1,p2)}")
+        self.logger.debug(f"{(self.cam_id, p1, p2)}")
         self.current_dart_line = [p1, p2]
         self.debug_image()
 
@@ -241,9 +236,7 @@ class DartCamera(object):
                 self.rvec = rvecs[0]
                 self.dist_coeffs = dist
                 return True
-            # get new camera coords
         if len(corners) > 5:
-            # Ensure points are in the correct format (required by some solvePnP flags)
             objectPoints = np.array([darts.corner_positions[c.name] for c in corners])
             imagePoints = np.array(
                 [[corner.image_coord.x, corner.image_coord.y] for corner in corners]
@@ -251,7 +244,6 @@ class DartCamera(object):
             objectPoints = objectPoints.astype(np.float32)
             imagePoints = imagePoints.astype(np.float32)
 
-            # Perform PnP
             success, rvec, tvec = cv2.solvePnP(
                 objectPoints,
                 imagePoints,
@@ -273,13 +265,63 @@ class DartCamera(object):
 
 class BoardManager(object):
     def __init__(self, logger, cam_ids):
+        self.broadcaster = TopicBroadcaster()
         self.queue = OneInputQueue()
         self.logger = logger
         self.cameras = {c: DartCamera(c, logger) for c in cam_ids}
+        self.current_state = service_pb2.SystemStatus.UNINITIALIZED
+        self.fps = 0.0
+        self._last_fps_time = time.time()
+        self._loop_count = 0
+
+    def subscribe(self, topic: str, subscriber_id: str | None = None):
+        return self.broadcaster.subscribe(topic, subscriber_id)
+
+    def unsubscribe(self, topic: str, subscriber_id: str):
+        self.broadcaster.unsubscribe(topic, subscriber_id)
+
+    def publish_score(self, score_obj: service_pb2.SingleDartScore):
+        self.broadcaster.publish("scores", score_obj)
+
+    def publish_status(self, status_obj: service_pb2.SystemStatus):
+        self.broadcaster.publish("status", status_obj)
+
+    def publish_cv_debug(self, debug_obj: service_pb2.CvDebugEvent):
+        self.broadcaster.publish("cv_debug", debug_obj)
+
+    def get_camera_statuses(self):
+        statuses = []
+        for cid, cam in self.cameras.items():
+            statuses.append(
+                service_pb2.CameraStatus(
+                    cam_id=cid,
+                    connected=getattr(cam, "grabbed", False),
+                    fps=0.0,
+                    dropped_frames=0,
+                )
+            )
+        return statuses
+
+    def get_current_status(self, message: str = "") -> service_pb2.SystemStatus:
+        return service_pb2.SystemStatus(
+            state=self.current_state,
+            system_fps=self.fps,
+            camera_statuses=self.get_camera_statuses(),
+            message=message,
+            timestamp_ms=int(time.time() * 1000),
+        )
+
+    def set_state(self, state: service_pb2.SystemStatus.State, message: str = ""):
+        if self.current_state != state or message:
+            self.current_state = state
+            self.publish_status(self.get_current_status(message))
 
     def configure(self, board_config) -> service_pb2.ConfigStatus:
+        self.set_state(service_pb2.SystemStatus.CALIBRATING, "Configuring cameras")
         for cam_config in board_config.camera_configs:
-            self.cameras[cam_config.cam_id].configure(cam_config.corners)
+            if cam_config.cam_id in self.cameras:
+                self.cameras[cam_config.cam_id].configure(cam_config.corners)
+        self.set_state(service_pb2.SystemStatus.IDLE, "Configuration updated")
         return service_pb2.ConfigStatus(status=1, status_text="fertig")
 
     def get_config(self):
@@ -289,13 +331,15 @@ class BoardManager(object):
 
     def compute_dart(self):
         lines = []
+        camera_rays = []
+        last_debug_img_id = ""
+
         for id, cam in self.cameras.items():
             if cam.current_dart_line is not None and cam.configured:
                 dist = np.linalg.norm(
                     cam.current_dart_line[0] - cam.current_dart_line[1]
                 )
                 line = cam.current_dart_line
-                vec = line[1] - line[0]
                 self.logger.debug(f"Camera {id} found line with length {dist}")
 
                 if (
@@ -310,24 +354,79 @@ class BoardManager(object):
                         cam.get_projection_matrix(),
                     )
                 ]
+
+                line_p1, line_p2 = cam.current_dart_line
+                proj_line = service_pb2.Line(
+                    a=service_pb2.Coordinate(x=float(line_p1[0]), y=float(line_p1[1])),
+                    b=service_pb2.Coordinate(x=float(line_p2[0]), y=float(line_p2[1])),
+                )
+                tvec_flat = cam.tvec.flatten() if cam.tvec is not None else [0.0, 0.0, 0.0]
+                rvec_flat = cam.rvec.flatten() if cam.rvec is not None else [0.0, 0.0, 0.0]
+                camera_rays.append(
+                    service_pb2.CameraRay(
+                        cam_id=id,
+                        origin=service_pb2.Coordinate(
+                            x=float(tvec_flat[0]), y=float(tvec_flat[1])
+                        ),
+                        direction=service_pb2.Coordinate(
+                            x=float(rvec_flat[0]), y=float(rvec_flat[1])
+                        ),
+                        projected_line=proj_line,
+                    )
+                )
+                if getattr(cam, "last_debug_image_id", None):
+                    last_debug_img_id = cam.last_debug_image_id
+
         self.logger.debug(f"Using {len(lines)} Cameras")
         if len(lines) < 1:
             self.logger.warn("Not enough lines found")
             return
+
         pos1, pos2 = compute_3d_line(lines)
         dart_coord = intersect_line_plane(pos1, pos2 - pos1, [0, 0, 1, 0])
         mult, section = coords_to_score(dart_coord)
         self.logger.info(f" Detected {mult} {section} {dart_coord}")
-        self.queue.put(
-            service_pb2.SingleDartScore(
-                coords=service_pb2.Coordinate(x=dart_coord[0], y=dart_coord[1]),
-                section=section,
-                multiplicity=mult,
-            )
+
+        score_obj = service_pb2.SingleDartScore(
+            coords=service_pb2.Coordinate(x=float(dart_coord[0]), y=float(dart_coord[1])),
+            section=section,
+            multiplicity=mult,
         )
+        self.publish_score(score_obj)
+
+        cv_debug_evt = service_pb2.CvDebugEvent(
+            event_id=f"evt_{int(time.time() * 1000)}",
+            timestamp_ms=int(time.time() * 1000),
+            stage_name="triangulation",
+            camera_rays=camera_rays,
+            calculated_3d_point=service_pb2.Coordinate(
+                x=float(dart_coord[0]), y=float(dart_coord[1])
+            ),
+            board_2d_point=service_pb2.Coordinate(
+                x=float(dart_coord[0]), y=float(dart_coord[1])
+            ),
+            confidence=1.0,
+            debug_image_id=last_debug_img_id,
+        )
+        self.publish_cv_debug(cv_debug_evt)
 
     def process(self):
+        self.set_state(service_pb2.SystemStatus.IDLE)
+        last_status_publish = time.time()
+
         while True:
+            now = time.time()
+            self._loop_count += 1
+            elapsed = now - self._last_fps_time
+            if elapsed >= 1.0:
+                self.fps = float(self._loop_count / elapsed)
+                self._loop_count = 0
+                self._last_fps_time = now
+
+            if now - last_status_publish >= 2.0:
+                self.publish_status(self.get_current_status())
+                last_status_publish = now
+
             motion_votes = 0
             for id, cam in self.cameras.items():
                 pixels, percent, motion, overmotion = cam.detect_motion()
@@ -335,24 +434,30 @@ class BoardManager(object):
                     self.logger.debug(
                         f"Overmotion detected, sleeping for {settings.OVERMOTION_TIME}"
                     )
+                    self.set_state(
+                        service_pb2.SystemStatus.ERROR, "Overmotion detected"
+                    )
                     time.sleep(settings.OVERMOTION_TIME)
-                    # clearing camera
-                    for id, cam in self.cameras.items():
-                        cam.detect_motion()
-                        cam.darts_removed()
-                    for id, cam in self.cameras.items():
-                        cam.detect_motion()
+                    for id_c, cam_c in self.cameras.items():
+                        cam_c.detect_motion()
+                        cam_c.darts_removed()
+                    for id_c, cam_c in self.cameras.items():
+                        cam_c.detect_motion()
                     motion_votes = 0
+                    self.set_state(service_pb2.SystemStatus.IDLE)
                     break
                 if motion:
                     motion_votes += 1
                     if motion_votes == 1:
+                        self.set_state(service_pb2.SystemStatus.MOTION_DETECTED)
                         time.sleep(settings.MOTION_SUCCESS_TIME)
             if motion_votes >= settings.CONSENSUS_THRESHOLD:
+                self.set_state(service_pb2.SystemStatus.PROCESSING_DART)
                 for id, cam in self.cameras.items():
                     cam.detect_motion()
                     cam.detect_dart()
                 self.compute_dart()
                 for id, cam in self.cameras.items():
                     cam.clear_camera()
+                self.set_state(service_pb2.SystemStatus.IDLE)
             time.sleep(0.1)

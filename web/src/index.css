@@ -286,3 +286,22 @@ canvas {
 .multi-double { background: rgba(79, 172, 254, 0.2); color: var(--accent-blue); }
 .multi-treble { background: rgba(245, 158, 11, 0.2); color: var(--accent-amber); }
 .multi-miss   { background: rgba(239, 68, 68, 0.2);  color: var(--accent-red); }
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spin-icon {
+  animation: spin 1.5s linear infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.75; transform: scale(1.03); }
+}
+
+.pulse {
+  animation: pulse 2s ease-in-out infinite;
+}
+

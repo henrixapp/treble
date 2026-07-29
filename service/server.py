@@ -2,6 +2,8 @@ import logging
 from concurrent import futures
 import sys
 import os
+import queue
+
 os.environ["GRPC_VERBOSITY"] = "DEBUG"
 os.environ["GRPC_TRACE"] = "http,http2_stream_state"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -18,6 +20,7 @@ import numpy as np
 import time
 import threading
 from board_manager import BoardManager
+from utils.debug_storage import get_debug_frame
 from zeroconf import ServiceInfo, Zeroconf
 import socket
 
@@ -40,13 +43,10 @@ def get_local_ip():
 
 
 def broadcast_service():
-    # 1. Gather network info
     desc = {"version": "0.1.0"}
     hostname = socket.gethostname()
     local_ip = get_local_ip()
 
-    # 2. Define the service
-    # Type format: _service._protocol.local.
     info = ServiceInfo(
         "_grpc._tcp.local.",
         f"TrebleServer._grpc._tcp.local.",
@@ -61,8 +61,6 @@ def broadcast_service():
     zc.register_service(info)
 
     try:
-        # This keeps the registration alive.
-        # In a background thread, this loop can just sleep.
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
@@ -85,8 +83,14 @@ class TrebleServer(service_pb2_grpc.TrebleService):
 
     def GetCameraPicture(self, request, context):
         if not request.cam_id in self.board_manager.cameras:
-            return
+            context.set_code(grpc.StatusCode.NOT_FOUND)
+            context.set_details(f"Camera {request.cam_id} not found")
+            return service_pb2.CameraImage()
         img = self.board_manager.cameras[request.cam_id].data["frame"]
+        if img is None:
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details(f"No frame captured yet for camera {request.cam_id}")
+            return service_pb2.CameraImage()
         _, enc = cv2.imencode(".jpg", img)
         img_bytes = enc.tobytes()
         logger.debug(f"Converted {len(img_bytes)} bytes")
@@ -96,22 +100,73 @@ class TrebleServer(service_pb2_grpc.TrebleService):
         )
 
     def StreamScores(self, request, context):
-        name = f"{np.random.rand()}.{time.process_time_ns()}"
-        logger.debug(f"connected {name} {request} {context}")
+        sub_id, q = self.board_manager.subscribe("scores")
+        logger.debug(f"Client connected to StreamScores (id: {sub_id})")
         try:
-            q = self.board_manager.queue.register(name)
-            while True:
-                item = q.get()
-                yield item
-                time.sleep(0.1)
-        except asyncio.CancelledError:
-            print("Client Disconnected")
+            while context.is_active():
+                try:
+                    item = q.get(timeout=1.0)
+                    yield item
+                except queue.Empty:
+                    continue
+        except Exception as e:
+            logger.debug(f"StreamScores client {sub_id} disconnected: {e}")
         finally:
-            self.board_manager.queue.remove(name)
+            self.board_manager.unsubscribe("scores", sub_id)
+
+    def StreamSystemStatus(self, request, context):
+        sub_id, q = self.board_manager.subscribe("status")
+        logger.debug(f"Client connected to StreamSystemStatus (id: {sub_id})")
+        try:
+            initial_status = self.board_manager.get_current_status()
+            if initial_status:
+                yield initial_status
+
+            while context.is_active():
+                try:
+                    status = q.get(timeout=1.0)
+                    yield status
+                except queue.Empty:
+                    continue
+        except Exception as e:
+            logger.debug(f"StreamSystemStatus client {sub_id} disconnected: {e}")
+        finally:
+            self.board_manager.unsubscribe("status", sub_id)
+
+    def StreamCvDebug(self, request, context):
+        sub_id, q = self.board_manager.subscribe("cv_debug")
+        logger.debug(f"Client connected to StreamCvDebug (id: {sub_id})")
+        try:
+            while context.is_active():
+                try:
+                    event = q.get(timeout=1.0)
+                    yield event
+                except queue.Empty:
+                    continue
+        except Exception as e:
+            logger.debug(f"StreamCvDebug client {sub_id} disconnected: {e}")
+        finally:
+            self.board_manager.unsubscribe("cv_debug", sub_id)
+
+    def GetDebugImage(self, request, context):
+        if not request.image_id:
+            context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+            context.set_details("image_id parameter is required")
+            return service_pb2.CameraImage()
+
+        img_bytes = get_debug_frame(request.image_id)
+        if img_bytes is None:
+            context.set_code(grpc.StatusCode.NOT_FOUND)
+            context.set_details(f"Debug image '{request.image_id}' not found")
+            return service_pb2.CameraImage()
+
+        return service_pb2.CameraImage(
+            cam_id=0,
+            image=service_pb2.Picture(data=img_bytes, encoding="jpg"),
+        )
 
 
 def serve(board_manager):
-
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
     service_pb2_grpc.add_TrebleServiceServicer_to_server(
         TrebleServer(board_manager), server

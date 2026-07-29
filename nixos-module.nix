@@ -90,14 +90,31 @@ in {
           index = "index.html";
           tryFiles = "$uri $uri/ /index.html";
         };
-        # Proxy gRPC-Web requests to treble gRPC backend
+        # Proxy gRPC-Web requests to Python gRPC-Web proxy backend
         locations."/app.henrix.treble.server.TrebleService/" = {
+          proxyPass = "http://127.0.0.1:8081";
           extraConfig = ''
-            grpc_pass grpc://127.0.0.1:50051;
-            grpc_read_timeout 86400;
-            grpc_send_timeout 86400;
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_read_timeout 86400;
+            proxy_send_timeout 86400;
+            proxy_buffering off;
           '';
         };
+      };
+    };
+
+    systemd.services.treble-grpc-web-proxy = mkIf cfg.webClient.enable {
+      description = "Treble gRPC-Web to gRPC Proxy";
+      after = [ "network.target" ];
+      wantedBy = [ "multi-user.target" ];
+
+      serviceConfig = {
+        ExecStart = "${cfg.package}/bin/treble-grpc-web-proxy --bind 127.0.0.1 --port 8081 --grpc-target 127.0.0.1:50051";
+        Restart = "always";
+        RestartSec = "5s";
+        User = cfg.user;
+        Group = cfg.group;
       };
     };
 

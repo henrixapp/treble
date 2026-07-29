@@ -43,3 +43,11 @@ py_binary(
         requirement("numpy"),
     ],
 )
+
+py_binary(
+    name = "grpc_web_proxy",
+    srcs = ["grpc_web_proxy.py"],
+    deps = [
+        requirement("grpcio"),
+    ],
+)

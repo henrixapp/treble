@@ -8,7 +8,7 @@ export default defineConfig({
     port: 3000,
     proxy: {
       '/app.henrix.treble.server.TrebleService': {
-        target: 'http://localhost:8080', // Envoy / Nginx gRPC-Web proxy
+        target: 'http://localhost:8080', // Nginx gRPC-Web proxy
         changeOrigin: true,
       },
     },

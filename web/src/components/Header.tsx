@@ -1,13 +1,25 @@
 import React from 'react';
-import { Target, Crosshair, Camera, Activity } from 'lucide-react';
+import { Target, Crosshair, Camera, Activity, Layers } from 'lucide-react';
+import { SystemStatusBadge } from './SystemStatusBadge';
+import { SystemStatus } from '../proto/service';
+
+export type TabType = 'scoreboard' | 'calibration' | 'cameras' | 'debug';
 
 interface HeaderProps {
-  activeTab: 'scoreboard' | 'calibration' | 'cameras';
-  setActiveTab: (tab: 'scoreboard' | 'calibration' | 'cameras') => void;
+  activeTab: TabType;
+  setActiveTab: (tab: TabType) => void;
   isOnline: boolean;
+  systemStatus?: SystemStatus | null;
+  systemFps?: number;
 }
 
-export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, isOnline }) => {
+export const Header: React.FC<HeaderProps> = ({
+  activeTab,
+  setActiveTab,
+  isOnline,
+  systemStatus,
+  systemFps,
+}) => {
   return (
     <header className="app-header">
       <div className="logo-group">
@@ -37,12 +49,16 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, isOnlin
           <Camera size={16} />
           Cameras
         </button>
+        <button
+          className={`nav-button ${activeTab === 'debug' ? 'active' : ''}`}
+          onClick={() => setActiveTab('debug')}
+        >
+          <Layers size={16} />
+          CV Debug
+        </button>
       </nav>
 
-      <div className={`status-badge ${isOnline ? 'status-online' : 'status-offline'}`}>
-        <span className="status-dot"></span>
-        {isOnline ? 'gRPC Online' : 'Connecting...'}
-      </div>
+      <SystemStatusBadge status={systemStatus} connected={isOnline} systemFps={systemFps} />
     </header>
   );
 };

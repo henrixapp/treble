@@ -12,45 +12,44 @@
         pkgs = import nixpkgs { inherit system; };
         treble = pkgs.callPackage ./default.nix {};
         treble-web = pkgs.callPackage ./web/default.nix {};
-# 2. The Nginx Configuration
+  # 2. The Nginx Configuration
   nginxConf = pkgs.writeText "nginx.conf" ''
-    events { worker_connections 1024; }
-    
-    # Run in background (daemonized)
-    daemon on; 
-    # Store logs in /tmp or stdout to avoid permission errors
-    error_log stderr;
-    pid /tmp/nginx_proxy.pid;
+    error_log stderr info;
+    pid /tmp/nginx_treble.pid;
+    daemon off;
+
+    events {
+      worker_connections 1024;
+    }
 
     http {
-    include ${pkgs.nginx}/conf/mime.types;
-      # Redirect temp paths to /tmp to avoid needing root/var permissions
-      client_body_temp_path /tmp/nginx_client_body;
-      proxy_temp_path       /tmp/nginx_proxy;
-      fastcgi_temp_path     /tmp/nginx_fastcgi;
-      uwsgi_temp_path       /tmp/nginx_uwsgi;
-      scgi_temp_path        /tmp/nginx_scgi;
-      
-      access_log off;
-    server {
-        listen 8080;
-        listen [::]:8080;
-        # Enable http2 for NGINX 1.25.1+
-    http2 on;
-        # Proxy gRPC requests to treble gRPC backend
-        location /app.henrix.treble.server.TrebleService/ {
-          grpc_pass grpc://127.0.0.1:50051;
-          grpc_read_timeout 86400;
-          grpc_send_timeout 86400;
-        }
+      include ${pkgs.nginx}/conf/mime.types;
+      default_type application/octet-stream;
+      access_log /dev/stdout;
 
-        # 3. THIS IS THE WIRING: Point the root to your Nix store path
+      client_body_temp_path /tmp/nginx_treble_client_body;
+      proxy_temp_path /tmp/nginx_treble_proxy;
+      fastcgi_temp_path /tmp/nginx_treble_fastcgi;
+      uwsgi_temp_path /tmp/nginx_treble_uwsgi;
+      scgi_temp_path /tmp/nginx_treble_scgi;
+
+      server {
+        listen 8080;
+        server_name localhost;
+
         location / {
           root ${treble-web}/share/treble-web;
           index index.html;
-          
-          # Required for React/SPA client-side routing to work
           try_files $uri $uri/ /index.html;
+        }
+
+        location /app.henrix.treble.server.TrebleService/ {
+          proxy_pass http://127.0.0.1:8081;
+          proxy_http_version 1.1;
+          proxy_set_header Connection "";
+          proxy_read_timeout 86400;
+          proxy_send_timeout 86400;
+          proxy_buffering off;
         }
       }
     }
@@ -58,21 +57,24 @@
 
   # 3. The Wrapper Script that ties them together
   treble-full = pkgs.writeShellScriptBin "treble-full" ''
-    # Setup a trap to catch when the script exits (Ctrl+C or crash)
-    # This ensures Nginx doesn't get left running as an orphan process.
     cleanup() {
-      echo "Stopping Nginx..."
-      ${pkgs.nginx}/bin/nginx -c ${nginxConf} -p /tmp -s quit
+      echo "Stopping Nginx and gRPC-Web proxy..."
+      if [ -n "$PROXY_PID" ]; then kill "$PROXY_PID" 2>/dev/null || true; fi
+      if [ -n "$NGINX_PID" ]; then kill "$NGINX_PID" 2>/dev/null || true; fi
     }
     trap cleanup EXIT
 
+    echo "Starting Python gRPC-Web proxy on port 8081..."
+    ${treble}/bin/treble-grpc-web-proxy --bind 127.0.0.1 --port 8081 --grpc-target 127.0.0.1:50051 &
+    PROXY_PID=$!
+
     echo "Starting Nginx proxy on port 8080..."
-    # Start Nginx. Because 'daemon on;' is set, it forks to the background automatically.
-    ${pkgs.nginx}/bin/nginx -c ${nginxConf} -p /tmp
+    ${pkgs.nginx}/bin/nginx -c ${nginxConf} &
+    NGINX_PID=$!
 
     echo "Starting main application..."
-    # Run your main application in the foreground
-    ${treble}/bin/treble $@
+    # Run main application in foreground
+    ${treble}/bin/treble "$@"
   '';
       in {
         packages = {

@@ -24,6 +24,7 @@ dependencies = [
 [project.scripts]
 treble = "service.server:main"
 treble-client = "service.client:main"
+treble-grpc-web-proxy = "service.grpc_web_proxy:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

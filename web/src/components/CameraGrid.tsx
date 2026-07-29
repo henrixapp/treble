@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { trebleClient } from '../client';
 import { Camera, RefreshCw } from 'lucide-react';
+import { imageToDataUrl } from '../utils/imageUtils';
 
 export const CameraGrid: React.FC = () => {
   const [camIds] = useState<number[]>([0, 2, 4, 6]);
@@ -13,12 +14,9 @@ export const CameraGrid: React.FC = () => {
 
     for (const id of camIds) {
       const res = await trebleClient.getCameraPicture(id);
-      if (res.image && res.image.data && res.image.data.length > 0) {
-        const dataStr =
-          typeof res.image.data === 'string'
-            ? res.image.data
-            : btoa(String.fromCharCode.apply(null, Array.from(res.image.data)));
-        newImages[id] = `data:image/${res.image.encoding};base64,${dataStr}`;
+      const url = imageToDataUrl(res.image);
+      if (url) {
+        newImages[id] = url;
       }
     }
 

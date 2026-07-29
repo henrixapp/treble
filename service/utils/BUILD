@@ -8,6 +8,7 @@ py_library(
         "fs.py",
         "geometry.py",
         "queue.py",
+        "debug_storage.py",
     ],
     visibility = ["//visibility:public"],
 )
