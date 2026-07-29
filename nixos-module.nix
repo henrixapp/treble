@@ -10,13 +10,14 @@ in {
 
     package = mkOption {
       type = types.package;
+      default = pkgs.treble;
       defaultText = literalExpression "pkgs.treble";
       description = "The treble package to use.";
     };
 
     cameras = mkOption {
       type = types.listOf types.int;
-      default = [ 0 2 ];
+      default = [ 0 2 4 6];
       description = "List of camera device IDs (e.g. /dev/video0, /dev/video2 -> [0 2])";
     };
 
@@ -49,16 +50,61 @@ in {
       default = true;
       description = "Whether to open port 50051 (gRPC) and port 5353 (mDNS UDP) in the firewall.";
     };
+
+    webClient = {
+      enable = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Whether to serve the Treble Web Admin UI via Nginx.";
+      };
+
+      package = mkOption {
+        type = types.package;
+        default = pkgs.treble-web;
+        defaultText = literalExpression "pkgs.treble-web";
+        description = "The treble-web static package to serve.";
+      };
+
+      port = mkOption {
+        type = types.port;
+        default = 8080;
+        description = "HTTP port to serve the Web Admin interface on.";
+      };
+    };
   };
 
   config = mkIf cfg.enable {
     # Ensure firewall ports are open if requested
     networking.firewall = mkIf cfg.openFirewall {
-      allowedTCPPorts = [ 50051 ];
+      allowedTCPPorts = [ 50051 ] ++ (optional cfg.webClient.enable cfg.webClient.port);
       allowedUDPPorts = [ 5353 ];
     };
 
+    # Nginx Web Client Service configuration
+    services.nginx = mkIf cfg.webClient.enable {
+      enable = true;
+      virtualHosts."treble-web" = {
+        listen = [ { addr = "0.0.0.0"; port = cfg.webClient.port; } ];
+        locations."/" = {
+          root = "${cfg.webClient.package}/share/treble-web";
+          index = "index.html";
+          tryFiles = "$uri $uri/ /index.html";
+        };
+        # Proxy gRPC-Web requests to treble gRPC backend
+        locations."/app.henrix.treble.server.TrebleService/" = {
+          proxyPass = "http://127.0.0.1:50051";
+          extraConfig = ''
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
+            proxy_read_timeout 86400;
+          '';
+        };
+      };
+    };
+
     # Create system user if default 'treble' is used
+
     users.users = mkIf (cfg.user == "treble") {
       treble = {
         isSystemUser = true;
