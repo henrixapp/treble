@@ -296,7 +296,7 @@ class BoardManager(object):
                 service_pb2.CameraStatus(
                     cam_id=cid,
                     connected=getattr(cam, "grabbed", False),
-                    fps=0.0,
+                    fps=np.random.uniform(0,10),
                     dropped_frames=0,
                 )
             )

@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import { ref, onMounted, onUnmounted } from 'vue';
+import Header, { TabType } from './components/Header.vue';
+import ScoreboardView from './views/ScoreboardView.vue';
+import CalibrationView from './views/CalibrationView.vue';
+import CamerasView from './views/CamerasView.vue';
+import CvPipelineVisualizer from './components/CvPipelineVisualizer.vue';
+import DebugFrameViewer from './components/DebugFrameViewer.vue';
+import { SingleDartScore, CvDebugEvent } from './types/service';
+import { trebleClient } from './client';
+import { useStreamSystemStatus } from './composables/useStreamSystemStatus';
+import { useStreamCvDebug } from './composables/useStreamCvDebug';
+
+const activeTab = ref<TabType>('scoreboard');
+const scores = ref<SingleDartScore[]>([]);
+
+const { status, connected: systemConnected, systemFps } = useStreamSystemStatus();
+const { debugEvents } = useStreamCvDebug();
+
+const selectedCvEvent = ref<CvDebugEvent | null>(null);
+const inspectedImageId = ref<string | null>(null);
+
+let unsubscribeScores: (() => void) | null = null;
+
+onMounted(() => {
+  unsubscribeScores = trebleClient.streamScores((newScore) => {
+    scores.value.push(newScore);
+  });
+});
+
+onUnmounted(() => {
+  if (unsubscribeScores) unsubscribeScores();
+});
+
+function handleClearScores() {
+  scores.value = [];
+}
+</script>
+
+<template>
+  <div class="min-h-screen bg-slate-950 text-slate-100 font-sans flex flex-col">
+    <Header
+      :active-tab="activeTab"
+      :is-online="systemConnected"
+      :system-status="status"
+      :system-fps="systemFps"
+      @update:active-tab="activeTab = $event"
+    />
+
+    <main class="flex-1 p-6 max-w-7xl mx-auto w-full">
+      <ScoreboardView
+        v-if="activeTab === 'scoreboard'"
+        :scores="scores"
+        @clear-scores="handleClearScores"
+      />
+      <CalibrationView v-else-if="activeTab === 'calibration'" />
+      <CamerasView v-else-if="activeTab === 'cameras'" />
+      <CvPipelineVisualizer
+        v-else-if="activeTab === 'debug'"
+        :events="debugEvents"
+        :selected-event="selectedCvEvent"
+        @select-event="selectedCvEvent = $event"
+        @inspect-image="inspectedImageId = $event"
+      />
+    </main>
+
+    <DebugFrameViewer
+      :image-id="inspectedImageId"
+      @close="inspectedImageId = null"
+    />
+  </div>
+</template>

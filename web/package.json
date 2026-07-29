@@ -6,23 +6,23 @@
   "scripts": {
     "proto": "mkdir -p src/proto && (test -f service.proto || cp ../service/service.proto service.proto 2>/dev/null || true) && protoc --plugin=protoc-gen-ts=./node_modules/.bin/protoc-gen-ts --ts_out=src/proto --ts_opt=use_proto_field_name -I. service.proto",
     "dev": "vite",
-    "build": "npm run proto && tsc && vite build",
+    "build": "npm run proto && vue-tsc && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
     "@protobuf-ts/grpcweb-transport": "^2.11.1",
     "@protobuf-ts/runtime": "^2.11.1",
-    "lucide-react": "^0.344.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "rxjs": "^7.8.2"
+    "lucide-vue-next": "^0.344.0",
+    "rxjs": "^7.8.2",
+    "vue": "^3.5.0"
   },
   "devDependencies": {
     "@protobuf-ts/plugin": "^2.11.1",
-    "@types/react": "^18.2.66",
-    "@types/react-dom": "^18.2.22",
-    "@vitejs/plugin-react": "^4.2.1",
+    "@tailwindcss/vite": "^4.0.0",
+    "@vitejs/plugin-vue": "^5.2.0",
+    "tailwindcss": "^4.0.0",
     "typescript": "^5.2.2",
-    "vite": "^5.1.6"
+    "vite": "^5.1.6",
+    "vue-tsc": "^2.2.0"
   }
 }
