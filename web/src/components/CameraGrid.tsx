@@ -13,8 +13,12 @@ export const CameraGrid: React.FC = () => {
 
     for (const id of camIds) {
       const res = await trebleClient.getCameraPicture(id);
-      if (res.image.data) {
-        newImages[id] = `data:image/${res.image.encoding};base64,${res.image.data}`;
+      if (res.image && res.image.data && res.image.data.length > 0) {
+        const dataStr =
+          typeof res.image.data === 'string'
+            ? res.image.data
+            : btoa(String.fromCharCode.apply(null, Array.from(res.image.data)));
+        newImages[id] = `data:image/${res.image.encoding};base64,${dataStr}`;
       }
     }
 

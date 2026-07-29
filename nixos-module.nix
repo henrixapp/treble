@@ -92,12 +92,10 @@ in {
         };
         # Proxy gRPC-Web requests to treble gRPC backend
         locations."/app.henrix.treble.server.TrebleService/" = {
-          proxyPass = "http://127.0.0.1:50051";
           extraConfig = ''
-            proxy_http_version 1.1;
-            proxy_set_header Upgrade $http_upgrade;
-            proxy_set_header Connection "upgrade";
-            proxy_read_timeout 86400;
+            grpc_pass grpc://127.0.0.1:50051;
+            grpc_read_timeout 86400;
+            grpc_send_timeout 86400;
           '';
         };
       };

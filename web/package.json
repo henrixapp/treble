@@ -4,14 +4,20 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "proto": "mkdir /build/web/src/proto && protoc --plugin=protoc-gen-ts_proto=./node_modules/.bin/protoc-gen-ts_proto --ts_proto_out=/build/web/src/proto --ts_proto_opt=env=browser,outputServices=default,snakeToCamel=false,esModuleInterop=true -I. service.proto",
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "npm run proto && tsc && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@types/google-protobuf": "^3.15.12",
+    "google-protobuf": "^4.0.2",
+    "grpc-web": "^2.0.2",
     "lucide-react": "^0.344.0",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "rxjs": "^7.8.2",
+    "ts-proto": "^2.12.0"
   },
   "devDependencies": {
     "@types/react": "^18.2.66",

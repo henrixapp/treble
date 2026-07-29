@@ -30,8 +30,12 @@ export const CameraCalibrator: React.FC = () => {
 
     // 2. Fetch Camera Image
     const imgData = await trebleClient.getCameraPicture(camId);
-    if (imgData.image.data) {
-      setImageSrc(`data:image/${imgData.image.encoding};base64,${imgData.image.data}`);
+    if (imgData.image && imgData.image.data && imgData.image.data.length > 0) {
+      const dataStr =
+        typeof imgData.image.data === 'string'
+          ? imgData.image.data
+          : btoa(String.fromCharCode.apply(null, Array.from(imgData.image.data)));
+      setImageSrc(`data:image/${imgData.image.encoding};base64,${dataStr}`);
     } else {
       setImageSrc(null);
     }
@@ -77,8 +81,8 @@ export const CameraCalibrator: React.FC = () => {
   const drawMarkers = (ctx: CanvasRenderingContext2D) => {
     corners.forEach((c) => {
       const isActive = c.name === activeCorner;
-      const x = c.image_coord.x;
-      const y = c.image_coord.y;
+      const x = c.image_coord?.x ?? 0;
+      const y = c.image_coord?.y ?? 0;
 
       ctx.beginPath();
       ctx.arc(x, y, isActive ? 8 : 5, 0, Math.PI * 2);
@@ -233,7 +237,7 @@ export const CameraCalibrator: React.FC = () => {
               >
                 <span style={{ fontWeight: isActive ? 700 : 500 }}>{c.name}</span>
                 <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>
-                  ({c.image_coord.x}, {c.image_coord.y})
+                  ({c.image_coord?.x ?? 0}, {c.image_coord?.y ?? 0})
                 </span>
               </div>
             );

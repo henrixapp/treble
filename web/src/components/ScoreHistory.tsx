@@ -71,7 +71,7 @@ export const ScoreHistory: React.FC<ScoreHistoryProps> = ({ scores, onClear }) =
                   {getPoints(score)} pts
                 </td>
                 <td>
-                  ({score.coords.x.toFixed(1)}, {score.coords.y.toFixed(1)})
+                  ({score.coords?.x.toFixed(1) ?? '0.0'}, {score.coords?.y.toFixed(1) ?? '0.0'})
                 </td>
               </tr>
             ))}

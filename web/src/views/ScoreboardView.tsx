@@ -18,7 +18,7 @@ export const ScoreboardView: React.FC<ScoreboardViewProps> = ({ scores, onClearS
           <h3 className="card-title">Live 2D Dartboard Visualizer</h3>
           {latestScore && (
             <span style={{ fontSize: '0.9rem', color: 'var(--accent-cyan)', fontWeight: 700 }}>
-              Last Hit: ({latestScore.coords.x.toFixed(1)}, {latestScore.coords.y.toFixed(1)})
+              Last Hit: ({latestScore.coords?.x.toFixed(1) ?? '0.0'}, {latestScore.coords?.y.toFixed(1) ?? '0.0'})
             </span>
           )}
         </div>

@@ -34,6 +34,15 @@
       access_log off;
     server {
         listen 8080;
+        listen [::]:8080;
+        # Enable http2 for NGINX 1.25.1+
+    http2 on;
+        # Proxy gRPC requests to treble gRPC backend
+        location /app.henrix.treble.server.TrebleService/ {
+          grpc_pass grpc://127.0.0.1:50051;
+          grpc_read_timeout 86400;
+          grpc_send_timeout 86400;
+        }
 
         # 3. THIS IS THE WIRING: Point the root to your Nix store path
         location / {

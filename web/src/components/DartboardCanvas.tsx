@@ -122,8 +122,8 @@ export const DartboardCanvas: React.FC<DartboardCanvasProps> = ({
       // Map normalized/mm coordinates to canvas pixel coordinates
       // Assume coordinates centered around (0,0) in mm, radius ~170mm
       const scale = radius / 170.0;
-      const hitX = center + score.coords.x * scale;
-      const hitY = center - score.coords.y * scale;
+      const hitX = center + (score.coords?.x ?? 0) * scale;
+      const hitY = center - (score.coords?.y ?? 0) * scale;
 
       const isLatest = idx === scores.length - 1;
 

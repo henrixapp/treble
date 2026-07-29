@@ -2,6 +2,8 @@ import logging
 from concurrent import futures
 import sys
 import os
+os.environ["GRPC_VERBOSITY"] = "DEBUG"
+os.environ["GRPC_TRACE"] = "http,http2_stream_state"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
