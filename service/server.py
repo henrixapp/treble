@@ -2,42 +2,128 @@ import logging
 from concurrent import futures
 from service import service_pb2, service_pb2_grpc
 import grpc
+import cv2
+import asyncio
+import numpy as np
 import time
+import sys
 import threading
-from queue import Queue
+from board_manager import BoardManager
+from zeroconf import ServiceInfo, Zeroconf
+import socket
+
+logging.basicConfig(
+    level=logging.DEBUG, format="%(asctime)s - %(levelname)s - %(message)s"
+)
 logger = logging.getLogger("server")
-class OneInputQueue:
-    def __init__(self):
-        self.queues = []
-    def register(self):
-        self.queues +=[Queue()]
-        return self.queues[-1]
-    def put(self,message):
-        for i in self.queues:
-            i.put(message)
-queue = OneInputQueue()        
-class TrebleServer(service_pb2_grpc.TrebleService):
-    def GetBoardConfig(self,request,context):
-        return service_pb2.BoardConfig(corners=[])
-    def StreamScores(self,request,context):
-        q = queue.register()
+
+
+def get_local_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 1))
+        return s.getsockname()[0]
+    except:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def broadcast_service():
+    # 1. Gather network info
+    desc = {"version": "0.1.0"}
+    hostname = socket.gethostname()
+    local_ip = get_local_ip()
+
+    # 2. Define the service
+    # Type format: _service._protocol.local.
+    info = ServiceInfo(
+        "_grpc._tcp.local.",
+        f"TrebleServer._grpc._tcp.local.",
+        addresses=[socket.inet_aton(local_ip)],
+        port=50051,
+        properties=desc,
+        server=f"{hostname}.local.",
+    )
+
+    zc = Zeroconf()
+    logger.info(f"Broadcasting {info.name} on {local_ip}:50051...")
+    zc.register_service(info)
+
+    try:
+        # This keeps the registration alive.
+        # In a background thread, this loop can just sleep.
         while True:
-            item = q.get()
-            yield item
-            time.sleep(0.1)
-    
-def serve():
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        print("Unregistering...")
+        zc.unregister_service(info)
+        zc.close()
+
+
+class TrebleServer(service_pb2_grpc.TrebleService):
+    def __init__(self, board_manager):
+        self.board_manager = board_manager
+
+    def GetBoardConfig(self, request, context):
+        return self.board_manager.get_config()
+
+    def SetBoardConfig(self, request, context):
+        return self.board_manager.configure(request)
+
+    def GetCameraPicture(self, request, context):
+        if not request.cam_id in self.board_manager.cameras:
+            return
+        img = self.board_manager.cameras[request.cam_id].data["frame"]
+        _, enc = cv2.imencode(".jpg", img)
+        img_bytes = enc.tobytes()
+        logger.debug(f"Converted {len(img_bytes)} bytes")
+        return service_pb2.CameraImage(
+            cam_id=request.cam_id,
+            image=service_pb2.Picture(data=img_bytes, encoding="jpg"),
+        )
+
+    def StreamScores(self, request, context):
+        name = f"{np.random.rand()}.{time.process_time_ns()}"
+        logger.debug(f"connected {name} {request} {context}")
+        try:
+            q = self.board_manager.queue.register(name)
+            while True:
+                item = q.get()
+                yield item
+                time.sleep(0.1)
+        except asyncio.CancelledError:
+            print("Client Disconnected")
+        finally:
+            self.board_manager.queue.remove(name)
+
+
+def serve(board_manager):
+
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
-    service_pb2_grpc.add_TrebleServiceServicer_to_server(TrebleServer(), server)
+    service_pb2_grpc.add_TrebleServiceServicer_to_server(
+        TrebleServer(board_manager), server
+    )
     server.add_insecure_port("[::]:50051")
     server.start()
+    logger.info("SERVER started")
     server.wait_for_termination()
 
+
 if __name__ == "__main__":
-    server_thread = threading.Thread(target=serve, daemon=True)
+    # Use the function from the previous block
+    mdns_thread = threading.Thread(target=broadcast_service, daemon=True)
+    mdns_thread.start()
+    board_manager = BoardManager(logger, [int(i) for i in sys.argv[1:]])
+
+    server_thread = threading.Thread(target=lambda: serve(board_manager), daemon=True)
     server_thread.start()
-    while True:
-        res = input("Score:")
-        mult = input("Multi:")
-        score = service_pb2.SingleDartScore(field=int(res),multiplicity=int(mult))
-        queue.put(score)
+
+    board_manager.process()
+    # while True:
+    #     res = input("Score:")
+    #     mult = input("Multi:")
+    #     score = service_pb2.SingleDartScore(field=int(res),multiplicity=int(mult))
+    #     board_manager.queue.put(score)

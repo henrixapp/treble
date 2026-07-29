@@ -1,3 +1,4 @@
+load("@pypi//:requirements.bzl", "requirement")
 load("@rules_proto//proto:defs.bzl", "proto_library")
 load("@rules_proto_grpc_python//:defs.bzl", "python_grpc_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
@@ -16,12 +17,29 @@ python_grpc_library(
 
 py_binary(
     name = "server",
-    srcs = ["server.py"],
-    deps = ["service_python_grpc"],
+    srcs = [
+        "board_manager.py",
+        "server.py",
+        "settings.py",
+    ],
+    imports = ["."],
+    deps = [
+        "service_python_grpc",
+        requirement("numpy"),
+        requirement("scikit-learn"),
+        requirement("threadpoolctl"),
+        requirement("opencv-python"),
+        requirement("zeroconf"),
+        requirement("ifaddr"),
+        "//service/utils",
+    ],
 )
 
 py_binary(
     name = "client",
     srcs = ["client.py"],
-    deps = ["service_python_grpc"],
+    deps = [
+        "service_python_grpc",
+        requirement("numpy"),
+    ],
 )

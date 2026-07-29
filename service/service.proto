@@ -6,7 +6,10 @@ message Coordinate {
   double x = 1;
   double y = 2;
 }
-
+message Picture {
+  bytes data=1;
+  string encoding=2;
+}
 message Line {
   Coordinate a = 1;
   Coordinate b = 2;
@@ -16,9 +19,13 @@ message Corner {
   string     name        = 1;
   Coordinate image_coord = 2;
 }
+message CameraConfig {
+  int32 cam_id=1;
+  repeated Corner corners = 2;
+}
 
 message BoardConfig {
-  repeated Corner corners = 2;
+  repeated CameraConfig camera_configs=1;
 }
 
 enum Multiplicity {
@@ -55,7 +62,7 @@ enum Field {
 
 message SingleDartScore {
   Multiplicity multiplicity = 1;
-  Field        field        = 2;
+  Field        section        = 2;
   Coordinate   coords       = 3;
 }
 
@@ -74,9 +81,16 @@ message ConfigStatus {
 message GetBoardConfigMessage {
 
 }
-
+message CameraImageRequest {
+  int32 cam_id =1;
+}
+message CameraImage {
+  int32 cam_id=1;
+  Picture image = 2;
+}
 service TrebleService {
   rpc GetBoardConfig(GetBoardConfigMessage) returns  (BoardConfig){}
   rpc SetBoardConfig(BoardConfig) returns (ConfigStatus) {}
   rpc StreamScores(ConnectRequest) returns (stream SingleDartScore) {}
+  rpc GetCameraPicture(CameraImageRequest) returns (CameraImage){}
 }
