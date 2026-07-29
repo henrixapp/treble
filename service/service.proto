@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package app.henrix.treble.pi;
+package app.henrix.treble.server;
 
 message Coordinate {
   double x = 1;
