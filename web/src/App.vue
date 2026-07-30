@@ -6,7 +6,7 @@ import CalibrationView from './views/CalibrationView.vue';
 import CamerasView from './views/CamerasView.vue';
 import CvPipelineVisualizer from './components/CvPipelineVisualizer.vue';
 import DebugFrameViewer from './components/DebugFrameViewer.vue';
-import { SingleDartScore, CvDebugEvent } from './types/service';
+import { SingleDartScore, CvDebugEvent, DebugImageInfo } from './types/service';
 import { trebleClient } from './client';
 import { useStreamSystemStatus } from './composables/useStreamSystemStatus';
 import { useStreamCvDebug } from './composables/useStreamCvDebug';
@@ -18,6 +18,8 @@ const { status, connected: systemConnected, systemFps } = useStreamSystemStatus(
 const { debugEvents } = useStreamCvDebug();
 
 const selectedCvEvent = ref<CvDebugEvent | null>(null);
+const inspectedEvent = ref<CvDebugEvent | null>(null);
+const inspectedImages = ref<DebugImageInfo[] | null>(null);
 const inspectedImageId = ref<string | null>(null);
 
 let unsubscribeScores: (() => void) | null = null;
@@ -60,13 +62,16 @@ function handleClearScores() {
         :events="debugEvents"
         :selected-event="selectedCvEvent"
         @select-event="selectedCvEvent = $event"
+        @inspect-event="inspectedEvent = $event; inspectedImages = $event.debug_images"
         @inspect-image="inspectedImageId = $event"
       />
     </main>
 
     <DebugFrameViewer
+      :event="inspectedEvent"
+      :images="inspectedImages || undefined"
       :image-id="inspectedImageId"
-      @close="inspectedImageId = null"
+      @close="inspectedEvent = null; inspectedImages = null; inspectedImageId = null"
     />
   </div>
 </template>

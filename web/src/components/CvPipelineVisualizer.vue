@@ -10,6 +10,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'select-event', event: CvDebugEvent): void;
+  (e: 'inspect-event', event: CvDebugEvent): void;
   (e: 'inspect-image', imageId: string): void;
 }>();
 
@@ -88,34 +89,6 @@ function renderVisualizer() {
 
   const scale = radius;
 
-  if (ev.camera_rays && ev.camera_rays.length > 0) {
-    const rayColors = ['#00F2FE', '#4FACFE', '#A855F7', '#F59E0B'];
-
-    ev.camera_rays.forEach((ray, idx) => {
-      const color = rayColors[idx % rayColors.length];
-
-      if (ray.projected_line?.a && ray.projected_line?.b) {
-        const x1 = centerX + ray.projected_line.a.x * scale;
-        const y1 = centerY - ray.projected_line.a.y * scale;
-        const x2 = centerX + ray.projected_line.b.x * scale;
-        const y2 = centerY - ray.projected_line.b.y * scale;
-
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        ctx.fillStyle = color;
-        ctx.font = '10px JetBrains Mono, monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(`Cam ${ray.cam_id}`, x1 + 5, y1 - 5);
-      }
-    });
-  }
 
   if (ev.board_2d_point) {
     const px = centerX + ev.board_2d_point.x * scale;
@@ -200,19 +173,6 @@ const reversedEvents = computed(() => [...props.events].reverse());
 
           <!-- Points -->
           <div class="grid grid-cols-2 gap-3 text-xs font-mono">
-            <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
-              <div class="text-slate-500 text-[11px] mb-1">
-                <Compass :size="11" class="inline mr-1" />
-                3D World (x, y, z)
-              </div>
-              <div class="text-cyan-400 font-semibold">
-                {{
-                  activeEvent.calculated_3d_point
-                    ? `${activeEvent.calculated_3d_point.x.toFixed(1)}, ${activeEvent.calculated_3d_point.y.toFixed(1)}${(activeEvent.calculated_3d_point as any).z !== undefined ? `, ${(activeEvent.calculated_3d_point as any).z.toFixed(1)}` : ''}`
-                    : 'N/A'
-                }}
-              </div>
-            </div>
 
             <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
               <div class="text-slate-500 text-[11px] mb-1">
@@ -231,12 +191,12 @@ const reversedEvents = computed(() => [...props.events].reverse());
 
           <!-- Debug Frame Inspector Button -->
           <button
-            v-if="activeEvent.debug_image_id"
+            v-if="(activeEvent.debug_images && activeEvent.debug_images.length > 0) || (activeEvent.camera_debug_data && activeEvent.camera_debug_data.length > 0)"
             class="inline-flex items-center justify-center gap-2 w-full py-2 px-4 rounded-lg font-bold text-xs bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 hover:opacity-90 transition cursor-pointer mt-1"
-            @click="emit('inspect-image', activeEvent.debug_image_id)"
+            @click="emit('inspect-event', activeEvent)"
           >
             <Eye :size="15" />
-            Inspect Debug Frame ({{ activeEvent.debug_image_id.slice(0, 8) }}...)
+            Inspect Multi-Camera Debug Frames
           </button>
         </div>
 
@@ -276,15 +236,15 @@ const reversedEvents = computed(() => [...props.events].reverse());
             </div>
 
             <div class="flex gap-3 text-slate-400 font-mono text-[11px]">
-              <span>Rays: <strong class="text-slate-200">{{ ev.camera_rays.length }}</strong></span>
+              <span>Agreement: <strong class="text-slate-200"> TODO</strong></span>
               <span>
                 Conf:
                 <strong :class="ev.confidence > 0.7 ? 'text-emerald-400' : 'text-amber-400'">
                   {{ Math.round(ev.confidence * 100) }}%
                 </strong>
               </span>
-              <span v-if="ev.debug_image_id" class="text-blue-400 inline-flex items-center gap-1">
-                <Eye :size="11" /> Frame
+              <span v-if="ev.debug_images && ev.debug_images.length > 0" class="text-blue-400 inline-flex items-center gap-1">
+                <Eye :size="11" /> {{ ev.debug_images.length }} Frames
               </span>
             </div>
           </div>

@@ -112,15 +112,33 @@ message CameraStatus {
   int32 dropped_frames = 4;
 }
 
+message DebugImageInfo {
+  string cam_id = 1;
+  string image_id = 2;
+  string image_type = 3;
+  string label = 4;
+  int32 width = 5;
+  int32 height = 6;
+}
+
+message CameraDebugData {
+  string cam_id = 1;
+  bool motion_detected = 2;
+  int32 changed_pixels = 3;
+  float percent_change = 4;
+  Line detected_dart_line = 5;
+  repeated Line projected_wires = 6;
+  repeated DebugImageInfo images = 7;
+}
+
 message CvDebugEvent {
   string event_id = 1;
   int64 timestamp_ms = 2;
   string stage_name = 3;
-  repeated CameraRay camera_rays = 4;
-  Coordinate calculated_3d_point = 5;
   Coordinate board_2d_point = 6;
   float confidence = 7;
-  string debug_image_id = 8;
+  repeated DebugImageInfo debug_images = 8;
+  repeated CameraDebugData camera_debug_data = 9;
 }
 
 message CameraRay {

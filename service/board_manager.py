@@ -98,27 +98,89 @@ class DartCamera(object):
         (self.grabbed, frame) = self.stream.read()
         return frame
 
-    def debug_image(self):
+    def capture_debug_images(self):
         if self.data["frame"] is None:
-            return ""
-        img = self.data["frame"].copy()
-        if self.current_dart_line is not None:
-            cv2.line(
-                img,
-                self.current_dart_line[0].astype(np.int32),
-                self.current_dart_line[1].astype(np.int32),
-                (255, 0, 255),
-                3,
+            return []
+        images = []
+        if not os.path.exists(settings.DEBUG_DIR):
+            os.makedirs(settings.DEBUG_DIR, exist_ok=True)
+
+        raw_img = self.data["frame"].copy()
+        cv2.imwrite(f"{settings.DEBUG_DIR}/cam_{self.safe_slot}_raw.png", raw_img)
+        raw_img_id = save_debug_frame(raw_img, prefix=f"cam_{self.safe_slot}_raw")
+        self.last_debug_image_id = raw_img_id
+        images.append(
+            service_pb2.DebugImageInfo(
+                cam_id=self.cam_id,
+                image_id=raw_img_id,
+                image_type="raw",
+                label=f"Cam {self.cam_id} (Raw)",
+                width=self.w,
+                height=self.h,
             )
+        )
+
+        if self.data.get("frame_delta") is not None:
+            delta_img = self.data["frame_delta"]
+            cv2.imwrite(
+                f"{settings.DEBUG_DIR}/cam_{self.safe_slot}_delta.png",
+                delta_img,
+            )
+            delta_img_id = save_debug_frame(
+                delta_img, prefix=f"cam_{self.safe_slot}_delta"
+            )
+            images.append(
+                service_pb2.DebugImageInfo(
+                    cam_id=self.cam_id,
+                    image_id=delta_img_id,
+                    image_type="delta",
+                    label=f"Cam {self.cam_id} (Delta)",
+                    width=self.w,
+                    height=self.h,
+                )
+            )
+
+        if self.data.get("frame_thresh") is not None:
+            thresh_img = self.data["frame_thresh"]
+            cv2.imwrite(
+                f"{settings.DEBUG_DIR}/cam_{self.safe_slot}_thresh.png",
+                thresh_img,
+            )
+            thresh_img_id = save_debug_frame(
+                thresh_img, prefix=f"cam_{self.safe_slot}_thresh"
+            )
+            images.append(
+                service_pb2.DebugImageInfo(
+                    cam_id=self.cam_id,
+                    image_id=thresh_img_id,
+                    image_type="thresh",
+                    label=f"Cam {self.cam_id} (Thresh)",
+                    width=self.w,
+                    height=self.h,
+                )
+            )
+
+        return images
+
+    def get_camera_debug_data(self):
+        detected_line = None
+        if self.current_dart_line is not None:
+            line_p1, line_p2 = self.current_dart_line
+            detected_line = service_pb2.Line(
+                a=service_pb2.Coordinate(x=float(line_p1[0]), y=float(line_p1[1])),
+                b=service_pb2.Coordinate(x=float(line_p2[0]), y=float(line_p2[1])),
+            )
+
+        projected_wires = []
         if self.camera_matrix is not None and self.rvec is not None and self.tvec is not None:
             angle = 9
-            points = [np.array([0.0, 0.0, 0])]
+            points = [np.array([0.0, 0.0, 0.0])]
             for j in range(20):
                 angle += 18
                 point = np.array(
                     [np.sin(np.deg2rad(angle)), -np.cos(np.deg2rad(angle)), 0.0]
                 )
-                points += [point]
+                points.append(point)
             img_points, _ = cv2.projectPoints(
                 np.array(points),
                 self.rvec,
@@ -126,27 +188,25 @@ class DartCamera(object):
                 self.camera_matrix,
                 self.dist_coeffs,
             )
+            center_pt = img_points[0].ravel()
             for j in range(20):
-                cv2.line(
-                    img,
-                    img_points[0].ravel().astype(np.int32),
-                    img_points[1 + j].ravel().astype(np.int32),
-                    (124, 24, 124),
-                    3,
+                outer_pt = img_points[1 + j].ravel()
+                projected_wires.append(
+                    service_pb2.Line(
+                        a=service_pb2.Coordinate(x=float(center_pt[0]), y=float(center_pt[1])),
+                        b=service_pb2.Coordinate(x=float(outer_pt[0]), y=float(outer_pt[1])),
+                    )
                 )
 
-        if not os.path.exists(settings.DEBUG_DIR):
-            os.makedirs(settings.DEBUG_DIR, exist_ok=True)
-        cv2.imwrite(f"{settings.DEBUG_DIR}/cam_{self.safe_slot}.png", img)
-        if self.data["frame_delta"] is not None:
-            cv2.imwrite(
-                f"{settings.DEBUG_DIR}/cam_{self.safe_slot}.delta.png",
-                self.data["frame_delta"],
-            )
-
-        img_id = save_debug_frame(img, prefix=f"cam_{self.safe_slot}")
-        self.last_debug_image_id = img_id
-        return img_id
+        return service_pb2.CameraDebugData(
+            cam_id=self.cam_id,
+            motion_detected=bool(self.data.get("motion_detected", False)),
+            changed_pixels=int(self.data.get("changed_pixels", 0)),
+            percent_change=float(self.data.get("percent_change", 0.0)),
+            detected_dart_line=detected_line,
+            projected_wires=projected_wires,
+            images=self.capture_debug_images(),
+        )
 
     def get_projection_matrix(self):
         R, _ = cv2.Rodrigues(self.rvec)
@@ -181,8 +241,12 @@ class DartCamera(object):
         )
         is_over_motion = settings.MAX_PERCENT_CHANGE < percent_change
 
+        self.data["changed_pixels"] = changed_pixels
+        self.data["percent_change"] = percent_change
+
         if is_motion and not is_over_motion:
             self.data["frame_delta"] = frame_delta
+            self.data["motion_detected"] = True
             return changed_pixels, percent_change, is_motion, is_over_motion
         self.data["prev_gray"] = gray_current
         self.data["motion_detected"] = is_motion
@@ -198,10 +262,13 @@ class DartCamera(object):
             self.data["prev_gray"] = gray_current
 
     def detect_dart(self):
-        delta = self.data["frame_delta"]
+        delta = self.data.get("frame_delta")
+        if delta is None:
+            return
         _, thresh = cv2.threshold(
             delta, settings.MIN_DART_DELTA_THRESHOLD, 255, cv2.THRESH_BINARY
         )
+        self.data["frame_thresh"] = thresh
         if not np.any(thresh > 0):
             self.logger.debug("no point found")
             return
@@ -221,7 +288,6 @@ class DartCamera(object):
         p2 = mean + projected.max() * direction
         self.logger.debug(f"{(self.cam_id, p1, p2)}")
         self.current_dart_line = [p1, p2]
-        self.debug_image()
 
     def darts_removed(self):
         self.current_dart_line = None
@@ -379,15 +445,14 @@ class BoardManager(object):
 
     def compute_dart(self):
         lines = []
-        camera_rays = []
-        last_debug_img_id = ""
+        camera_debug_list = [cam.get_camera_debug_data() for _, cam in self.cameras.items()]
+        all_debug_images = [img for cdd in camera_debug_list for img in cdd.images]
 
         for id, cam in self.cameras.items():
             if cam.current_dart_line is not None and cam.configured:
                 dist = np.linalg.norm(
                     cam.current_dart_line[0] - cam.current_dart_line[1]
                 )
-                line = cam.current_dart_line
                 self.logger.debug(f"Camera {id} found line with length {dist}")
 
                 if (
@@ -403,31 +468,18 @@ class BoardManager(object):
                     )
                 ]
 
-                line_p1, line_p2 = cam.current_dart_line
-                proj_line = service_pb2.Line(
-                    a=service_pb2.Coordinate(x=float(line_p1[0]), y=float(line_p1[1])),
-                    b=service_pb2.Coordinate(x=float(line_p2[0]), y=float(line_p2[1])),
-                )
-                tvec_flat = cam.tvec.flatten() if cam.tvec is not None else [0.0, 0.0, 0.0]
-                rvec_flat = cam.rvec.flatten() if cam.rvec is not None else [0.0, 0.0, 0.0]
-                camera_rays.append(
-                    service_pb2.CameraRay(
-                        cam_id=id,
-                        origin=service_pb2.Coordinate(
-                            x=float(tvec_flat[0]), y=float(tvec_flat[1])
-                        ),
-                        direction=service_pb2.Coordinate(
-                            x=float(rvec_flat[0]), y=float(rvec_flat[1])
-                        ),
-                        projected_line=proj_line,
-                    )
-                )
-                if getattr(cam, "last_debug_image_id", None):
-                    last_debug_img_id = cam.last_debug_image_id
-
         self.logger.debug(f"Using {len(lines)} Cameras")
         if len(lines) < 1:
             self.logger.warn("Not enough lines found")
+            cv_debug_evt = service_pb2.CvDebugEvent(
+                event_id=f"evt_{int(time.time() * 1000)}",
+                timestamp_ms=int(time.time() * 1000),
+                stage_name="triangulation_failed",
+                confidence=0.0,
+                debug_images=all_debug_images,
+                camera_debug_data=camera_debug_list,
+            )
+            self.publish_cv_debug(cv_debug_evt)
             return
 
         pos1, pos2 = compute_3d_line(lines)
@@ -445,16 +497,14 @@ class BoardManager(object):
         cv_debug_evt = service_pb2.CvDebugEvent(
             event_id=f"evt_{int(time.time() * 1000)}",
             timestamp_ms=int(time.time() * 1000),
-            stage_name="triangulation",
-            camera_rays=camera_rays,
-            calculated_3d_point=service_pb2.Coordinate(
-                x=float(dart_coord[0]), y=float(dart_coord[1])
-            ),
+            stage_name="triangulation_success",
+
             board_2d_point=service_pb2.Coordinate(
                 x=float(dart_coord[0]), y=float(dart_coord[1])
             ),
             confidence=1.0,
-            debug_image_id=last_debug_img_id,
+            debug_images=all_debug_images,
+            camera_debug_data=camera_debug_list,
         )
         self.publish_cv_debug(cv_debug_evt)
 
@@ -501,10 +551,40 @@ class BoardManager(object):
                         time.sleep(settings.MOTION_SUCCESS_TIME)
             if motion_votes >= settings.CONSENSUS_THRESHOLD:
                 self.set_state(service_pb2.SystemStatus.PROCESSING_DART)
+
+                # Stage 1: Motion Detected debug event
+                motion_cdd = [cam.get_camera_debug_data() for _, cam in self.cameras.items()]
+                motion_imgs = [img for cdd in motion_cdd for img in cdd.images]
+                self.publish_cv_debug(
+                    service_pb2.CvDebugEvent(
+                        event_id=f"evt_{int(time.time() * 1000)}_motion",
+                        timestamp_ms=int(time.time() * 1000),
+                        stage_name="motion_detected",
+                        camera_debug_data=motion_cdd,
+                        debug_images=motion_imgs,
+                    )
+                )
+
+                # Stage 2: Dart line detection
                 for id, cam in self.cameras.items():
                     cam.detect_motion()
                     cam.detect_dart()
+
+                dart_cdd = [cam.get_camera_debug_data() for _, cam in self.cameras.items()]
+                dart_imgs = [img for cdd in dart_cdd for img in cdd.images]
+                self.publish_cv_debug(
+                    service_pb2.CvDebugEvent(
+                        event_id=f"evt_{int(time.time() * 1000)}_dart",
+                        timestamp_ms=int(time.time() * 1000),
+                        stage_name="dart_detection",
+                        camera_debug_data=dart_cdd,
+                        debug_images=dart_imgs,
+                    )
+                )
+
+                # Stage 3 & 4: Triangulation (Success or Failed)
                 self.compute_dart()
+
                 for id, cam in self.cameras.items():
                     cam.clear_camera()
                 self.set_state(service_pb2.SystemStatus.IDLE)
