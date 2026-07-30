@@ -63,9 +63,39 @@ function getPoints(score: SingleDartScore): number {
           <tr
             v-for="(score, index) in reversedScores"
             :key="scores.length - index"
-            class="hover:bg-slate-800/40 transition"
+            :class="[
+              'hover:bg-slate-800/40 transition',
+              index === 0 ? 'border-l-4 border-l-cyan-400 bg-cyan-500/10' :
+              index === 1 ? 'border-l-4 border-l-purple-400 bg-purple-500/10' :
+              index === 2 ? 'border-l-4 border-l-amber-400 bg-amber-500/10' : ''
+            ]"
           >
-            <td class="py-2.5 px-3 text-slate-500">#{{ scores.length - index }}</td>
+            <td class="py-2.5 px-3">
+              <span
+                v-if="index === 0"
+                class="px-2 py-0.5 rounded text-xs font-bold bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 inline-flex items-center gap-1"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                Dart 1
+              </span>
+              <span
+                v-else-if="index === 1"
+                class="px-2 py-0.5 rounded text-xs font-bold bg-purple-500/20 text-purple-400 border border-purple-500/30 inline-flex items-center gap-1"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+                Dart 2
+              </span>
+              <span
+                v-else-if="index === 2"
+                class="px-2 py-0.5 rounded text-xs font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 inline-flex items-center gap-1"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                Dart 3
+              </span>
+              <span v-else class="text-slate-500 pl-1">
+                #{{ scores.length - index }}
+              </span>
+            </td>
             <td class="py-2.5 px-3">
               <span
                 v-if="score.multiplicity === Multiplicity.SINGLE"
@@ -99,7 +129,7 @@ function getPoints(score: SingleDartScore): number {
               {{ getPoints(score) }} pts
             </td>
             <td class="py-2.5 px-3 text-slate-400">
-              ({{ score.coords?.x.toFixed(1) ?? '0.0' }}, {{ score.coords?.y.toFixed(1) ?? '0.0' }})
+              ({{ score.coords?.x.toFixed(2) ?? '0.00' }}, {{ score.coords?.y.toFixed(2) ?? '0.00' }})
             </td>
           </tr>
         </tbody>

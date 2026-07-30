@@ -25,7 +25,7 @@ const latestScore = computed(() => props.scores.length > 0 ? props.scores[props.
           Live 2D Dartboard Visualizer
         </h3>
         <span v-if="latestScore" class="text-sm font-bold text-cyan-400 font-mono">
-          Last Hit: ({{ latestScore.coords?.x.toFixed(1) ?? '0.0' }}, {{ latestScore.coords?.y.toFixed(1) ?? '0.0' }})
+          Last Hit: ({{ latestScore.coords?.x.toFixed(2) ?? '0.00' }}, {{ latestScore.coords?.y.toFixed(2) ?? '0.00' }})
         </span>
       </div>
 

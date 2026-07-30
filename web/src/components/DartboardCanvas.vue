@@ -40,11 +40,12 @@ function renderBoard() {
   ctx.strokeStyle = '#262E3E';
   ctx.stroke();
 
-  const rBull = radius * 0.07;
-  const rOuterBull = radius * 0.16;
-  const rTrebleIn = radius * 0.58;
-  const rTrebleOut = radius * 0.65;
-  const rDoubleIn = radius * 0.93;
+
+  const rBull = radius * 12.7 / 340.0;
+  const rOuterBull = radius * 31.8 / 340.0;
+  const rTrebleIn = radius * (10.7 / 17.0 - 0.8 / 17.0);
+  const rTrebleOut = radius * (10.7 / 17.0);
+  const rDoubleIn = radius * (1.0 - 0.8 / 17.0);
   const rDoubleOut = radius * 1.0;
 
   const angleStep = (Math.PI * 2) / 20;
@@ -120,24 +121,50 @@ function renderBoard() {
 
   // Plot Dart Hits
   props.scores.forEach((score, idx) => {
-    const scale = radius / 170.0;
+    const scale = radius;
     const hitX = center + (score.coords?.x ?? 0) * scale;
     const hitY = center - (score.coords?.y ?? 0) * scale;
 
-    const isLatest = idx === props.scores.length - 1;
+    const recencyIndex = props.scores.length - 1 - idx;
+
+    let fillColor = '#94A3B8';
+    let strokeColor = '#FFFFFF';
+    let radiusSize = 5.5;
+    let ringRadius = 0;
+    let ringColor = '';
+
+    if (recencyIndex === 0) {
+      fillColor = '#00F2FE';
+      strokeColor = '#FFFFFF';
+      radiusSize = 8;
+      ringRadius = 14;
+      ringColor = '#00F2FE';
+    } else if (recencyIndex === 1) {
+      fillColor = '#A855F7';
+      strokeColor = '#FFFFFF';
+      radiusSize = 6.5;
+      ringRadius = 11;
+      ringColor = '#A855F7';
+    } else if (recencyIndex === 2) {
+      fillColor = '#F59E0B';
+      strokeColor = '#FFFFFF';
+      radiusSize = 6.5;
+      ringRadius = 11;
+      ringColor = '#F59E0B';
+    }
 
     ctx.beginPath();
-    ctx.arc(hitX, hitY, isLatest ? 8 : 5, 0, Math.PI * 2);
-    ctx.fillStyle = isLatest ? '#00F2FE' : '#F59E0B';
+    ctx.arc(hitX, hitY, radiusSize, 0, Math.PI * 2);
+    ctx.fillStyle = fillColor;
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#FFFFFF';
+    ctx.strokeStyle = strokeColor;
     ctx.stroke();
 
-    if (isLatest) {
+    if (ringRadius > 0) {
       ctx.beginPath();
-      ctx.arc(hitX, hitY, 14, 0, Math.PI * 2);
-      ctx.strokeStyle = '#00F2FE';
+      ctx.arc(hitX, hitY, ringRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = ringColor;
       ctx.lineWidth = 2;
       ctx.stroke();
     }

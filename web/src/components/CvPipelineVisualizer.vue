@@ -86,7 +86,7 @@ function renderVisualizer() {
     return;
   }
 
-  const scale = radius / 170;
+  const scale = radius;
 
   if (ev.camera_rays && ev.camera_rays.length > 0) {
     const rayColors = ['#00F2FE', '#4FACFE', '#A855F7', '#F59E0B'];
@@ -138,7 +138,7 @@ function renderVisualizer() {
     ctx.font = '11px JetBrains Mono, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `(${ev.board_2d_point.x.toFixed(1)}, ${ev.board_2d_point.y.toFixed(1)})mm`,
+      `(${ev.board_2d_point.x.toFixed(2)}, ${ev.board_2d_point.y.toFixed(2)})`,
       px,
       py - 12
     );
