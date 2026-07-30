@@ -3,8 +3,11 @@ import { TrebleServiceClient } from './proto/service.client';
 import {
   BoardConfig,
   CameraImage,
+  CameraInfo,
   ConfigStatus,
   CvDebugEvent,
+  ListCamerasRequest,
+  ListCamerasResponse,
   SingleDartScore,
   StatusType,
   StreamCvDebugRequest,
@@ -26,6 +29,17 @@ export class TrebleClient {
     this.client = new TrebleServiceClient(transport);
   }
 
+  async listCameras(): Promise<CameraInfo[]> {
+    try {
+      const call = this.client.listCameras({});
+      const res = await call.response;
+      return res.cameras;
+    } catch (err) {
+      console.warn('gRPC ListCameras fetch failed, returning empty fallback list', err);
+      return [];
+    }
+  }
+
   async getBoardConfig(): Promise<BoardConfig> {
     try {
       const call = this.client.getBoardConfig({});
@@ -34,8 +48,8 @@ export class TrebleClient {
       console.warn('gRPC GetBoardConfig fetch failed, using local state fallback', err);
       return {
         camera_configs: [
-          { cam_id: 0, corners: [] },
-          { cam_id: 2, corners: [] },
+          { cam_id: '1-1.2', corners: [] },
+          { cam_id: '1-1.3', corners: [] },
         ],
       };
     }
@@ -51,7 +65,7 @@ export class TrebleClient {
     }
   }
 
-  async getCameraPicture(camId: number): Promise<CameraImage> {
+  async getCameraPicture(camId: string): Promise<CameraImage> {
     try {
       const call = this.client.getCameraPicture({ cam_id: camId });
       return await call.response;
@@ -73,7 +87,7 @@ export class TrebleClient {
     } catch (err) {
       console.warn('gRPC GetDebugImage fetch failed', err);
       return {
-        cam_id: -1,
+        cam_id: '-1',
         image: {
           data: new Uint8Array(0),
           encoding: 'jpg',

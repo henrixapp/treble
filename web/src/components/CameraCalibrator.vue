@@ -8,10 +8,25 @@ import {
 } from 'lucide-vue-next';
 import { imageToDataUrl } from '../utils/imageUtils';
 
-const selectedCam = ref<number>(0);
+const selectedCam = ref<string>('1-1.2');
+const availableCameras = ref<{ cam_id: string; dev_path: string }[]>([]);
 const corners = ref<Corner[]>([]);
 const activeCorner = ref<string>(CORNER_NAMES[0]);
 const imageSrc = ref<string | null>(null);
+
+async function loadCameraList() {
+  try {
+    const list = await trebleClient.listCameras();
+    if (list && list.length > 0) {
+      availableCameras.value = list;
+      if (!list.some((c) => c.cam_id === selectedCam.value)) {
+        selectedCam.value = list[0].cam_id;
+      }
+    }
+  } catch (e) {
+    console.warn('Failed to load camera list', e);
+  }
+}
 const saving = ref<boolean>(false);
 const message = ref<string | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
@@ -67,7 +82,7 @@ function markCornerPlaced(cornerName: string) {
   }
 }
 
-async function loadCameraData(camId: number) {
+async function loadCameraData(camId: string) {
   try {
     const config = await trebleClient.getBoardConfig();
     const camCfg = config.camera_configs.find((c) => c.cam_id === camId);
@@ -738,7 +753,8 @@ function handleKeyUp(e: KeyboardEvent) {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
+  await loadCameraList();
   loadCameraData(selectedCam.value);
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('keyup', handleKeyUp);
@@ -814,13 +830,16 @@ async function handleSave() {
 
           <!-- Camera Select -->
           <select
-            v-model.number="selectedCam"
+            v-model="selectedCam"
             class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 focus:outline-none cursor-pointer"
           >
-            <option :value="0">Camera 0</option>
-            <option :value="2">Camera 2</option>
-            <option :value="4">Camera 4</option>
-            <option :value="6">Camera 6</option>
+            <option v-for="cam in availableCameras" :key="cam.cam_id" :value="cam.cam_id">
+              Camera {{ cam.cam_id }} {{ cam.dev_path ? `(${cam.dev_path})` : '' }}
+            </option>
+            <option v-if="availableCameras.length === 0" value="1-1.2">Camera 1-1.2</option>
+            <option v-if="availableCameras.length === 0" value="1-1.3">Camera 1-1.3</option>
+            <option v-if="availableCameras.length === 0" value="1-1.4">Camera 1-1.4</option>
+            <option v-if="availableCameras.length === 0" value="1-1.5">Camera 1-1.5</option>
           </select>
           <button
             class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"

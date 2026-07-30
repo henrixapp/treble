@@ -17,7 +17,7 @@ class MockTrebleService(service_pb2_grpc.TrebleService):
     def GetBoardConfig(self, request, context):
         config = service_pb2.BoardConfig()
         cam = config.camera_configs.add()
-        cam.cam_id = 1
+        cam.cam_id = "1"
         return config
 
     def StreamScores(self, request, context):
@@ -77,7 +77,7 @@ class TestGrpcWebProxy(unittest.TestCase):
         self.assertEqual(frames[0][0], 0)  # Data frame flag
         config = service_pb2.BoardConfig()
         config.ParseFromString(frames[0][1])
-        self.assertEqual(config.camera_configs[0].cam_id, 1)
+        self.assertEqual(config.camera_configs[0].cam_id, "1")
 
         self.assertEqual(frames[1][0], 128)  # Trailer frame flag (0x80)
         self.assertIn("grpc-status:0", frames[1][1].decode("utf-8"))

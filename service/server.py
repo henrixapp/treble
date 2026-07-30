@@ -4,8 +4,6 @@ import sys
 import os
 import queue
 
-os.environ["GRPC_VERBOSITY"] = "DEBUG"
-os.environ["GRPC_TRACE"] = "http,http2_stream_state"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
@@ -161,9 +159,12 @@ class TrebleServer(service_pb2_grpc.TrebleService):
             return service_pb2.CameraImage()
 
         return service_pb2.CameraImage(
-            cam_id=0,
+            cam_id="",
             image=service_pb2.Picture(data=img_bytes, encoding="jpg"),
         )
+
+    def ListCameras(self, request, context):
+        return self.board_manager.list_cameras()
 
 
 def serve(board_manager):
@@ -180,7 +181,7 @@ def serve(board_manager):
 def main():
     mdns_thread = threading.Thread(target=broadcast_service, daemon=True)
     mdns_thread.start()
-    board_manager = BoardManager(logger, [int(i) for i in sys.argv[1:]])
+    board_manager = BoardManager(logger, sys.argv[1:])
 
     server_thread = threading.Thread(target=lambda: serve(board_manager), daemon=True)
     server_thread.start()

@@ -4,14 +4,25 @@ import { trebleClient } from '../client';
 import { Camera, RefreshCw } from 'lucide-vue-next';
 import { imageToDataUrl } from '../utils/imageUtils';
 
-const camIds = ref<number[]>([0, 2, 4, 6]);
-const images = ref<Record<number, string>>({});
+const camIds = ref<string[]>(['1-1.2', '1-1.3', '1-1.4', '1-1.5']);
+const images = ref<Record<string, string>>({});
 const loading = ref<boolean>(false);
 let intervalTimer: ReturnType<typeof setInterval> | null = null;
 
+async function loadCameraList() {
+  try {
+    const list = await trebleClient.listCameras();
+    if (list && list.length > 0) {
+      camIds.value = list.map((c) => c.cam_id);
+    }
+  } catch (e) {
+    console.warn('Failed to load camera list for grid', e);
+  }
+}
+
 async function fetchCameraImages() {
   loading.value = true;
-  const newImages: Record<number, string> = {};
+  const newImages: Record<string, string> = {};
 
   for (const id of camIds.value) {
     try {
@@ -29,7 +40,8 @@ async function fetchCameraImages() {
   loading.value = false;
 }
 
-onMounted(() => {
+onMounted(async () => {
+  await loadCameraList();
   fetchCameraImages();
   intervalTimer = setInterval(fetchCameraImages, 3000);
 });
@@ -63,7 +75,7 @@ onUnmounted(() => {
         class="bg-slate-950 rounded-xl p-4 border border-slate-800"
       >
         <div class="flex items-center justify-between mb-3 text-sm font-semibold">
-          <span class="text-slate-300">Camera ID: {{ id }} (/dev/video{{ id }})</span>
+          <span class="text-slate-300">Camera Slot: {{ id }}</span>
           <span
             class="text-xs font-bold px-2 py-0.5 rounded"
             :class="images[id] ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-500'"

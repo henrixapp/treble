@@ -20,7 +20,7 @@ message Corner {
   Coordinate image_coord = 2;
 }
 message CameraConfig {
-  int32 cam_id=1;
+  string cam_id = 1;
   repeated Corner corners = 2;
 }
 
@@ -82,10 +82,10 @@ message GetBoardConfigMessage {
 
 }
 message CameraImageRequest {
-  int32 cam_id =1;
+  string cam_id = 1;
 }
 message CameraImage {
-  int32 cam_id=1;
+  string cam_id = 1;
   Picture image = 2;
 }
 
@@ -106,7 +106,7 @@ message SystemStatus {
 }
 
 message CameraStatus {
-  int32 cam_id = 1;
+  string cam_id = 1;
   bool connected = 2;
   float fps = 3;
   int32 dropped_frames = 4;
@@ -124,7 +124,7 @@ message CvDebugEvent {
 }
 
 message CameraRay {
-  int32 cam_id = 1;
+  string cam_id = 1;
   Coordinate origin = 2;
   Coordinate direction = 3;
   Line projected_line = 4;
@@ -139,6 +139,19 @@ message StreamCvDebugRequest {
   bool include_triangulation = 2;
 }
 
+message ListCamerasRequest {}
+
+message CameraInfo {
+  string cam_id = 1;
+  string dev_path = 2;
+  bool connected = 3;
+  bool configured = 4;
+}
+
+message ListCamerasResponse {
+  repeated CameraInfo cameras = 1;
+}
+
 service TrebleService {
   rpc GetBoardConfig(GetBoardConfigMessage) returns (BoardConfig) {}
   rpc SetBoardConfig(BoardConfig) returns (ConfigStatus) {}
@@ -147,4 +160,5 @@ service TrebleService {
   rpc StreamCvDebug(StreamCvDebugRequest) returns (stream CvDebugEvent) {}
   rpc GetCameraPicture(CameraImageRequest) returns (CameraImage) {}
   rpc GetDebugImage(DebugImageRequest) returns (CameraImage) {}
+  rpc ListCameras(ListCamerasRequest) returns (ListCamerasResponse) {}
 }

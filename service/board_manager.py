@@ -1,6 +1,7 @@
 import time
 from utils import darts
 from utils.fs import load_file_np, save_file_np, load_file_json, save_file_json
+from utils.udev import get_camera_usb_slot
 from utils.darts import coords_to_score
 from utils.queue import TopicBroadcaster, OneInputQueue
 from utils.debug_storage import save_debug_frame
@@ -21,12 +22,14 @@ from google.protobuf.json_format import Parse
 
 
 class DartCamera(object):
-    def __init__(self, cam_id, logger):
-        self.cam_id = cam_id
+    def __init__(self, slot_id: str, v4l2_device: int | str, logger):
+        self.slot_id = str(slot_id)
+        self.cam_id = str(slot_id)
+        self.v4l2_device = v4l2_device
         self.logger = logger
-        self.stream = cv2.VideoCapture(cam_id, cv2.CAP_V4L2)
+        self.stream = cv2.VideoCapture(v4l2_device, cv2.CAP_V4L2)
         if not self.stream.isOpened():
-            self.logger.error(f"CAMERA {cam_id} not opened")
+            self.logger.error(f"CAMERA {v4l2_device} (slot {slot_id}) not opened")
         self.stream.set(cv2.CAP_PROP_FRAME_WIDTH, settings.CAMERA_WIDTH)  # 640
         self.stream.set(cv2.CAP_PROP_FRAME_HEIGHT, settings.CAMERA_HEIGHT)  # 480
 
@@ -43,15 +46,34 @@ class DartCamera(object):
                 "total_pixels": 0,
             }
         else:
-            logger.error(f"CAMERA {cam_id} failed")
+            logger.error(f"CAMERA {v4l2_device} (slot {slot_id}) failed")
+
+        self.safe_slot = str(slot_id).replace("/", "_").replace(":", "_")
+
         self.camera_matrix = load_file_np(
-            f"{settings.CONFIG_DIR}/cam{cam_id}.mtx.npy"
+            f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.mtx.npy"
         )
+        if self.camera_matrix is None:
+            self.camera_matrix = load_file_np(
+                f"{settings.CONFIG_DIR}/cam{slot_id}.mtx.npy"
+            )
+
         self.dist_coeffs = load_file_np(
-            f"{settings.CONFIG_DIR}/cam{cam_id}.dist.npy"
+            f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.dist.npy"
         )
-        tvec_raw = load_file_np(f"{settings.CONFIG_DIR}/cam{cam_id}.tvec.npy")
-        rvec_raw = load_file_np(f"{settings.CONFIG_DIR}/cam{cam_id}.rvec.npy")
+        if self.dist_coeffs is None:
+            self.dist_coeffs = load_file_np(
+                f"{settings.CONFIG_DIR}/cam{slot_id}.dist.npy"
+            )
+
+        tvec_raw = load_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.tvec.npy")
+        if tvec_raw is None:
+            tvec_raw = load_file_np(f"{settings.CONFIG_DIR}/cam{slot_id}.tvec.npy")
+
+        rvec_raw = load_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.rvec.npy")
+        if rvec_raw is None:
+            rvec_raw = load_file_np(f"{settings.CONFIG_DIR}/cam{slot_id}.rvec.npy")
+
         self.tvec = tvec_raw[0] if tvec_raw is not None else None
         self.rvec = rvec_raw[0] if rvec_raw is not None else None
         self.current_dart_line = None
@@ -60,12 +82,17 @@ class DartCamera(object):
             self.camera_matrix is not None and self.dist_coeffs is not None
         )
         self.camera_config = load_file_json(
-            f"{settings.CONFIG_DIR}/cam{cam_id}.cfg.json"
+            f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.cfg.json"
         )
+        if self.camera_config is None:
+            self.camera_config = load_file_json(
+                f"{settings.CONFIG_DIR}/cam{slot_id}.cfg.json"
+            )
         if self.camera_config is not None:
             self.camera_config = Parse(
                 json.dumps(self.camera_config), service_pb2.CameraConfig()
             )
+            self.camera_config.cam_id = self.cam_id
 
     def get_image(self):
         (self.grabbed, frame) = self.stream.read()
@@ -110,14 +137,14 @@ class DartCamera(object):
 
         if not os.path.exists(settings.DEBUG_DIR):
             os.makedirs(settings.DEBUG_DIR, exist_ok=True)
-        cv2.imwrite(f"{settings.DEBUG_DIR}/cam_{self.cam_id}.png", img)
+        cv2.imwrite(f"{settings.DEBUG_DIR}/cam_{self.safe_slot}.png", img)
         if self.data["frame_delta"] is not None:
             cv2.imwrite(
-                f"{settings.DEBUG_DIR}/cam_{self.cam_id}.delta.png",
+                f"{settings.DEBUG_DIR}/cam_{self.safe_slot}.delta.png",
                 self.data["frame_delta"],
             )
 
-        img_id = save_debug_frame(img, prefix=f"cam_{self.cam_id}")
+        img_id = save_debug_frame(img, prefix=f"cam_{self.safe_slot}")
         self.last_debug_image_id = img_id
         return img_id
 
@@ -209,7 +236,7 @@ class DartCamera(object):
             cam_id=self.cam_id, corners=corners
         )
         save_file_json(
-            f"{settings.CONFIG_DIR}/cam{self.cam_id}.cfg.json", self.camera_config
+            f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.cfg.json", self.camera_config
         )
         if len(corners) > 10:
             corr = [
@@ -226,10 +253,10 @@ class DartCamera(object):
                 objp, imgp, np.array([self.w, self.h]), None, None
             )
             if ret:
-                save_file_np(f"{settings.CONFIG_DIR}/cam{self.cam_id}.mtx.npy", mtx)
-                save_file_np(f"{settings.CONFIG_DIR}/cam{self.cam_id}.dist.npy", dist)
-                save_file_np(f"{settings.CONFIG_DIR}/cam{self.cam_id}.rvec.npy", rvecs)
-                save_file_np(f"{settings.CONFIG_DIR}/cam{self.cam_id}.tvec.npy", tvecs)
+                save_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.mtx.npy", mtx)
+                save_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.dist.npy", dist)
+                save_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.rvec.npy", rvecs)
+                save_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.tvec.npy", tvecs)
                 self.logger.info("saved files")
                 self.camera_matrix = mtx
                 self.tvec = tvecs[0]
@@ -255,20 +282,28 @@ class DartCamera(object):
                 self.rvec = rvec
                 self.tvec = tvec
                 save_file_np(
-                    f"{settings.CONFIG_DIR}/cam{self.cam_id}.rvec.npy", np.array([rvec])
+                    f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.rvec.npy", np.array([rvec])
                 )
                 save_file_np(
-                    f"{settings.CONFIG_DIR}/cam{self.cam_id}.tvec.npy", np.array([tvec])
+                    f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.tvec.npy", np.array([tvec])
                 )
                 self.logger.info("Computed rvec, tvec")
 
 
 class BoardManager(object):
-    def __init__(self, logger, cam_ids):
+    def __init__(self, logger, cam_specs):
         self.broadcaster = TopicBroadcaster()
         self.queue = OneInputQueue()
         self.logger = logger
-        self.cameras = {c: DartCamera(c, logger) for c in cam_ids}
+        self.cameras = {}
+        for spec in cam_specs:
+            slot_id = get_camera_usb_slot(spec)
+            if isinstance(spec, int) or (isinstance(spec, str) and spec.isdigit()):
+                v4l2_device = int(spec)
+            else:
+                v4l2_device = spec
+            cam = DartCamera(slot_id=slot_id, v4l2_device=v4l2_device, logger=logger)
+            self.cameras[str(slot_id)] = cam
         self.current_state = service_pb2.SystemStatus.UNINITIALIZED
         self.fps = 0.0
         self._last_fps_time = time.time()
@@ -328,6 +363,19 @@ class BoardManager(object):
         return service_pb2.BoardConfig(
             camera_configs=[cam.get_config() for _, cam in self.cameras.items()]
         )
+
+    def list_cameras(self):
+        cams = []
+        for cam_id, cam in self.cameras.items():
+            cams.append(
+                service_pb2.CameraInfo(
+                    cam_id=getattr(cam, "cam_id", str(cam_id)),
+                    dev_path=str(getattr(cam, "v4l2_device", "")),
+                    connected=bool(getattr(cam, "grabbed", False)),
+                    configured=bool(getattr(cam, "configured", False)),
+                )
+            )
+        return service_pb2.ListCamerasResponse(cameras=cams)
 
     def compute_dart(self):
         lines = []
