@@ -58,7 +58,6 @@ class DartCamera(object):
             "frame_delta": np.zeros((self.h, self.w), dtype=np.uint8),
             "frame": None,
             "motion_detected": False,
-            "prev_gray": None,
             "ref_frame_float": None,
             "total_pixels": 0,
         }
@@ -126,10 +125,7 @@ class DartCamera(object):
         self.grabbed = False
         return None
 
-    def get_image(self, frame=None):
-        if frame is not None:
-            self.grabbed = True
-            return frame
+    def get_image(self):
         if self.stream and self.stream.isOpened():
             (self.grabbed, frame) = self.stream.read()
             return frame
@@ -296,8 +292,8 @@ class DartCamera(object):
         P = self.camera_matrix @ Extrinsic_Matrix
         return P
 
-    def detect_motion(self, frame=None):
-        current_frame = self.get_image(frame=frame)
+    def detect_motion(self):
+        current_frame = self.get_image()
         self.data["frame"] = current_frame
         if current_frame is None:
             return 0, 0.0, False, False
@@ -359,20 +355,15 @@ class DartCamera(object):
         # Update baseline EMA reference model while idle (no motion detected)
         cv2.accumulateWeighted(current_frame, self.data["ref_frame_float"], 0.1)
 
-        # Also maintain prev_gray for backwards compatibility if needed
-        gray_current = cv2.cvtColor(current_frame, cv2.COLOR_BGR2GRAY)
-        self.data["prev_gray"] = gray_current
         self.data["motion_detected"] = is_motion
 
         return changed_pixels, percent_change, is_motion, is_over_motion
 
-    def clear_camera(self, frame=None):
-        current_frame = self.get_image(frame=frame)
+    def clear_camera(self):
+        current_frame = self.get_image()
         self.data["frame"] = current_frame
         if current_frame is not None:
             self.data["ref_frame_float"] = current_frame.astype(np.float32)
-            gray_current = cv2.cvtColor(current_frame, cv2.COLOR_BGR2GRAY)
-            self.data["prev_gray"] = gray_current
         self.darts_removed()
 
     def detect_dart(self):
@@ -401,6 +392,7 @@ class DartCamera(object):
         self.current_dart_disagreement = False
         self.current_dart_confidence = 0.0
         self.current_dart_details = {}
+        self.data["ref_frame_float"] = self.data["frame"].astype(np.float32)
         self.data["frame_delta"] = np.zeros((self.h, self.w), dtype=np.uint8)
         self.data["motion_detected"] = False
         self.data["changed_pixels"] = 0
@@ -682,7 +674,7 @@ class BoardManager(object):
 
             for id, cam in self.cameras.items():
                 frame = sync_frames.get(id)
-                pixels, percent, motion, overmotion = cam.detect_motion(frame=frame)
+                pixels, percent, motion, overmotion = cam.detect_motion()
                 if overmotion:
                     overmotion_detected = True
                     self.logger.debug(
@@ -694,7 +686,7 @@ class BoardManager(object):
                     time.sleep(settings.OVERMOTION_TIME)
                     reset_frames = self.capture_synchronized_frames()
                     for id_c, cam_c in self.cameras.items():
-                        cam_c.clear_camera(frame=reset_frames.get(id_c))
+                        cam_c.clear_camera()
                     break
                 if motion:
                     motion_votes += 1
@@ -730,7 +722,7 @@ class BoardManager(object):
                 # Stage 2: Settled frame capture & Dart line detection with per-camera retries
                 settled_frames = self.capture_synchronized_frames()
                 for id, cam in self.cameras.items():
-                    cam.detect_motion(frame=settled_frames.get(id))
+                    cam.detect_motion()
                     cam.detect_dart()
 
                 # Retry up to 3 times for cameras that did not detect a valid dart line
@@ -747,7 +739,7 @@ class BoardManager(object):
                     time.sleep(0.05)
                     retry_frames = self.capture_synchronized_frames()
                     for cam in cams_without_dart:
-                        cam.detect_motion(frame=retry_frames.get(cam.cam_id))
+                        cam.detect_motion()
                         cam.detect_dart()
 
                 dart_cdd = [cam.get_camera_debug_data() for _, cam in self.cameras.items()]
