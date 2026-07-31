@@ -589,11 +589,16 @@ class EnsembleLineFinder(LineFinderStrategy):
     ) -> Optional[LineCandidateResult]:
         all_results: List[LineCandidateResult] = []
         valid_results: List[LineCandidateResult] = []
+        winning_candidate: Optional[LineCandidateResult] = None
+        winning_score = 0.0
         for strategy in self.strategies:
             res = strategy.find_line(delta_image=delta_image, points=points)
             if res is not None:
                 all_results.append(res)
                 if not res.failed and res.p1 is not None and res.p2 is not None:
+                    if winning_score < res.confidence:
+                        winning_score = res.confidence
+                        winning_candidate = res
                     valid_results.append(res)
 
         candidate_lines = [
@@ -608,121 +613,14 @@ class EnsembleLineFinder(LineFinderStrategy):
             }
             for res in all_results
         ]
-
-        if not valid_results:
-            failed_reasons = [f"{r.strategy_name}: {r.fail_reason}" for r in all_results if r.failed]
-            reason = f"All ensemble strategies failed ({'; '.join(failed_reasons)})" if failed_reasons else "No candidate lines found by ensemble"
-            return LineCandidateResult(
-                strategy_name=self.strategy_name,
-                failed=True,
-                fail_reason=reason,
-                details={
-                    "candidate_lines": candidate_lines,
-                    "fail_reason": reason,
-                },
-            )
-
-        sub_results = {
-            res.strategy_name: {
-                "inlier_ratio": res.inlier_ratio,
-                "endpoints": (res.p1, res.p2),
-                "failed": res.failed,
-                "fail_reason": res.fail_reason,
-            }
-            for res in all_results
-        }
-
-        results_by_name = {res.strategy_name: res for res in valid_results}
-        tip_first_cand = results_by_name.get("tip_first")
-        skeleton_cand = results_by_name.get("skeleton_pca")
-        ransac_cand = results_by_name.get("ransac")
-        contour_cand = results_by_name.get("contour_pca")
-
-        disagreement = True
-        winning_candidate = None
-        confidence = 0.0
-
-        if tip_first_cand is not None and skeleton_cand is not None:
-            v1 = tip_first_cand.p2 - tip_first_cand.p1
-            v2 = skeleton_cand.p2 - skeleton_cand.p1
-            norm1 = np.linalg.norm(v1)
-            norm2 = np.linalg.norm(v2)
-
-            if norm1 > 1e-6 and norm2 > 1e-6:
-                cos_theta = abs(np.dot(v1, v2)) / (norm1 * norm2)
-                cos_theta = np.clip(cos_theta, 0.0, 1.0)
-                angle_diff = float(np.degrees(np.arccos(cos_theta)))
-            else:
-                angle_diff = 0.0
-
-            tip1 = tip_first_cand.details.get("tip_point", tip_first_cand.p2)
-            tip2 = skeleton_cand.details.get("tip_point", skeleton_cand.p2)
-            tip_dist = float(np.linalg.norm(tip1 - tip2))
-
-            if angle_diff < 5.0 and tip_dist < 10.0:
-                disagreement = False
-                winning_candidate = tip_first_cand
-                confidence = max(0.95, min(1.0, 0.95 + 0.05 * winning_candidate.inlier_ratio))
-
-        if disagreement and ransac_cand is not None and contour_cand is not None:
-            v1 = ransac_cand.p2 - ransac_cand.p1
-            v2 = contour_cand.p2 - contour_cand.p1
-            norm1 = np.linalg.norm(v1)
-            norm2 = np.linalg.norm(v2)
-
-            if norm1 > 1e-6 and norm2 > 1e-6:
-                cos_theta = abs(np.dot(v1, v2)) / (norm1 * norm2)
-                cos_theta = np.clip(cos_theta, 0.0, 1.0)
-                angle_diff = float(np.degrees(np.arccos(cos_theta)))
-            else:
-                angle_diff = 0.0
-
-            mid1 = (ransac_cand.p1 + ransac_cand.p2) / 2.0
-            mid2 = (contour_cand.p1 + contour_cand.p2) / 2.0
-            centroid_dist = float(np.linalg.norm(mid1 - mid2))
-
-            if angle_diff < 10.0 and centroid_dist < 15.0:
-                disagreement = False
-                winning_candidate = ransac_cand
-                confidence = min(1.0, 0.9 + 0.1 * winning_candidate.inlier_ratio)
-
-        if disagreement:
-            winning_candidate = max(valid_results, key=lambda r: r.inlier_ratio)
-            if winning_candidate.inlier_ratio < 0.35:
-                fail_msg = (
-                    f"Line disagreement between strategies; highest inlier ratio "
-                    f"({winning_candidate.inlier_ratio:.2f} for '{winning_candidate.strategy_name}') "
-                    f"is below threshold 0.35"
-                )
-                return LineCandidateResult(
-                    p1=winning_candidate.p1,
-                    p2=winning_candidate.p2,
-                    inlier_ratio=winning_candidate.inlier_ratio,
-                    confidence=0.0,
-                    strategy_name=self.strategy_name,
-                    failed=True,
-                    fail_reason=fail_msg,
-                    details={
-                        "disagreement": True,
-                        "winning_strategy": winning_candidate.strategy_name,
-                        "sub_results": sub_results,
-                        "candidate_lines": candidate_lines,
-                        "fail_reason": fail_msg,
-                    },
-                )
-            confidence = winning_candidate.inlier_ratio * 0.7
-
-        details = dict(winning_candidate.details)
-        details["disagreement"] = disagreement
-        details["winning_strategy"] = winning_candidate.strategy_name
-        details["sub_results"] = sub_results
-        details["candidate_lines"] = candidate_lines
-
+        details = {"candidate_lines":candidate_lines}
+        if winning_candidate is None:
+            winning_candidate = LineCandidateResult()
         return LineCandidateResult(
             p1=winning_candidate.p1,
             p2=winning_candidate.p2,
             inlier_ratio=winning_candidate.inlier_ratio,
-            confidence=confidence,
+            confidence=winning_score,
             strategy_name=self.strategy_name,
             failed=False,
             fail_reason="",

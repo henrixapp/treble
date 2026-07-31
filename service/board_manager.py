@@ -332,6 +332,12 @@ class DartCamera(object):
         frame_delta = cv2.medianBlur(frame_delta, 3)
 
         thresh = cv2.threshold(frame_delta, 30, 255, cv2.THRESH_BINARY)[1]
+        # Filter out small noise dots (area < 25 pixels) before dilation
+        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(thresh, connectivity=8)
+        for i in range(1, num_labels):
+            if stats[i, cv2.CC_STAT_AREA] < 25:
+                thresh[labels == i] = 0
+
         thresh = cv2.dilate(thresh, None, iterations=2)
 
         changed_pixels = cv2.countNonZero(thresh)
@@ -683,19 +689,20 @@ class BoardManager(object):
                         f"Overmotion detected on camera {id}, sleeping for {settings.OVERMOTION_TIME}"
                     )
                     self.set_state(
-                        service_pb2.SystemStatus.ERROR, "Overmotion detected"
+                        service_pb2.SystemStatus.OVERMOTION_DETECTED, "Overmotion detected"
                     )
                     time.sleep(settings.OVERMOTION_TIME)
                     reset_frames = self.capture_synchronized_frames()
                     for id_c, cam_c in self.cameras.items():
                         cam_c.clear_camera(frame=reset_frames.get(id_c))
-                    self.set_state(service_pb2.SystemStatus.IDLE)
                     break
                 if motion:
                     motion_votes += 1
 
             if overmotion_detected:
                 time.sleep(0.1)
+                self.set_state(service_pb2.SystemStatus.IDLE)
+                
                 continue
 
             if motion_votes >= 1 and self.current_state != service_pb2.SystemStatus.MOTION_DETECTED:
@@ -762,4 +769,4 @@ class BoardManager(object):
                     cam.clear_camera()
                 self.set_state(service_pb2.SystemStatus.IDLE)
 
-            time.sleep(0.1)
+            time.sleep(0.01)

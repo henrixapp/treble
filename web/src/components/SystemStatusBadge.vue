@@ -59,6 +59,12 @@ const STATE_CONFIG: Record<
     color: '#EF4444',
     border: 'rgba(239, 68, 68, 0.5)',
   },
+    [SystemStatus_State.OVERMOTION_DETECTED]: {
+    label: 'OVERMOTION DETECTED',
+    bg: 'rgba(239, 68, 68, 0.2)',
+    color: '#EF4444',
+    border: 'rgba(239, 68, 68, 0.5)',
+  },
 };
 
 const stateEnum = computed(() => effectiveStatus.value?.state ?? SystemStatus_State.UNINITIALIZED);

@@ -1,6 +1,6 @@
 import os
 
-OVERMOTION_TIME = float(os.environ.get("TREBLE_OVERMOTION_TIME", 4.0))
+OVERMOTION_TIME = float(os.environ.get("TREBLE_OVERMOTION_TIME", 3.0))
 CONSENSUS_THRESHOLD = int(os.environ.get("TREBLE_CONSENSUS_THRESHOLD", 2))
 MOTION_SUCCESS_TIME = float(os.environ.get("TREBLE_MOTION_SUCCESS_TIME", 0.25))
 MAX_PERCENT_CHANGE = float(os.environ.get("TREBLE_MAX_PERCENT_CHANGE", 12.0))

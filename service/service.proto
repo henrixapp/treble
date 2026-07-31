@@ -106,6 +106,7 @@ message SystemStatus {
     PROCESSING_DART = 3;
     CALIBRATING = 4;
     ERROR = 5;
+    OVERMOTION_DETECTED = 6;
   }
   State state = 1;
   float system_fps = 2;
