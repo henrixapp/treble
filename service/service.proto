@@ -20,6 +20,8 @@ message NamedLine {
   Line line = 2;
   float confidence = 3;
   Coordinate tip_point = 4;
+  bool failed = 5;
+  string fail_reason = 6;
 }
 
 message Corner {

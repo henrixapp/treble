@@ -53,15 +53,18 @@ class TestBaselinePcaLineFinder(unittest.TestCase):
     def test_empty_or_insufficient_points(self):
         blank_img = np.zeros((100, 100), dtype=np.uint8)
         result = self.finder.find_line(delta_image=blank_img)
-        self.assertIsNone(result)
+        self.assertTrue(result.failed)
+        self.assertIn("No delta pixels above threshold", result.fail_reason)
 
         empty_points = np.empty((0, 2))
         result_empty = self.finder.find_line(points=empty_points)
-        self.assertIsNone(result_empty)
+        self.assertTrue(result_empty.failed)
+        self.assertIn("No foreground points", result_empty.fail_reason)
 
         single_point = np.array([[50, 50]])
         result_single = self.finder.find_line(points=single_point)
-        self.assertIsNone(result_single)
+        self.assertTrue(result_single.failed)
+        self.assertIn("Insufficient downsampled points", result_single.fail_reason)
 
     def test_inlier_ratio_with_outliers(self):
         # 80 points on a line + 20 outlier points
@@ -119,9 +122,12 @@ class TestSkeletonPcaLineFinder(unittest.TestCase):
 
     def test_empty_or_insufficient_points(self):
         blank_img = np.zeros((100, 100), dtype=np.uint8)
-        self.assertIsNone(self.finder.find_line(delta_image=blank_img))
-        self.assertIsNone(self.finder.find_line(points=np.empty((0, 2))))
-        self.assertIsNone(self.finder.find_line(points=np.array([[10, 10]])))
+        res1 = self.finder.find_line(delta_image=blank_img)
+        self.assertTrue(res1.failed)
+        res2 = self.finder.find_line(points=np.empty((0, 2)))
+        self.assertTrue(res2.failed)
+        res3 = self.finder.find_line(points=np.array([[10, 10]]))
+        self.assertTrue(res3.failed)
 
 
 class TestTipFirstLineFinder(unittest.TestCase):
@@ -157,8 +163,10 @@ class TestTipFirstLineFinder(unittest.TestCase):
         self.assertIn("tip_point", result.details)
 
     def test_empty_inputs(self):
-        self.assertIsNone(self.finder.find_line(delta_image=np.zeros((50, 50), dtype=np.uint8)))
-        self.assertIsNone(self.finder.find_line(points=np.empty((0, 2))))
+        res1 = self.finder.find_line(delta_image=np.zeros((50, 50), dtype=np.uint8))
+        self.assertTrue(res1.failed)
+        res2 = self.finder.find_line(points=np.empty((0, 2)))
+        self.assertTrue(res2.failed)
 
 
 class TestRansacLineFinder(unittest.TestCase):
@@ -228,14 +236,16 @@ class TestRansacLineFinder(unittest.TestCase):
 
         result = self.finder.find_line(points=scattered_points)
 
-        if result is not None:
+        if result is not None and not result.failed:
             self.assertLess(result.inlier_ratio, 0.35)
             self.assertAlmostEqual(
                 result.confidence, result.inlier_ratio * 0.5, places=5
             )
 
-        self.assertIsNone(self.finder.find_line(points=np.empty((0, 2))))
-        self.assertIsNone(self.finder.find_line(points=np.array([[50, 50]])))
+        res_empty = self.finder.find_line(points=np.empty((0, 2)))
+        self.assertTrue(res_empty.failed)
+        res_single = self.finder.find_line(points=np.array([[50, 50]]))
+        self.assertTrue(res_single.failed)
 
 
 class TestContourPcaLineFinder(unittest.TestCase):
@@ -339,7 +349,8 @@ class TestEnsembleLineFinder(unittest.TestCase):
     def test_no_valid_lines(self):
         blank_img = np.zeros((100, 100), dtype=np.uint8)
         result = self.finder.find_line(delta_image=blank_img)
-        self.assertIsNone(result)
+        self.assertTrue(result.failed)
+        self.assertIn("All ensemble strategies failed", result.fail_reason)
 
 
 class TestGetLineFinderStrategy(unittest.TestCase):

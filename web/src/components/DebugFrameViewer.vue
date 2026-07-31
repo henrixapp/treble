@@ -807,6 +807,27 @@ const DebugFrameCard = defineComponent({
                 ),
               ]
             ),
+            props.candidateLines && props.candidateLines.some((c) => c.failed || c.fail_reason)
+              ? h(
+                  'div',
+                  {
+                    class:
+                      'px-3 py-2 bg-rose-950/40 border-t border-rose-900/50 flex flex-col gap-1 text-[11px] font-mono z-20',
+                  },
+                  props.candidateLines
+                    .filter((c) => c.failed || c.fail_reason)
+                    .map((c) =>
+                      h('div', { class: 'flex items-start gap-1.5 text-rose-300' }, [
+                        h(AlertCircle, { size: 13, class: 'text-rose-400 shrink-0 mt-0.5' }),
+                        h(
+                          'span',
+                          { class: 'truncate' },
+                          `${formatStrategyName(c.strategy_name)}: ${c.fail_reason || 'Failed'}`
+                        ),
+                      ])
+                    )
+                )
+              : null,
           ]
         );
       }
@@ -1028,6 +1049,8 @@ const availableStrategies = computed(() => {
       color: string;
       confidence: number;
       isWinning: boolean;
+      failed: boolean;
+      failReason: string;
       candidate: NamedLine;
     }
   >();
@@ -1044,12 +1067,18 @@ const availableStrategies = computed(() => {
         color,
         confidence: cand.confidence || 0,
         isWinning: isWinner,
+        failed: !!cand.failed,
+        failReason: cand.fail_reason || '',
         candidate: cand,
       });
     } else {
       const existing = map.get(sName)!;
       if (isWinner) existing.isWinning = true;
       if ((cand.confidence || 0) > existing.confidence) existing.confidence = cand.confidence || 0;
+      if (cand.failed) {
+        existing.failed = true;
+        if (cand.fail_reason) existing.failReason = cand.fail_reason;
+      }
     }
   });
 
@@ -1544,12 +1573,20 @@ function toggleStrategy(strategyName: string) {
                         {{ formatStrategyName(strat.name) }}
                       </span>
                     </div>
-                    <span
-                      v-if="strat.isWinning"
-                      class="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1"
-                    >
-                      <Award :size="11" /> Winner
-                    </span>
+                    <div class="flex items-center gap-1.5">
+                      <span
+                        v-if="strat.isWinning"
+                        class="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1"
+                      >
+                        <Award :size="11" /> Winner
+                      </span>
+                      <span
+                        v-if="strat.failed || strat.candidate.failed"
+                        class="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-rose-500/20 text-rose-300 border border-rose-500/40 flex items-center gap-1"
+                      >
+                        <AlertCircle :size="11" /> Failed
+                      </span>
+                    </div>
                   </div>
 
                   <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
@@ -1570,6 +1607,15 @@ function toggleStrategy(strategyName: string) {
                     <span class="text-cyan-300 font-medium">
                       ({{ Math.round(strat.candidate.tip_point.x) }}, {{ Math.round(strat.candidate.tip_point.y) }})
                     </span>
+                  </div>
+
+                  <!-- Fail Reason Message -->
+                  <div
+                    v-if="strat.failReason || strat.candidate.fail_reason"
+                    class="mt-1 p-2 rounded bg-rose-950/50 border border-rose-900/60 text-[11px] font-mono text-rose-300 flex items-start gap-1.5"
+                  >
+                    <AlertCircle :size="13" class="text-rose-400 shrink-0 mt-0.5" />
+                    <span>{{ strat.failReason || strat.candidate.fail_reason }}</span>
                   </div>
                 </div>
               </div>

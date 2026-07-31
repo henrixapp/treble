@@ -249,23 +249,30 @@ class DartCamera(object):
         named_lines = []
         details = getattr(self, "current_dart_details", {})
         for cand in details.get("candidate_lines", []):
-            p1 = cand["p1"]
-            p2 = cand["p2"]
+            p1 = cand.get("p1")
+            p2 = cand.get("p2")
             tip_pt = cand.get("tip_point")
             tip_coord = (
                 service_pb2.Coordinate(x=float(tip_pt[0]), y=float(tip_pt[1]))
                 if tip_pt is not None
                 else None
             )
+            line_obj = (
+                service_pb2.Line(
+                    a=service_pb2.Coordinate(x=float(p1[0]), y=float(p1[1])),
+                    b=service_pb2.Coordinate(x=float(p2[0]), y=float(p2[1])),
+                )
+                if p1 is not None and p2 is not None
+                else None
+            )
             named_lines.append(
                 service_pb2.NamedLine(
                     strategy_name=cand["strategy_name"],
-                    line=service_pb2.Line(
-                        a=service_pb2.Coordinate(x=float(p1[0]), y=float(p1[1])),
-                        b=service_pb2.Coordinate(x=float(p2[0]), y=float(p2[1])),
-                    ),
+                    line=line_obj,
                     confidence=float(cand.get("confidence", 0.0)),
                     tip_point=tip_coord,
+                    failed=bool(cand.get("failed", False)),
+                    fail_reason=str(cand.get("fail_reason", "")),
                 )
             )
 
@@ -360,10 +367,6 @@ class DartCamera(object):
             self.data["ref_frame_float"] = current_frame.astype(np.float32)
             gray_current = cv2.cvtColor(current_frame, cv2.COLOR_BGR2GRAY)
             self.data["prev_gray"] = gray_current
-        self.data["frame_delta"] = np.zeros((self.h, self.w), dtype=np.uint8)
-        self.data["motion_detected"] = False
-        self.data["changed_pixels"] = 0
-        self.data["percent_change"] = 0.0
         self.darts_removed()
 
     def detect_dart(self):
@@ -374,7 +377,10 @@ class DartCamera(object):
             return
         res = self.line_finder.find_line(delta_image=delta)
         if res is not None:
-            self.current_dart_line = [res.p1, res.p2]
+            if not res.failed and res.p1 is not None and res.p2 is not None:
+                self.current_dart_line = [res.p1, res.p2]
+            else:
+                self.current_dart_line = None
             self.current_dart_inlier_ratio = res.inlier_ratio
             self.current_dart_disagreement = res.details.get("disagreement", False)
             self.current_dart_confidence = res.confidence

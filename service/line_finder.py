@@ -9,11 +9,13 @@ import service.settings as settings
 
 @dataclass
 class LineCandidateResult:
-    p1: np.ndarray
-    p2: np.ndarray
-    inlier_ratio: float
-    confidence: float
-    strategy_name: str
+    p1: Optional[np.ndarray] = None
+    p2: Optional[np.ndarray] = None
+    inlier_ratio: float = 0.0
+    confidence: float = 0.0
+    strategy_name: str = ""
+    failed: bool = False
+    fail_reason: str = ""
     details: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -50,23 +52,39 @@ class BaselinePcaLineFinder(LineFinderStrategy):
     ) -> Optional[LineCandidateResult]:
         if points is None:
             if delta_image is None:
-                return None
+                return LineCandidateResult(
+                    strategy_name=self.strategy_name,
+                    failed=True,
+                    fail_reason="No delta_image or explicit points provided",
+                )
             _, thresh = cv2.threshold(
                 delta_image, self.min_delta_threshold, 255, cv2.THRESH_BINARY
             )
             if not np.any(thresh > 0):
-                return None
+                return LineCandidateResult(
+                    strategy_name=self.strategy_name,
+                    failed=True,
+                    fail_reason=f"No delta pixels above threshold (min_delta_threshold={self.min_delta_threshold})",
+                )
             y_coords, x_coords = np.where(thresh > 0)
             points = np.column_stack((x_coords, y_coords))
 
         if points is None or len(points) == 0:
-            return None
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason="No foreground points available for baseline PCA",
+            )
 
         downsampled_points = np.unique(
             (points // self.grid_size) * self.grid_size, axis=0
         )
         if len(downsampled_points) < 2:
-            return None
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason=f"Insufficient downsampled points ({len(downsampled_points)} < 2) with grid_size={self.grid_size} from total {len(points)} points",
+            )
 
         pca = PCA(n_components=1)
         pca.fit(downsampled_points)
@@ -91,6 +109,8 @@ class BaselinePcaLineFinder(LineFinderStrategy):
             inlier_ratio=inlier_ratio,
             confidence=inlier_ratio,
             strategy_name=self.strategy_name,
+            failed=False,
+            fail_reason="",
             details={
                 "num_points": len(points),
                 "num_downsampled": len(downsampled_points),
@@ -123,17 +143,30 @@ class RansacLineFinder(LineFinderStrategy):
     ) -> Optional[LineCandidateResult]:
         if points is None:
             if delta_image is None:
-                return None
+                return LineCandidateResult(
+                    strategy_name=self.strategy_name,
+                    failed=True,
+                    fail_reason="No delta_image or explicit points provided",
+                )
             _, thresh = cv2.threshold(
                 delta_image, self.min_delta_threshold, 255, cv2.THRESH_BINARY
             )
             if not np.any(thresh > 0):
-                return None
+                return LineCandidateResult(
+                    strategy_name=self.strategy_name,
+                    failed=True,
+                    fail_reason=f"No delta pixels above threshold (min_delta_threshold={self.min_delta_threshold})",
+                )
             y_coords, x_coords = np.where(thresh > 0)
             points = np.column_stack((x_coords, y_coords))
 
         if points is None or len(points) < 2:
-            return None
+            n_pts = len(points) if points is not None else 0
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason=f"Insufficient points for RANSAC line fit ({n_pts} < 2)",
+            )
 
         total_points = len(points)
         best_inlier_mask = None
@@ -165,7 +198,11 @@ class RansacLineFinder(LineFinderStrategy):
                 best_inlier_mask = inliers
 
         if best_inlier_mask is None or max_inliers < 2:
-            return None
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason=f"RANSAC failed to find consensus line with >= 2 inliers (best max_inliers={max_inliers} out of {total_points} points in {iterations_run} iterations)",
+            )
 
         inlier_points = points[best_inlier_mask]
         pca = PCA(n_components=1)
@@ -192,6 +229,8 @@ class RansacLineFinder(LineFinderStrategy):
             inlier_ratio=inlier_ratio,
             confidence=confidence,
             strategy_name=self.strategy_name,
+            failed=False,
+            fail_reason="",
             details={
                 "inlier_count": inlier_count,
                 "num_points": total_points,
@@ -228,7 +267,11 @@ class ContourPcaLineFinder(LineFinderStrategy):
                 points = np.column_stack((x_coords, y_coords))
 
         if points is None or len(points) == 0:
-            return None
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason="No foreground points available for Contour PCA",
+            )
 
         if thresh is None:
             max_x = int(np.max(points[:, 0])) + 1
@@ -240,12 +283,20 @@ class ContourPcaLineFinder(LineFinderStrategy):
             thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE
         )
         if not contours:
-            return None
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason="No contours found in binary threshold image",
+            )
 
         largest_contour = max(contours, key=cv2.contourArea)
         max_area = float(cv2.contourArea(largest_contour))
         if max_area < self.min_contour_area:
-            return None
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason=f"Largest contour area ({max_area:.1f} px^2) below minimum threshold ({self.min_contour_area:.1f} px^2)",
+            )
 
         contour_mask = np.zeros_like(thresh)
         cv2.drawContours(contour_mask, [largest_contour], -1, 255, thickness=cv2.FILLED)
@@ -256,7 +307,11 @@ class ContourPcaLineFinder(LineFinderStrategy):
             contour_points = largest_contour.reshape(-1, 2)
 
         if len(contour_points) < 2:
-            return None
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason=f"Insufficient contour points ({len(contour_points)} < 2)",
+            )
 
         pca = PCA(n_components=1)
         pca.fit(contour_points)
@@ -281,6 +336,8 @@ class ContourPcaLineFinder(LineFinderStrategy):
             inlier_ratio=inlier_ratio,
             confidence=inlier_ratio,
             strategy_name=self.strategy_name,
+            failed=False,
+            fail_reason="",
             details={
                 "inlier_count": inlier_count,
                 "num_points": len(points),
@@ -319,7 +376,12 @@ class SkeletonPcaLineFinder(LineFinderStrategy):
                 points = np.column_stack((x_coords, y_coords))
 
         if points is None or len(points) < 2:
-            return None
+            n_pts = len(points) if points is not None else 0
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason=f"Insufficient points for skeleton PCA ({n_pts} < 2)",
+            )
 
         if thresh is None:
             max_x = int(np.max(points[:, 0])) + 1
@@ -328,12 +390,20 @@ class SkeletonPcaLineFinder(LineFinderStrategy):
             thresh[points[:, 1].astype(int), points[:, 0].astype(int)] = 255
 
         if not np.any(thresh > 0):
-            return None
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason=f"No delta pixels above threshold (min_delta_threshold={self.min_delta_threshold})",
+            )
 
         dist = cv2.distanceTransform(thresh, cv2.DIST_L2, 5)
         max_dist = dist.max()
         if max_dist <= 0:
-            return None
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason="Distance transform max distance is <= 0",
+            )
 
         min_val = self.dt_threshold if max_dist > self.dt_threshold else 0.3 * max_dist
         ridge_mask = dist >= min_val
@@ -377,6 +447,8 @@ class SkeletonPcaLineFinder(LineFinderStrategy):
             inlier_ratio=inlier_ratio,
             confidence=inlier_ratio,
             strategy_name=self.strategy_name,
+            failed=False,
+            fail_reason="",
             details={
                 "inlier_count": inlier_count,
                 "num_points": len(points),
@@ -409,17 +481,30 @@ class TipFirstLineFinder(LineFinderStrategy):
     ) -> Optional[LineCandidateResult]:
         if points is None:
             if delta_image is None:
-                return None
+                return LineCandidateResult(
+                    strategy_name=self.strategy_name,
+                    failed=True,
+                    fail_reason="No delta_image or explicit points provided",
+                )
             _, thresh = cv2.threshold(
                 delta_image, self.min_delta_threshold, 255, cv2.THRESH_BINARY
             )
             if not np.any(thresh > 0):
-                return None
+                return LineCandidateResult(
+                    strategy_name=self.strategy_name,
+                    failed=True,
+                    fail_reason=f"No delta pixels above threshold (min_delta_threshold={self.min_delta_threshold})",
+                )
             y_coords, x_coords = np.where(thresh > 0)
             points = np.column_stack((x_coords, y_coords))
 
         if points is None or len(points) < 2:
-            return None
+            n_pts = len(points) if points is not None else 0
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason=f"Insufficient points for tip-first line finder ({n_pts} < 2)",
+            )
 
         if self.board_center is not None:
             dists = np.linalg.norm(points - self.board_center, axis=1)
@@ -468,6 +553,8 @@ class TipFirstLineFinder(LineFinderStrategy):
             inlier_ratio=inlier_ratio,
             confidence=inlier_ratio,
             strategy_name=self.strategy_name,
+            failed=False,
+            fail_reason="",
             details={
                 "tip_point": p2,
                 "roi_radius": self.roi_radius,
@@ -500,14 +587,14 @@ class EnsembleLineFinder(LineFinderStrategy):
         delta_image: Optional[np.ndarray] = None,
         points: Optional[np.ndarray] = None,
     ) -> Optional[LineCandidateResult]:
+        all_results: List[LineCandidateResult] = []
         valid_results: List[LineCandidateResult] = []
         for strategy in self.strategies:
             res = strategy.find_line(delta_image=delta_image, points=points)
             if res is not None:
-                valid_results.append(res)
-
-        if not valid_results:
-            return None
+                all_results.append(res)
+                if not res.failed and res.p1 is not None and res.p2 is not None:
+                    valid_results.append(res)
 
         candidate_lines = [
             {
@@ -515,17 +602,34 @@ class EnsembleLineFinder(LineFinderStrategy):
                 "p1": res.p1,
                 "p2": res.p2,
                 "confidence": res.confidence,
-                "tip_point": res.details.get("tip_point", res.p2),
+                "tip_point": res.details.get("tip_point", res.p2) if res.p2 is not None else None,
+                "failed": res.failed,
+                "fail_reason": res.fail_reason,
             }
-            for res in valid_results
+            for res in all_results
         ]
+
+        if not valid_results:
+            failed_reasons = [f"{r.strategy_name}: {r.fail_reason}" for r in all_results if r.failed]
+            reason = f"All ensemble strategies failed ({'; '.join(failed_reasons)})" if failed_reasons else "No candidate lines found by ensemble"
+            return LineCandidateResult(
+                strategy_name=self.strategy_name,
+                failed=True,
+                fail_reason=reason,
+                details={
+                    "candidate_lines": candidate_lines,
+                    "fail_reason": reason,
+                },
+            )
 
         sub_results = {
             res.strategy_name: {
                 "inlier_ratio": res.inlier_ratio,
                 "endpoints": (res.p1, res.p2),
+                "failed": res.failed,
+                "fail_reason": res.fail_reason,
             }
-            for res in valid_results
+            for res in all_results
         }
 
         results_by_name = {res.strategy_name: res for res in valid_results}
@@ -585,7 +689,27 @@ class EnsembleLineFinder(LineFinderStrategy):
         if disagreement:
             winning_candidate = max(valid_results, key=lambda r: r.inlier_ratio)
             if winning_candidate.inlier_ratio < 0.35:
-                return None
+                fail_msg = (
+                    f"Line disagreement between strategies; highest inlier ratio "
+                    f"({winning_candidate.inlier_ratio:.2f} for '{winning_candidate.strategy_name}') "
+                    f"is below threshold 0.35"
+                )
+                return LineCandidateResult(
+                    p1=winning_candidate.p1,
+                    p2=winning_candidate.p2,
+                    inlier_ratio=winning_candidate.inlier_ratio,
+                    confidence=0.0,
+                    strategy_name=self.strategy_name,
+                    failed=True,
+                    fail_reason=fail_msg,
+                    details={
+                        "disagreement": True,
+                        "winning_strategy": winning_candidate.strategy_name,
+                        "sub_results": sub_results,
+                        "candidate_lines": candidate_lines,
+                        "fail_reason": fail_msg,
+                    },
+                )
             confidence = winning_candidate.inlier_ratio * 0.7
 
         details = dict(winning_candidate.details)
@@ -600,6 +724,8 @@ class EnsembleLineFinder(LineFinderStrategy):
             inlier_ratio=winning_candidate.inlier_ratio,
             confidence=confidence,
             strategy_name=self.strategy_name,
+            failed=False,
+            fail_reason="",
             details=details,
         )
 
