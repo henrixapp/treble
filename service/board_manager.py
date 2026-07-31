@@ -95,6 +95,7 @@ class DartCamera(object):
         self.current_dart_inlier_ratio = 0.0
         self.current_dart_disagreement = False
         self.current_dart_confidence = 0.0
+        self.current_dart_details = {}
         self.last_debug_image_id = ""
         self.configured = (
             self.camera_matrix is not None and self.dist_coeffs is not None
@@ -112,9 +113,37 @@ class DartCamera(object):
             )
             self.camera_config.cam_id = self.cam_id
 
-    def get_image(self):
-        (self.grabbed, frame) = self.stream.read()
-        return frame
+    def grab_frame(self):
+        if self.stream and self.stream.isOpened():
+            return self.stream.grab()
+        return False
+
+    def retrieve_frame(self):
+        if self.stream and self.stream.isOpened():
+            (self.grabbed, frame) = self.stream.retrieve()
+            return frame
+        self.grabbed = False
+        return None
+
+    def get_image(self, frame=None):
+        if frame is not None:
+            self.grabbed = True
+            return frame
+        if self.stream and self.stream.isOpened():
+            (self.grabbed, frame) = self.stream.read()
+            return frame
+        self.grabbed = False
+        return None
+
+    def has_valid_dart(self) -> bool:
+        if not self.configured or self.rvec is None or self.tvec is None:
+            return False
+        if self.current_dart_line is None:
+            return False
+        dist = np.linalg.norm(
+            self.current_dart_line[0] - self.current_dart_line[1]
+        )
+        return settings.DART_MIN_LENGTH_PX <= dist <= settings.DART_MAX_LENGTH_PX
 
     def capture_debug_images(self):
         if self.data["frame"] is None:
@@ -216,6 +245,29 @@ class DartCamera(object):
                     )
                 )
 
+        named_lines = []
+        details = getattr(self, "current_dart_details", {})
+        for cand in details.get("candidate_lines", []):
+            p1 = cand["p1"]
+            p2 = cand["p2"]
+            tip_pt = cand.get("tip_point")
+            tip_coord = (
+                service_pb2.Coordinate(x=float(tip_pt[0]), y=float(tip_pt[1]))
+                if tip_pt is not None
+                else None
+            )
+            named_lines.append(
+                service_pb2.NamedLine(
+                    strategy_name=cand["strategy_name"],
+                    line=service_pb2.Line(
+                        a=service_pb2.Coordinate(x=float(p1[0]), y=float(p1[1])),
+                        b=service_pb2.Coordinate(x=float(p2[0]), y=float(p2[1])),
+                    ),
+                    confidence=float(cand.get("confidence", 0.0)),
+                    tip_point=tip_coord,
+                )
+            )
+
         return service_pb2.CameraDebugData(
             cam_id=self.cam_id,
             motion_detected=bool(self.data.get("motion_detected", False)),
@@ -226,6 +278,7 @@ class DartCamera(object):
             images=self.capture_debug_images(),
             line_disagreement=getattr(self, "current_dart_disagreement", False),
             inlier_ratio=getattr(self, "current_dart_inlier_ratio", 0.0),
+            candidate_lines=named_lines,
         )
 
     def get_projection_matrix(self):
@@ -235,8 +288,8 @@ class DartCamera(object):
         P = self.camera_matrix @ Extrinsic_Matrix
         return P
 
-    def detect_motion(self):
-        current_frame = self.get_image()
+    def detect_motion(self, frame=None):
+        current_frame = self.get_image(frame=frame)
         self.data["frame"] = current_frame
         if current_frame is None:
             return 0, 0.0, False, False
@@ -286,6 +339,7 @@ class DartCamera(object):
         delta = self.data.get("frame_delta")
         if delta is None:
             self.current_dart_line = None
+            self.current_dart_details = {}
             return
         res = self.line_finder.find_line(delta_image=delta)
         if res is not None:
@@ -293,14 +347,17 @@ class DartCamera(object):
             self.current_dart_inlier_ratio = res.inlier_ratio
             self.current_dart_disagreement = res.details.get("disagreement", False)
             self.current_dart_confidence = res.confidence
+            self.current_dart_details = res.details
         else:
             self.current_dart_line = None
+            self.current_dart_details = {}
 
     def darts_removed(self):
         self.current_dart_line = None
         self.current_dart_inlier_ratio = 0.0
         self.current_dart_disagreement = False
         self.current_dart_confidence = 0.0
+        self.current_dart_details = {}
 
     def get_config(self):
         if self.camera_config is None:
@@ -453,6 +510,18 @@ class BoardManager(object):
             )
         return service_pb2.ListCamerasResponse(cameras=cams)
 
+    def capture_synchronized_frames(self):
+        """
+        Synchronously grab frame buffers across all cameras before retrieving
+        to ensure frame timestamps are tightly synchronized across cameras.
+        """
+        for cam in self.cameras.values():
+            cam.grab_frame()
+        frames = {}
+        for cid, cam in self.cameras.items():
+            frames[cid] = cam.retrieve_frame()
+        return frames
+
     def compute_dart(self):
         lines = []
         reporting_cams = []
@@ -460,18 +529,11 @@ class BoardManager(object):
         all_debug_images = [img for cdd in camera_debug_list for img in cdd.images]
 
         for id, cam in self.cameras.items():
-            if cam.current_dart_line is not None and cam.configured:
+            if cam.has_valid_dart():
                 dist = np.linalg.norm(
                     cam.current_dart_line[0] - cam.current_dart_line[1]
                 )
                 self.logger.debug(f"Camera {id} found line with length {dist}")
-
-                if (
-                    dist > settings.DART_MAX_LENGTH_PX
-                    or dist < settings.DART_MIN_LENGTH_PX
-                ):
-                    self.logger.debug(f" rejected edge with length {dist}")
-                    continue
                 lines.append(
                     (
                         points_to_line(cam.current_dart_line),
@@ -479,13 +541,35 @@ class BoardManager(object):
                     )
                 )
                 reporting_cams.append(cam)
+            else:
+                self.logger.debug(f"Camera {id} does not have a valid dart line")
 
         has_disagreement = any(
             getattr(cam, "current_dart_disagreement", False)
             for cam in reporting_cams
         )
 
-        self.logger.debug(f"Using {len(lines)} Cameras")
+        required_threshold = max(settings.CONSENSUS_THRESHOLD, 2)
+        self.logger.debug(
+            f"Using {len(lines)} Cameras for triangulation (required consensus threshold: {required_threshold})"
+        )
+
+        if len(reporting_cams) < required_threshold:
+            self.logger.warning(
+                f"Consensus threshold not met: only {len(reporting_cams)} cameras found valid dart lines (required at least {required_threshold})"
+            )
+            cv_debug_evt = service_pb2.CvDebugEvent(
+                event_id=f"evt_{int(time.time() * 1000)}",
+                timestamp_ms=int(time.time() * 1000),
+                stage_name="triangulation_failed",
+                confidence=0.0,
+                debug_images=all_debug_images,
+                camera_debug_data=camera_debug_list,
+                has_disagreement=has_disagreement,
+            )
+            self.publish_cv_debug(cv_debug_evt)
+            return
+
         pos1, pos2, kept_indices = compute_3d_line_robust(lines)
 
         if pos1 is None or pos2 is None:
@@ -545,30 +629,41 @@ class BoardManager(object):
                 self.publish_status(self.get_current_status())
                 last_status_publish = now
 
+            sync_frames = self.capture_synchronized_frames()
             motion_votes = 0
+            overmotion_detected = False
+
             for id, cam in self.cameras.items():
-                pixels, percent, motion, overmotion = cam.detect_motion()
+                frame = sync_frames.get(id)
+                pixels, percent, motion, overmotion = cam.detect_motion(frame=frame)
                 if overmotion:
+                    overmotion_detected = True
                     self.logger.debug(
-                        f"Overmotion detected, sleeping for {settings.OVERMOTION_TIME}"
+                        f"Overmotion detected on camera {id}, sleeping for {settings.OVERMOTION_TIME}"
                     )
                     self.set_state(
                         service_pb2.SystemStatus.ERROR, "Overmotion detected"
                     )
                     time.sleep(settings.OVERMOTION_TIME)
+                    reset_frames1 = self.capture_synchronized_frames()
                     for id_c, cam_c in self.cameras.items():
-                        cam_c.detect_motion()
+                        cam_c.detect_motion(frame=reset_frames1.get(id_c))
                         cam_c.darts_removed()
+                    reset_frames2 = self.capture_synchronized_frames()
                     for id_c, cam_c in self.cameras.items():
-                        cam_c.detect_motion()
-                    motion_votes = 0
+                        cam_c.detect_motion(frame=reset_frames2.get(id_c))
                     self.set_state(service_pb2.SystemStatus.IDLE)
                     break
                 if motion:
                     motion_votes += 1
-                    if motion_votes == 1:
-                        self.set_state(service_pb2.SystemStatus.MOTION_DETECTED)
-                        time.sleep(settings.MOTION_SUCCESS_TIME)
+
+            if overmotion_detected:
+                time.sleep(0.1)
+                continue
+
+            if motion_votes >= 1 and self.current_state != service_pb2.SystemStatus.MOTION_DETECTED:
+                self.set_state(service_pb2.SystemStatus.MOTION_DETECTED)
+
             if motion_votes >= settings.CONSENSUS_THRESHOLD:
                 self.set_state(service_pb2.SystemStatus.PROCESSING_DART)
 
@@ -585,10 +680,31 @@ class BoardManager(object):
                     )
                 )
 
-                # Stage 2: Dart line detection
+                # Wait for dart motion to settle
+                time.sleep(settings.MOTION_SUCCESS_TIME)
+
+                # Stage 2: Settled frame capture & Dart line detection with per-camera retries
+                settled_frames = self.capture_synchronized_frames()
                 for id, cam in self.cameras.items():
-                    cam.detect_motion()
+                    cam.detect_motion(frame=settled_frames.get(id))
                     cam.detect_dart()
+
+                # Retry up to 3 times for cameras that did not detect a valid dart line
+                max_retries_per_cam = 3
+                for retry in range(max_retries_per_cam):
+                    cams_without_dart = [
+                        cam for cam in self.cameras.values() if not cam.has_valid_dart()
+                    ]
+                    if not cams_without_dart:
+                        break
+                    self.logger.debug(
+                        f"Retrying dart detection for {len(cams_without_dart)} cameras without dart (attempt {retry + 1}/{max_retries_per_cam})"
+                    )
+                    time.sleep(0.05)
+                    retry_frames = self.capture_synchronized_frames()
+                    for cam in cams_without_dart:
+                        cam.detect_motion(frame=retry_frames.get(cam.cam_id))
+                        cam.detect_dart()
 
                 dart_cdd = [cam.get_camera_debug_data() for _, cam in self.cameras.items()]
                 dart_imgs = [img for cdd in dart_cdd for img in cdd.images]
@@ -602,10 +718,11 @@ class BoardManager(object):
                     )
                 )
 
-                # Stage 3 & 4: Triangulation (Success or Failed)
+                # Stage 3 & 4: Triangulation (evaluates consensus threshold internally)
                 self.compute_dart()
 
                 for id, cam in self.cameras.items():
                     cam.clear_camera()
                 self.set_state(service_pb2.SystemStatus.IDLE)
+
             time.sleep(0.1)

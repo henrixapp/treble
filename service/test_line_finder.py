@@ -2,6 +2,8 @@ import unittest
 import numpy as np
 import cv2
 from service.line_finder import (
+    SkeletonPcaLineFinder,
+    TipFirstLineFinder,
     BaselinePcaLineFinder,
     RansacLineFinder,
     ContourPcaLineFinder,
@@ -79,6 +81,84 @@ class TestBaselinePcaLineFinder(unittest.TestCase):
         # Expected inlier ratio around ~0.8
         self.assertGreaterEqual(result.inlier_ratio, 0.7)
         self.assertLessEqual(result.inlier_ratio, 0.9)
+
+
+class TestSkeletonPcaLineFinder(unittest.TestCase):
+    def setUp(self):
+        self.finder = SkeletonPcaLineFinder(distance_threshold=5.0)
+
+    def test_synthetic_delta_image(self):
+        img = np.zeros((500, 500), dtype=np.uint8)
+        cv2.line(img, (100, 100), (300, 300), 255, thickness=11)
+
+        result = self.finder.find_line(delta_image=img)
+
+        self.assertIsNotNone(result)
+        self.assertIsInstance(result, LineCandidateResult)
+        self.assertEqual(result.strategy_name, "skeleton_pca")
+        self.assertGreater(result.inlier_ratio, 0.8)
+        self.assertIn("tip_point", result.details)
+        self.assertIn("num_ridge_points", result.details)
+
+        est_dir = result.p2 - result.p1
+        est_angle = np.degrees(np.arctan2(abs(est_dir[1]), abs(est_dir[0])))
+        self.assertAlmostEqual(est_angle, 45.0, delta=2.0)
+
+    def test_asymmetric_blob_mask(self):
+        img = np.zeros((500, 500), dtype=np.uint8)
+        # Thin line from (100, 100) to (300, 300)
+        cv2.line(img, (100, 100), (300, 300), 255, thickness=3)
+        # Wide flare off to the side
+        cv2.circle(img, (200, 300), radius=25, color=255, thickness=-1)
+
+        result = self.finder.find_line(delta_image=img)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.strategy_name, "skeleton_pca")
+        self.assertGreater(result.inlier_ratio, 0.0)
+
+    def test_empty_or_insufficient_points(self):
+        blank_img = np.zeros((100, 100), dtype=np.uint8)
+        self.assertIsNone(self.finder.find_line(delta_image=blank_img))
+        self.assertIsNone(self.finder.find_line(points=np.empty((0, 2))))
+        self.assertIsNone(self.finder.find_line(points=np.array([[10, 10]])))
+
+
+class TestTipFirstLineFinder(unittest.TestCase):
+    def setUp(self):
+        self.finder = TipFirstLineFinder(roi_radius=35.0, distance_threshold=5.0)
+
+    def test_synthetic_line(self):
+        img = np.zeros((500, 500), dtype=np.uint8)
+        # Line pointing down-right towards tip at (300, 300)
+        cv2.line(img, (100, 100), (300, 300), 255, thickness=5)
+
+        result = self.finder.find_line(delta_image=img)
+
+        self.assertIsNotNone(result)
+        self.assertIsInstance(result, LineCandidateResult)
+        self.assertEqual(result.strategy_name, "tip_first")
+        self.assertIn("tip_point", result.details)
+        # Check tip point is near (300, 300)
+        np.testing.assert_allclose(result.details["tip_point"], [300, 300], atol=10.0)
+
+        est_dir = result.p2 - result.p1
+        est_angle = np.degrees(np.arctan2(abs(est_dir[1]), abs(est_dir[0])))
+        self.assertAlmostEqual(est_angle, 45.0, delta=2.0)
+
+    def test_synthetic_mask(self):
+        mask = np.zeros((400, 400), dtype=np.uint8)
+        cv2.line(mask, (50, 50), (250, 250), 255, thickness=5)
+
+        result = self.finder.find_line(delta_image=mask)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.strategy_name, "tip_first")
+        self.assertIn("tip_point", result.details)
+
+    def test_empty_inputs(self):
+        self.assertIsNone(self.finder.find_line(delta_image=np.zeros((50, 50), dtype=np.uint8)))
+        self.assertIsNone(self.finder.find_line(points=np.empty((0, 2))))
 
 
 class TestRansacLineFinder(unittest.TestCase):
@@ -195,6 +275,7 @@ class TestEnsembleLineFinder(unittest.TestCase):
                 BaselinePcaLineFinder(),
             ]
         )
+        self.default_finder = EnsembleLineFinder()
 
     def test_ensemble_agreement(self):
         img = np.zeros((500, 500), dtype=np.uint8)
@@ -207,9 +288,35 @@ class TestEnsembleLineFinder(unittest.TestCase):
         self.assertFalse(result.details["disagreement"])
         self.assertGreaterEqual(result.confidence, 0.9)
         self.assertIn("sub_results", result.details)
+        self.assertIn("candidate_lines", result.details)
         self.assertIn("ransac", result.details["sub_results"])
         self.assertIn("contour_pca", result.details["sub_results"])
         self.assertIn("baseline_pca", result.details["sub_results"])
+
+    def test_default_ensemble_four_strategies(self):
+        img = np.zeros((500, 500), dtype=np.uint8)
+        cv2.line(img, (100, 100), (300, 300), 255, thickness=10)
+
+        result = self.default_finder.find_line(delta_image=img)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.strategy_name, "ensemble")
+        self.assertFalse(result.details["disagreement"])
+        self.assertGreaterEqual(result.confidence, 0.95)
+        self.assertIn("candidate_lines", result.details)
+        strategy_names = [c["strategy_name"] for c in result.details["candidate_lines"]]
+        self.assertIn("tip_first", strategy_names)
+        self.assertIn("skeleton_pca", strategy_names)
+        self.assertIn("ransac", strategy_names)
+        self.assertIn("baseline_pca", strategy_names)
+
+        # Check candidate line dict structure
+        for cand in result.details["candidate_lines"]:
+            self.assertIn("strategy_name", cand)
+            self.assertIn("p1", cand)
+            self.assertIn("p2", cand)
+            self.assertIn("confidence", cand)
+            self.assertIn("tip_point", cand)
 
     def test_ensemble_disagreement(self):
         img = np.zeros((600, 600), dtype=np.uint8)
@@ -238,6 +345,8 @@ class TestEnsembleLineFinder(unittest.TestCase):
 class TestGetLineFinderStrategy(unittest.TestCase):
     def test_factory_function(self):
         self.assertIsInstance(get_line_finder_strategy("ensemble"), EnsembleLineFinder)
+        self.assertIsInstance(get_line_finder_strategy("skeleton_pca"), SkeletonPcaLineFinder)
+        self.assertIsInstance(get_line_finder_strategy("tip_first"), TipFirstLineFinder)
         self.assertIsInstance(get_line_finder_strategy("ransac"), RansacLineFinder)
         self.assertIsInstance(
             get_line_finder_strategy("contour_pca"), ContourPcaLineFinder
@@ -256,5 +365,6 @@ class TestGetLineFinderStrategy(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 
 

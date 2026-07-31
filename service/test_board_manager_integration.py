@@ -58,6 +58,10 @@ class TestBoardManagerIntegration(unittest.TestCase):
         cdd0 = cam0.get_camera_debug_data()
         self.assertAlmostEqual(cdd0.inlier_ratio, cam0.current_dart_inlier_ratio, places=5)
         self.assertEqual(cdd0.line_disagreement, cam0.current_dart_disagreement)
+        self.assertGreater(len(cdd0.candidate_lines), 0)
+        self.assertTrue(hasattr(cdd0.candidate_lines[0], "strategy_name"))
+        self.assertTrue(hasattr(cdd0.candidate_lines[0], "line"))
+        self.assertTrue(hasattr(cdd0.candidate_lines[0], "confidence"))
 
         # Test compute_dart flow and published events
         cv_debug_events = []
@@ -86,6 +90,107 @@ class TestBoardManagerIntegration(unittest.TestCase):
         self.assertIsNone(cam0.current_dart_line)
         self.assertEqual(cam0.current_dart_inlier_ratio, 0.0)
         self.assertFalse(cam0.current_dart_disagreement)
+
+    def test_compute_dart_fails_when_dart_missing_in_one_camera(self):
+        bm = BoardManager(self.logger, [0, 1])
+        cams = list(bm.cameras.values())
+        cam0, cam1 = cams[0], cams[1]
+
+        K = np.array([[1000.0, 0.0, 640.0], [0.0, 1000.0, 360.0], [0.0, 0.0, 1.0]])
+        rvec = np.array([0.0, 0.1, 0.0])
+        tvec = np.array([-0.2, 0.0, 2.0])
+
+        cam0.configured = True
+        cam0.camera_matrix = K
+        cam0.rvec = rvec
+        cam0.tvec = tvec
+
+        cam1.configured = True
+        cam1.camera_matrix = K
+        cam1.rvec = rvec
+        cam1.tvec = tvec
+
+        delta0 = np.zeros((720, 1280), dtype=np.uint8)
+        cv2.line(delta0, (200, 200), (300, 300), 255, thickness=5)
+        cam0.data["frame_delta"] = delta0
+        cam0.detect_dart()
+
+        # cam1 has no frame_delta / no dart line
+        cam1.current_dart_line = None
+
+        self.assertTrue(cam0.has_valid_dart())
+        self.assertFalse(cam1.has_valid_dart())
+
+        _, sub_cv = bm.subscribe("cv_debug", "test_sub_cv_missing")
+        _, sub_scores = bm.subscribe("scores", "test_sub_scores_missing")
+
+        bm.compute_dart()
+
+        cv_debug_events = []
+        score_events = []
+        while not sub_cv.empty():
+            cv_debug_events.append(sub_cv.get_nowait())
+        while not sub_scores.empty():
+            score_events.append(sub_scores.get_nowait())
+
+        # Score should NOT be published because dart is missing in cam1 (only 1 valid camera < consensus threshold 2)
+        self.assertEqual(len(score_events), 0)
+        self.assertEqual(len(cv_debug_events), 1)
+        self.assertEqual(cv_debug_events[0].stage_name, "triangulation_failed")
+
+    def test_compute_dart_succeeds_when_consensus_threshold_met(self):
+        # 3 cameras set up, 2 have valid dart lines (meets consensus threshold of 2)
+        bm = BoardManager(self.logger, [0, 1, 2])
+        cams = list(bm.cameras.values())
+        cam0, cam1, cam2 = cams[0], cams[1], cams[2]
+
+        K = np.array([[1000.0, 0.0, 640.0], [0.0, 1000.0, 360.0], [0.0, 0.0, 1.0]])
+        rvec0 = np.array([0.0, 0.1, 0.0])
+        tvec0 = np.array([-0.2, 0.0, 2.0])
+        rvec1 = np.array([0.1, 0.0, 0.0])
+        tvec1 = np.array([0.0, -0.2, 2.0])
+        rvec2 = np.array([0.1, 0.1, 0.0])
+        tvec2 = np.array([0.2, 0.2, 2.0])
+
+        for cam, r, t in [(cam0, rvec0, tvec0), (cam1, rvec1, tvec1), (cam2, rvec2, tvec2)]:
+            cam.configured = True
+            cam.camera_matrix = K
+            cam.rvec = r
+            cam.tvec = t
+
+        delta0 = np.zeros((720, 1280), dtype=np.uint8)
+        cv2.line(delta0, (200, 200), (300, 300), 255, thickness=5)
+        cam0.data["frame_delta"] = delta0
+        cam0.detect_dart()
+
+        delta1 = np.zeros((720, 1280), dtype=np.uint8)
+        cv2.line(delta1, (220, 190), (320, 290), 255, thickness=5)
+        cam1.data["frame_delta"] = delta1
+        cam1.detect_dart()
+
+        # cam2 has no dart
+        cam2.current_dart_line = None
+
+        self.assertTrue(cam0.has_valid_dart())
+        self.assertTrue(cam1.has_valid_dart())
+        self.assertFalse(cam2.has_valid_dart())
+
+        _, sub_cv = bm.subscribe("cv_debug", "test_sub_cv_consensus")
+        _, sub_scores = bm.subscribe("scores", "test_sub_scores_consensus")
+
+        bm.compute_dart()
+
+        cv_debug_events = []
+        score_events = []
+        while not sub_cv.empty():
+            cv_debug_events.append(sub_cv.get_nowait())
+        while not sub_scores.empty():
+            score_events.append(sub_scores.get_nowait())
+
+        # Consensus threshold (2 valid cameras out of 3) is met!
+        self.assertEqual(len(score_events), 1)
+        self.assertEqual(len(cv_debug_events), 1)
+        self.assertEqual(cv_debug_events[0].stage_name, "triangulation_success")
 
 
 if __name__ == "__main__":

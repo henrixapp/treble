@@ -15,6 +15,13 @@ message Line {
   Coordinate b = 2;
 }
 
+message NamedLine {
+  string strategy_name = 1;
+  Line line = 2;
+  float confidence = 3;
+  Coordinate tip_point = 4;
+}
+
 message Corner {
   string     name        = 1;
   Coordinate image_coord = 2;
@@ -131,6 +138,7 @@ message CameraDebugData {
   repeated DebugImageInfo images = 7;
   bool line_disagreement = 8;
   float inlier_ratio = 9;
+  repeated NamedLine candidate_lines = 10;
 }
 
 message CvDebugEvent {
