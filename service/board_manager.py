@@ -55,10 +55,11 @@ class DartCamera(object):
             logger.error(f"CAMERA {v4l2_device} (slot {slot_id}) failed")
 
         self.data = {
-            "frame_delta": np.zeros((self.h, self.w, 3), dtype=np.uint8),
+            "frame_delta": np.zeros((self.h, self.w), dtype=np.uint8),
             "frame": None,
             "motion_detected": False,
             "prev_gray": None,
+            "ref_frame_float": None,
             "total_pixels": 0,
         }
 
@@ -294,16 +295,35 @@ class DartCamera(object):
         if current_frame is None:
             return 0, 0.0, False, False
 
-        gray_current = cv2.cvtColor(current_frame, cv2.COLOR_BGR2GRAY)
-        gray_current = cv2.GaussianBlur(gray_current, (21, 21), 0)
-        prev_gray = self.data["prev_gray"]
         total_pixels = current_frame.shape[0] * current_frame.shape[1]
-
-        if prev_gray is None or total_pixels == 0:
-            self.data["prev_gray"] = gray_current
+        if total_pixels == 0:
             return 0, 0.0, False, False
 
-        frame_delta = cv2.absdiff(prev_gray, gray_current)
+        ref_float = self.data.get("ref_frame_float")
+        if ref_float is None or ref_float.shape != current_frame.shape:
+            self.data["ref_frame_float"] = current_frame.astype(np.float32)
+            ref_bgr = current_frame
+        else:
+            ref_bgr = np.clip(ref_float, 0, 255).astype(np.uint8)
+
+        # Light 5x5 pre-smoothing to suppress sub-pixel wire jitter
+        ref_blur = cv2.GaussianBlur(ref_bgr, (5, 5), 0)
+        curr_blur = cv2.GaussianBlur(current_frame, (5, 5), 0)
+
+        # Multi-channel BGR absolute difference & channel-wise maximum
+        frame_delta_3ch = cv2.absdiff(ref_blur, curr_blur)
+        frame_delta = np.max(frame_delta_3ch, axis=2)
+
+        # Low-intensity noise floor thresholding: zero out faint board wire / shadow diffs (< 25)
+        frame_delta[frame_delta < 25] = 0
+
+        # Morphological opening (3x3) to eliminate thin 1-2px wire vibration edges
+        kernel_3x3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+        frame_delta = cv2.morphologyEx(frame_delta, cv2.MORPH_OPEN, kernel_3x3)
+
+        # Post-differencing 3x3 median noise filtering
+        frame_delta = cv2.medianBlur(frame_delta, 3)
+
         thresh = cv2.threshold(frame_delta, 30, 255, cv2.THRESH_BINARY)[1]
         thresh = cv2.dilate(thresh, None, iterations=2)
 
@@ -319,21 +339,32 @@ class DartCamera(object):
         self.data["percent_change"] = percent_change
 
         if is_motion and not is_over_motion:
-            self.data["frame_delta"] = frame_delta
+            self.data["frame_delta"] = thresh
             self.data["motion_detected"] = True
             return changed_pixels, percent_change, is_motion, is_over_motion
+
+        # Update baseline EMA reference model while idle (no motion detected)
+        cv2.accumulateWeighted(current_frame, self.data["ref_frame_float"], 0.1)
+
+        # Also maintain prev_gray for backwards compatibility if needed
+        gray_current = cv2.cvtColor(current_frame, cv2.COLOR_BGR2GRAY)
         self.data["prev_gray"] = gray_current
         self.data["motion_detected"] = is_motion
 
         return changed_pixels, percent_change, is_motion, is_over_motion
 
-    def clear_camera(self):
-        current_frame = self.get_image()
+    def clear_camera(self, frame=None):
+        current_frame = self.get_image(frame=frame)
         self.data["frame"] = current_frame
         if current_frame is not None:
+            self.data["ref_frame_float"] = current_frame.astype(np.float32)
             gray_current = cv2.cvtColor(current_frame, cv2.COLOR_BGR2GRAY)
-            gray_current = cv2.GaussianBlur(gray_current, (21, 21), 0)
             self.data["prev_gray"] = gray_current
+        self.data["frame_delta"] = np.zeros((self.h, self.w), dtype=np.uint8)
+        self.data["motion_detected"] = False
+        self.data["changed_pixels"] = 0
+        self.data["percent_change"] = 0.0
+        self.darts_removed()
 
     def detect_dart(self):
         delta = self.data.get("frame_delta")
@@ -358,6 +389,10 @@ class DartCamera(object):
         self.current_dart_disagreement = False
         self.current_dart_confidence = 0.0
         self.current_dart_details = {}
+        self.data["frame_delta"] = np.zeros((self.h, self.w), dtype=np.uint8)
+        self.data["motion_detected"] = False
+        self.data["changed_pixels"] = 0
+        self.data["percent_change"] = 0.0
 
     def get_config(self):
         if self.camera_config is None:
@@ -645,13 +680,9 @@ class BoardManager(object):
                         service_pb2.SystemStatus.ERROR, "Overmotion detected"
                     )
                     time.sleep(settings.OVERMOTION_TIME)
-                    reset_frames1 = self.capture_synchronized_frames()
+                    reset_frames = self.capture_synchronized_frames()
                     for id_c, cam_c in self.cameras.items():
-                        cam_c.detect_motion(frame=reset_frames1.get(id_c))
-                        cam_c.darts_removed()
-                    reset_frames2 = self.capture_synchronized_frames()
-                    for id_c, cam_c in self.cameras.items():
-                        cam_c.detect_motion(frame=reset_frames2.get(id_c))
+                        cam_c.clear_camera(frame=reset_frames.get(id_c))
                     self.set_state(service_pb2.SystemStatus.IDLE)
                     break
                 if motion:

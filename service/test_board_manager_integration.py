@@ -192,6 +192,53 @@ class TestBoardManagerIntegration(unittest.TestCase):
         self.assertEqual(len(cv_debug_events), 1)
         self.assertEqual(cv_debug_events[0].stage_name, "triangulation_success")
 
+    def test_detect_motion_bgr_max_diff_and_ema(self):
+        bm = BoardManager(self.logger, [0])
+        cam = list(bm.cameras.values())[0]
+
+        # Initial frame (dark background)
+        bg = np.zeros((480, 640, 3), dtype=np.uint8)
+        changed_pixels, percent_change, is_motion, overmotion = cam.detect_motion(frame=bg)
+        self.assertFalse(is_motion)
+        self.assertIsNotNone(cam.data["ref_frame_float"])
+
+        # Frame with faint background noise (diff intensity = 15) and a bright dart line (diff intensity = 255)
+        noisy_dart_frame = bg.copy()
+        cv2.line(noisy_dart_frame, (10, 10), (500, 10), (15, 15, 15), thickness=1)  # Faint wire noise
+        cv2.line(noisy_dart_frame, (100, 100), (200, 200), (0, 0, 255), thickness=6)  # Bold dart
+
+        changed_pixels, percent_change, is_motion, overmotion = cam.detect_motion(frame=noisy_dart_frame)
+        self.assertTrue(is_motion)
+        self.assertGreater(changed_pixels, 0)
+        self.assertEqual(cam.data["frame_delta"].ndim, 2)  # 2D single channel delta
+        self.assertGreater(cam.data["frame_delta"].max(), 200)
+
+        # Faint wire noise line at (10,10)-(500,10) should be clipped to 0
+        self.assertEqual(cam.data["frame_delta"][10, 250], 0)
+
+    def test_clear_camera_resets_motion_and_reference_frame(self):
+        bm = BoardManager(self.logger, [0])
+        cam = list(bm.cameras.values())[0]
+
+        bg = np.zeros((480, 640, 3), dtype=np.uint8)
+        cam.detect_motion(frame=bg)
+
+        # Trigger motion
+        dart_frame = bg.copy()
+        cv2.line(dart_frame, (100, 100), (200, 200), (255, 255, 255), thickness=10)
+        cam.detect_motion(frame=dart_frame)
+        self.assertTrue(cam.data["motion_detected"])
+        self.assertGreater(cv2.countNonZero(cam.data["frame_delta"]), 0)
+
+        # Simulate overmotion recovery: clear_camera with a fresh frame (e.g. board after darts removed)
+        fresh_bg = np.zeros((480, 640, 3), dtype=np.uint8)
+        cam.clear_camera(frame=fresh_bg)
+
+        self.assertFalse(cam.data["motion_detected"])
+        self.assertEqual(cam.data["changed_pixels"], 0)
+        self.assertEqual(cv2.countNonZero(cam.data["frame_delta"]), 0)
+        np.testing.assert_array_equal(cam.data["ref_frame_float"], fresh_bg.astype(np.float32))
+
 
 if __name__ == "__main__":
     unittest.main()
