@@ -1,0 +1,92 @@
+import unittest
+import numpy as np
+import cv2
+import logging
+from service.board_manager import BoardManager
+from service import service_pb2
+
+
+class TestBoardManagerIntegration(unittest.TestCase):
+    def setUp(self):
+        self.logger = logging.getLogger("TestLogger")
+        self.logger.setLevel(logging.DEBUG)
+
+    def test_detect_dart_and_compute_dart_flow(self):
+        # Create board manager with dummy specs
+        bm = BoardManager(self.logger, [0, 1])
+
+        # Configure mock properties on cameras with depth Z = 2.0
+        K = np.array([[1000.0, 0.0, 640.0], [0.0, 1000.0, 360.0], [0.0, 0.0, 1.0]])
+        rvec0 = np.array([0.0, 0.1, 0.0])
+        tvec0 = np.array([-0.2, 0.0, 2.0])
+        rvec1 = np.array([0.1, 0.0, 0.0])
+        tvec1 = np.array([0.0, -0.2, 2.0])
+
+        cams = list(bm.cameras.values())
+        self.assertEqual(len(cams), 2)
+
+        cam0, cam1 = cams[0], cams[1]
+        cam0.configured = True
+        cam0.camera_matrix = K
+        cam0.rvec = rvec0
+        cam0.tvec = tvec0
+
+        cam1.configured = True
+        cam1.camera_matrix = K
+        cam1.rvec = rvec1
+        cam1.tvec = tvec1
+
+        # Generate synthetic delta images with lines for both cameras (length ~140px, between 80 and 350)
+        delta0 = np.zeros((720, 1280), dtype=np.uint8)
+        cv2.line(delta0, (200, 200), (300, 300), 255, thickness=5)
+
+        delta1 = np.zeros((720, 1280), dtype=np.uint8)
+        cv2.line(delta1, (220, 190), (320, 290), 255, thickness=5)
+
+        cam0.data["frame_delta"] = delta0
+        cam1.data["frame_delta"] = delta1
+
+        # Test detect_dart on cameras
+        cam0.detect_dart()
+        cam1.detect_dart()
+
+        self.assertIsNotNone(cam0.current_dart_line)
+        self.assertIsNotNone(cam1.current_dart_line)
+        self.assertGreater(cam0.current_dart_inlier_ratio, 0.0)
+        self.assertIsInstance(cam0.current_dart_disagreement, bool)
+
+        cdd0 = cam0.get_camera_debug_data()
+        self.assertAlmostEqual(cdd0.inlier_ratio, cam0.current_dart_inlier_ratio, places=5)
+        self.assertEqual(cdd0.line_disagreement, cam0.current_dart_disagreement)
+
+        # Test compute_dart flow and published events
+        cv_debug_events = []
+        score_events = []
+
+        _, sub_cv = bm.subscribe("cv_debug", "test_sub_cv")
+        _, sub_scores = bm.subscribe("scores", "test_sub_scores")
+
+        bm.compute_dart()
+
+        while not sub_cv.empty():
+            cv_debug_events.append(sub_cv.get_nowait())
+        while not sub_scores.empty():
+            score_events.append(sub_scores.get_nowait())
+
+        self.assertEqual(len(cv_debug_events), 1)
+
+        event = cv_debug_events[0]
+        self.assertIn(event.stage_name, ["triangulation_success", "triangulation_failed"])
+        self.assertIsInstance(event.has_disagreement, bool)
+
+        # Test darts_removed reset
+        cam0.darts_removed()
+        cam1.darts_removed()
+
+        self.assertIsNone(cam0.current_dart_line)
+        self.assertEqual(cam0.current_dart_inlier_ratio, 0.0)
+        self.assertFalse(cam0.current_dart_disagreement)
+
+
+if __name__ == "__main__":
+    unittest.main()

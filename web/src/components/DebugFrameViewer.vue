@@ -33,6 +33,8 @@ const DebugFrameCard = defineComponent({
     showLineOverlay: { type: Boolean, default: true },
     showWireOverlay: { type: Boolean, default: true },
     isGrid: { type: Boolean, default: false },
+    lineDisagreement: { type: Boolean, default: false },
+    inlierRatio: { type: Number, default: 0 },
   },
   emits: ['select'],
   setup(props, { emit }) {
@@ -152,20 +154,42 @@ const DebugFrameCard = defineComponent({
                     props.label || `Cam ${props.camId}`
                   ),
                 ]),
-                h(
-                  'span',
-                  {
-                    class: [
-                      'px-2 py-0.5 rounded text-[10px] font-bold font-mono uppercase tracking-wider',
-                      props.imageType === 'delta'
-                        ? 'bg-amber-500/10 border border-amber-500/30 text-amber-400'
-                        : props.imageType === 'thresh'
-                        ? 'bg-purple-500/10 border border-purple-500/30 text-purple-400'
-                        : 'bg-cyan-500/10 border border-cyan-500/30 text-cyan-400',
-                    ],
-                  },
-                  props.imageType || 'Raw'
-                ),
+                h('div', { class: 'flex items-center gap-2' }, [
+                  h(
+                    'span',
+                    {
+                      class: [
+                        'px-2 py-0.5 rounded text-[10px] font-bold font-mono uppercase tracking-wider',
+                        props.imageType === 'delta'
+                          ? 'bg-amber-500/10 border border-amber-500/30 text-amber-400'
+                          : props.imageType === 'thresh'
+                          ? 'bg-purple-500/10 border border-purple-500/30 text-purple-400'
+                          : 'bg-cyan-500/10 border border-cyan-500/30 text-cyan-400',
+                      ],
+                    },
+                    props.imageType || 'Raw'
+                  ),
+                  props.lineDisagreement
+                    ? h(
+                        'span',
+                        {
+                          class:
+                            'px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse',
+                        },
+                        'Disagreement'
+                      )
+                    : null,
+                  props.inlierRatio > 0
+                    ? h(
+                        'span',
+                        {
+                          class:
+                            'px-2 py-0.5 rounded text-[10px] font-mono text-cyan-300 bg-cyan-950/60 border border-cyan-800/80',
+                        },
+                        `${(props.inlierRatio * 100).toFixed(0)}% Inlier`
+                      )
+                    : null,
+                ]),
               ]
             ),
             // Card Image Body with SVG overlay
@@ -327,6 +351,28 @@ const cameraWireMap = computed<Record<string, Line[]>>(() => {
   return map;
 });
 
+// Map of camera ID to line disagreement state
+const cameraDisagreementMap = computed<Record<string, boolean>>(() => {
+  const map: Record<string, boolean> = {};
+  cameraDataList.value.forEach((cdd) => {
+    if (cdd.cam_id) {
+      map[cdd.cam_id] = !!cdd.line_disagreement;
+    }
+  });
+  return map;
+});
+
+// Map of camera ID to inlier ratio
+const cameraInlierRatioMap = computed<Record<string, number>>(() => {
+  const map: Record<string, number> = {};
+  cameraDataList.value.forEach((cdd) => {
+    if (cdd.cam_id) {
+      map[cdd.cam_id] = cdd.inlier_ratio || 0;
+    }
+  });
+  return map;
+});
+
 // Available camera IDs for tabs
 const cameraTabs = computed(() => {
   const cams = new Set<string>();
@@ -428,6 +474,12 @@ function selectGridItem(img: DebugImageInfo) {
                 class="text-xs px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono border border-cyan-500/30"
               >
                 Stage: {{ event.stage_name }}
+              </span>
+              <span
+                v-if="event?.has_disagreement"
+                class="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono border border-amber-500/40 animate-pulse flex items-center gap-1"
+              >
+                <AlertCircle :size="12" /> Disagreement
               </span>
               <span class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-mono">
                 {{ normalizedImages.length }} {{ normalizedImages.length === 1 ? 'Frame' : 'Frames' }}
@@ -550,6 +602,8 @@ function selectGridItem(img: DebugImageInfo) {
             :height="img.height || 480"
             :dart-line="cameraDartLineMap[img.cam_id] || null"
             :projected-wires="cameraWireMap[img.cam_id] || []"
+            :line-disagreement="cameraDisagreementMap[img.cam_id] || false"
+            :inlier-ratio="cameraInlierRatioMap[img.cam_id] || 0"
             :show-line-overlay="showLineOverlay"
             :show-wire-overlay="showWireOverlay"
             :is-grid="true"
@@ -579,6 +633,8 @@ function selectGridItem(img: DebugImageInfo) {
             :height="activeImage.height || 480"
             :dart-line="cameraDartLineMap[activeImage.cam_id] || null"
             :projected-wires="cameraWireMap[activeImage.cam_id] || []"
+            :line-disagreement="cameraDisagreementMap[activeImage.cam_id] || false"
+            :inlier-ratio="cameraInlierRatioMap[activeImage.cam_id] || 0"
             :show-line-overlay="showLineOverlay"
             :show-wire-overlay="showWireOverlay"
             :is-grid="false"

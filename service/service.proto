@@ -129,6 +129,8 @@ message CameraDebugData {
   Line detected_dart_line = 5;
   repeated Line projected_wires = 6;
   repeated DebugImageInfo images = 7;
+  bool line_disagreement = 8;
+  float inlier_ratio = 9;
 }
 
 message CvDebugEvent {
@@ -139,14 +141,9 @@ message CvDebugEvent {
   float confidence = 7;
   repeated DebugImageInfo debug_images = 8;
   repeated CameraDebugData camera_debug_data = 9;
+  bool has_disagreement = 10;
 }
 
-message CameraRay {
-  string cam_id = 1;
-  Coordinate origin = 2;
-  Coordinate direction = 3;
-  Line projected_line = 4;
-}
 
 message DebugImageRequest {
   string image_id = 1;

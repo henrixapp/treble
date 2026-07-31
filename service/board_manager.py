@@ -9,12 +9,24 @@ from service import service_pb2
 import settings
 import cv2
 from sklearn.decomposition import PCA
-from utils.geometry import (
-    compute_3d_line,
-    intersect_line_plane,
-    points_to_line,
-    slopeInDegreeFromLine,
-)
+try:
+    from service.line_finder import get_line_finder_strategy
+    from service.utils.geometry import (
+        compute_3d_line,
+        compute_3d_line_robust,
+        intersect_line_plane,
+        points_to_line,
+        slopeInDegreeFromLine,
+    )
+except ImportError:
+    from line_finder import get_line_finder_strategy
+    from utils.geometry import (
+        compute_3d_line,
+        compute_3d_line_robust,
+        intersect_line_plane,
+        points_to_line,
+        slopeInDegreeFromLine,
+    )
 import numpy as np
 import os
 import json
@@ -38,15 +50,17 @@ class DartCamera(object):
         # Initialize camera's global data structure
         if self.grabbed:
             self.h, self.w, _ = self.frame.shape
-            self.data = {
-                "frame_delta": np.zeros((self.h, self.w, 3), dtype=np.uint8),
-                "frame": None,
-                "motion_detected": False,
-                "prev_gray": None,
-                "total_pixels": 0,
-            }
         else:
+            self.h, self.w = settings.CAMERA_HEIGHT, settings.CAMERA_WIDTH
             logger.error(f"CAMERA {v4l2_device} (slot {slot_id}) failed")
+
+        self.data = {
+            "frame_delta": np.zeros((self.h, self.w, 3), dtype=np.uint8),
+            "frame": None,
+            "motion_detected": False,
+            "prev_gray": None,
+            "total_pixels": 0,
+        }
 
         self.safe_slot = str(slot_id).replace("/", "_").replace(":", "_")
 
@@ -77,6 +91,10 @@ class DartCamera(object):
         self.tvec = tvec_raw[0] if tvec_raw is not None else None
         self.rvec = rvec_raw[0] if rvec_raw is not None else None
         self.current_dart_line = None
+        self.line_finder = get_line_finder_strategy()
+        self.current_dart_inlier_ratio = 0.0
+        self.current_dart_disagreement = False
+        self.current_dart_confidence = 0.0
         self.last_debug_image_id = ""
         self.configured = (
             self.camera_matrix is not None and self.dist_coeffs is not None
@@ -206,11 +224,14 @@ class DartCamera(object):
             detected_dart_line=detected_line,
             projected_wires=projected_wires,
             images=self.capture_debug_images(),
+            line_disagreement=getattr(self, "current_dart_disagreement", False),
+            inlier_ratio=getattr(self, "current_dart_inlier_ratio", 0.0),
         )
 
     def get_projection_matrix(self):
         R, _ = cv2.Rodrigues(self.rvec)
-        Extrinsic_Matrix = np.hstack((R, self.tvec))
+        t = self.tvec.reshape(3, 1) if self.tvec.ndim == 1 else self.tvec
+        Extrinsic_Matrix = np.hstack((R, t))
         P = self.camera_matrix @ Extrinsic_Matrix
         return P
 
@@ -264,33 +285,22 @@ class DartCamera(object):
     def detect_dart(self):
         delta = self.data.get("frame_delta")
         if delta is None:
+            self.current_dart_line = None
             return
-        _, thresh = cv2.threshold(
-            delta, settings.MIN_DART_DELTA_THRESHOLD, 255, cv2.THRESH_BINARY
-        )
-        self.data["frame_thresh"] = thresh
-        if not np.any(thresh > 0):
-            self.logger.debug("no point found")
-            return
-        y_coords, x_coords = np.where(thresh > 0)
-        points = np.column_stack((x_coords, y_coords))
-        grid_size = 4
-        downsampled_points = np.unique((points // grid_size) * grid_size, axis=0)
-        if len(downsampled_points) < 2:
-            return
-        pca = PCA(n_components=1)
-
-        pca.fit(downsampled_points)
-        mean = pca.mean_
-        direction = pca.components_[0]
-        projected = pca.transform(points)
-        p1 = mean + projected.min() * direction
-        p2 = mean + projected.max() * direction
-        self.logger.debug(f"{(self.cam_id, p1, p2)}")
-        self.current_dart_line = [p1, p2]
+        res = self.line_finder.find_line(delta_image=delta)
+        if res is not None:
+            self.current_dart_line = [res.p1, res.p2]
+            self.current_dart_inlier_ratio = res.inlier_ratio
+            self.current_dart_disagreement = res.details.get("disagreement", False)
+            self.current_dart_confidence = res.confidence
+        else:
+            self.current_dart_line = None
 
     def darts_removed(self):
         self.current_dart_line = None
+        self.current_dart_inlier_ratio = 0.0
+        self.current_dart_disagreement = False
+        self.current_dart_confidence = 0.0
 
     def get_config(self):
         if self.camera_config is None:
@@ -445,6 +455,7 @@ class BoardManager(object):
 
     def compute_dart(self):
         lines = []
+        reporting_cams = []
         camera_debug_list = [cam.get_camera_debug_data() for _, cam in self.cameras.items()]
         all_debug_images = [img for cdd in camera_debug_list for img in cdd.images]
 
@@ -461,16 +472,24 @@ class BoardManager(object):
                 ):
                     self.logger.debug(f" rejected edge with length {dist}")
                     continue
-                lines += [
+                lines.append(
                     (
                         points_to_line(cam.current_dart_line),
                         cam.get_projection_matrix(),
                     )
-                ]
+                )
+                reporting_cams.append(cam)
+
+        has_disagreement = any(
+            getattr(cam, "current_dart_disagreement", False)
+            for cam in reporting_cams
+        )
 
         self.logger.debug(f"Using {len(lines)} Cameras")
-        if len(lines) < 1:
-            self.logger.warn("Not enough lines found")
+        pos1, pos2, kept_indices = compute_3d_line_robust(lines)
+
+        if pos1 is None or pos2 is None:
+            self.logger.warn("Not enough lines found or robust triangulation failed")
             cv_debug_evt = service_pb2.CvDebugEvent(
                 event_id=f"evt_{int(time.time() * 1000)}",
                 timestamp_ms=int(time.time() * 1000),
@@ -478,11 +497,11 @@ class BoardManager(object):
                 confidence=0.0,
                 debug_images=all_debug_images,
                 camera_debug_data=camera_debug_list,
+                has_disagreement=has_disagreement,
             )
             self.publish_cv_debug(cv_debug_evt)
             return
 
-        pos1, pos2 = compute_3d_line(lines)
         dart_coord = intersect_line_plane(pos1, pos2 - pos1, [0, 0, 1, 0])
         mult, section = coords_to_score(dart_coord)
         self.logger.info(f" Detected {mult} {section} {dart_coord}")
@@ -498,15 +517,16 @@ class BoardManager(object):
             event_id=f"evt_{int(time.time() * 1000)}",
             timestamp_ms=int(time.time() * 1000),
             stage_name="triangulation_success",
-
             board_2d_point=service_pb2.Coordinate(
                 x=float(dart_coord[0]), y=float(dart_coord[1])
             ),
             confidence=1.0,
             debug_images=all_debug_images,
             camera_debug_data=camera_debug_list,
+            has_disagreement=has_disagreement,
         )
         self.publish_cv_debug(cv_debug_evt)
+
 
     def process(self):
         self.set_state(service_pb2.SystemStatus.IDLE)

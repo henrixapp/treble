@@ -19,6 +19,7 @@ py_binary(
     name = "server",
     srcs = [
         "board_manager.py",
+        "line_finder.py",
         "server.py",
         "settings.py",
     ],

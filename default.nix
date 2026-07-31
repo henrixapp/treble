@@ -40,6 +40,7 @@ python.pkgs.buildPythonApplication {
 
   pythonImportsCheck = [
     "service"
+    "service.line_finder"
     "service.service_pb2"
     "service.service_pb2_grpc"
   ];
