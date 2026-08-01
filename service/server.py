@@ -17,8 +17,13 @@ import asyncio
 import numpy as np
 import time
 import threading
-from board_manager import BoardManager
-from utils.debug_storage import get_debug_frame
+try:
+    from service.board_manager import BoardManager
+    from service.utils.debug_storage import get_debug_frame
+except ImportError:
+    from board_manager import BoardManager
+    from utils.debug_storage import get_debug_frame
+
 from zeroconf import ServiceInfo, Zeroconf
 import socket
 

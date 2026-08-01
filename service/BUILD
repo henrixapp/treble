@@ -18,6 +18,7 @@ python_grpc_library(
 py_binary(
     name = "server",
     srcs = [
+        "board_camera.py",
         "board_manager.py",
         "line_finder.py",
         "server.py",

@@ -13,3 +13,7 @@ The proportion of motion pixels that fall within a defined spatial tolerance thr
 
 ### Triangulated Dart
 A 3D ray intersection computed from matching 2D Line Candidates across multiple calibrated camera views.
+
+### Dart Camera
+A calibrated video capture device focused on a dartboard area, responsible for acquiring synchronized frames, computing frame deltas, and extracting 2D line candidates.
+
