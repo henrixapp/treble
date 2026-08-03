@@ -173,3 +173,77 @@ def get_debug_frame(image_id: str) -> bytes | None:
 
 def cleanup_old_frames() -> int:
     return get_default_manager().cleanup_old_frames()
+
+
+def get_datasets_dir() -> str:
+    try:
+        import settings
+
+        base_dir = getattr(settings, "DEBUG_DIR", "debug")
+    except ImportError:
+        base_dir = "debug"
+    datasets_dir = os.path.join(base_dir, "datasets")
+    os.makedirs(datasets_dir, exist_ok=True)
+    return datasets_dir
+
+
+def save_camera_analysis_frames(
+    cam_id: str,
+    before_frame: np.ndarray,
+    current_frame: np.ndarray,
+    event_id: str,
+    timestamp_ms: int | None = None,
+) -> tuple[str, str]:
+    if timestamp_ms is None:
+        timestamp_ms = int(time.time() * 1000)
+
+    datasets_dir = get_datasets_dir()
+    safe_cam = str(cam_id).replace("/", "_").replace(":", "_")
+    safe_event = str(event_id).replace("/", "_").replace(":", "_")
+
+    before_fname = f"{timestamp_ms}_{safe_event}_{safe_cam}_before.png"
+    current_fname = f"{timestamp_ms}_{safe_event}_{safe_cam}_current.png"
+
+    before_path = os.path.join(datasets_dir, before_fname)
+    current_path = os.path.join(datasets_dir, current_fname)
+
+    if before_frame is not None:
+        cv2.imwrite(before_path, before_frame)
+    if current_frame is not None:
+        cv2.imwrite(current_path, current_frame)
+
+    rel_before = os.path.join("datasets", before_fname)
+    rel_current = os.path.join("datasets", current_fname)
+    return rel_before, rel_current
+
+
+def save_dart_analysis_event(event) -> str:
+    from google.protobuf.json_format import MessageToJson
+
+    datasets_dir = get_datasets_dir()
+    safe_event = str(event.event_id).replace("/", "_").replace(":", "_")
+    json_fname = f"{event.timestamp_ms}_{safe_event}_event.json"
+    json_path = os.path.join(datasets_dir, json_fname)
+
+    json_str = MessageToJson(event, indent=2)
+    with open(json_path, "w", encoding="utf-8") as f:
+        f.write(json_str)
+
+    return json_path
+
+
+def load_dart_analysis_event(path: str):
+    from google.protobuf.json_format import Parse
+
+    try:
+        from .. import service_pb2
+    except ImportError:
+        import service_pb2
+
+    with open(path, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    event = service_pb2.DartAnalysisEvent()
+    Parse(content, event)
+    return event
+
