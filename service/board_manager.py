@@ -111,10 +111,10 @@ class BoardManager(object):
         to ensure frame timestamps are tightly synchronized across cameras.
         """
         for cam in self.cameras.values():
-            cam.grab_frame()
+            cam.get_image()
         frames = {}
         for cid, cam in self.cameras.items():
-            frames[cid] = cam.retrieve_frame()
+            frames[cid] = cam.get_image()
         return frames
 
     def compute_dart(self):

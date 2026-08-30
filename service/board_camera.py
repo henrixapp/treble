@@ -90,6 +90,7 @@ class DartCamera(object):
         self.configured = (
             self.camera_matrix is not None and self.dist_coeffs is not None
         )
+        self.roi_mask = None
         self.camera_config = load_file_json(
             f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.cfg.json"
         )
@@ -103,22 +104,64 @@ class DartCamera(object):
             )
             self.camera_config.cam_id = self.cam_id
 
-    def grab_frame(self):
-        if self.stream and self.stream.isOpened():
-            return self.stream.grab()
-        return False
+        self._update_roi_mask()
 
-    def retrieve_frame(self):
-        if self.stream and self.stream.isOpened():
-            (self.grabbed, frame) = self.stream.retrieve()
+    def _update_roi_mask(self):
+        if (
+            self.camera_config is None
+            or not self.camera_config.corners
+            or len(self.camera_config.corners) < 3
+        ):
+            self.roi_mask = None
+            return
+
+        try:
+            points = [np.array([0.0, 0.0, 0.0])]
+            angle=9
+            for j in range(20):
+                angle += 18
+                point = np.array(
+                    [1.5*np.sin(np.deg2rad(angle)), -1.5*np.cos(np.deg2rad(angle)), 0.02]
+                )
+                points.append(point)
+            img_points, _ = cv2.projectPoints(
+                np.array(points),
+                self.rvec,
+                self.tvec,
+                self.camera_matrix,
+                self.dist_coeffs,
+            )
+            inpt =np.array([np.array([float(i.ravel()[0]),float(i.ravel()[1])],dtype=np.int32) for i in img_points])
+            print(inpt)
+            hull = cv2.convexHull(inpt)
+            mask = np.zeros((self.h, self.w), dtype=np.uint8)
+            cv2.fillPoly(mask, [hull], 255)
+
+            buffer_px = 0# getattr(settings, "TREBLE_MASK_BUFFER_PX", 40)
+            if buffer_px > 0:
+                ksize = 2 * buffer_px + 1
+                kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ksize, ksize))
+                mask = cv2.dilate(mask, kernel, iterations=1)
+
+            self.roi_mask = mask
+        except Exception as e:
+            if hasattr(self, "logger") and self.logger is not None:
+                self.logger.error(f"Error computing ROI mask for cam {self.cam_id}: {e}")
+            self.roi_mask = None
+
+    def _get_masked_frame(self, frame: np.ndarray | None) -> np.ndarray | None:
+        if frame is None or self.roi_mask is None:
             return frame
-        self.grabbed = False
-        return None
+        if frame.shape[:2] != self.roi_mask.shape:
+            return frame
+        return cv2.bitwise_and(frame, frame, mask=self.roi_mask)
+
+
 
     def get_image(self):
         if self.stream and self.stream.isOpened():
             (self.grabbed, frame) = self.stream.read()
-            return frame
+            return frame #self._get_masked_frame(frame)
         self.grabbed = False
         return None
 
@@ -298,8 +341,8 @@ class DartCamera(object):
             calib.tvec.extend(self.tvec.flatten().astype(float).tolist())
         return calib
 
-    def detect_motion(self):
-        current_frame = self.get_image()
+    def detect_motion(self, frame: np.ndarray | None = None):
+        current_frame = frame if frame is not None else self.get_image()
         self.data["frame"] = current_frame
         if current_frame is None:
             return 0, 0.0, False, False
@@ -386,38 +429,6 @@ class DartCamera(object):
             self.current_dart_disagreement = False
             self.current_dart_confidence = 0.0
 
-    def save_analysis_dataset(self, event_id: str = "") -> service_pb2.CameraAnalysisData:
-        analysis_data = self.data.get("last_analysis_data")
-        current_frame = self.data.get("frame")
-        before_frame = self.data.get("before_frame")
-
-        if analysis_data is None:
-            if current_frame is not None and before_frame is not None:
-                analysis_data = ImageAnalyzer.analyze(
-                    cam_id=self.cam_id,
-                    current_frame=current_frame,
-                    before_frame=before_frame,
-                    line_finder=self.line_finder,
-                )
-                if self.camera_config is not None:
-                    analysis_data.camera_config.CopyFrom(self.camera_config)
-                analysis_data.calibration.CopyFrom(self.get_calibration_proto())
-            else:
-                return None
-
-        if current_frame is not None and before_frame is not None:
-            rel_before, rel_current = save_camera_analysis_frames(
-                cam_id=self.cam_id,
-                before_frame=before_frame,
-                current_frame=current_frame,
-                event_id=event_id,
-                timestamp_ms=analysis_data.timestamp_ms,
-            )
-            analysis_data.before_frame_path = rel_before
-            analysis_data.current_frame_path = rel_current
-
-        return analysis_data
-
 
     def darts_removed(self):
         self.current_dart_line = None
@@ -441,6 +452,7 @@ class DartCamera(object):
         self.camera_config = service_pb2.CameraConfig(
             cam_id=self.cam_id, corners=corners
         )
+        self._update_roi_mask()
         save_file_json(
             f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.cfg.json", self.camera_config
         )

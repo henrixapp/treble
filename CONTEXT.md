@@ -17,3 +17,7 @@ A 3D ray intersection computed from matching 2D Line Candidates across multiple 
 ### Dart Camera
 A calibrated video capture device focused on a dartboard area, responsible for acquiring synchronized frames, computing frame deltas, and extracting 2D line candidates.
 
+### Board ROI Mask
+A 2D binary spatial mask generated from a camera's calibrated corner points (convex hull / polygon) expanded by a buffer distance, used to isolate the active dartboard area and ignore background motion or artifacts outside the board.
+
+
