@@ -115,39 +115,16 @@ class DartCamera(object):
             self.roi_mask = None
             return
 
-        try:
-            points = [np.array([0.0, 0.0, 0.0])]
-            angle=9
-            for j in range(20):
-                angle += 18
-                point = np.array(
-                    [1.5*np.sin(np.deg2rad(angle)), -1.5*np.cos(np.deg2rad(angle)), 0.02]
-                )
-                points.append(point)
-            img_points, _ = cv2.projectPoints(
-                np.array(points),
-                self.rvec,
-                self.tvec,
-                self.camera_matrix,
-                self.dist_coeffs,
-            )
-            inpt =np.array([np.array([float(i.ravel()[0]),float(i.ravel()[1])],dtype=np.int32) for i in img_points])
-            print(inpt)
-            hull = cv2.convexHull(inpt)
-            mask = np.zeros((self.h, self.w), dtype=np.uint8)
-            cv2.fillPoly(mask, [hull], 255)
-
-            buffer_px = 0# getattr(settings, "TREBLE_MASK_BUFFER_PX", 40)
-            if buffer_px > 0:
-                ksize = 2 * buffer_px + 1
-                kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ksize, ksize))
-                mask = cv2.dilate(mask, kernel, iterations=1)
-
-            self.roi_mask = mask
-        except Exception as e:
-            if hasattr(self, "logger") and self.logger is not None:
-                self.logger.error(f"Error computing ROI mask for cam {self.cam_id}: {e}")
-            self.roi_mask = None
+        self.roi_mask = darts.compute_board_roi_mask(
+            camera_matrix=self.camera_matrix,
+            dist_coeffs=self.dist_coeffs,
+            rvec=self.rvec,
+            tvec=self.tvec,
+            width=self.w,
+            height=self.h,
+            buffer_px=getattr(settings, "TREBLE_MASK_BUFFER_PX", 40),
+            corners=self.camera_config.corners if self.camera_config else None,
+        )
 
     def _get_masked_frame(self, frame: np.ndarray | None) -> np.ndarray | None:
         if frame is None or self.roi_mask is None:
@@ -156,12 +133,10 @@ class DartCamera(object):
             return frame
         return cv2.bitwise_and(frame, frame, mask=self.roi_mask)
 
-
-
     def get_image(self):
         if self.stream and self.stream.isOpened():
             (self.grabbed, frame) = self.stream.read()
-            return frame #self._get_masked_frame(frame)
+            return frame
         self.grabbed = False
         return None
 
@@ -173,150 +148,65 @@ class DartCamera(object):
         dist = np.linalg.norm(
             self.current_dart_line[0] - self.current_dart_line[1]
         )
-        return settings.DART_MIN_LENGTH_PX <= dist <= settings.DART_MAX_LENGTH_PX
-
-    def capture_debug_images(self):
-        if self.data.get("frame") is None:
-            return []
-        images = []
-        if not os.path.exists(settings.DEBUG_DIR):
-            os.makedirs(settings.DEBUG_DIR, exist_ok=True)
-
-        raw_img = self.data["frame"].copy()
-        cv2.imwrite(f"{settings.DEBUG_DIR}/cam_{self.safe_slot}_raw.png", raw_img)
-        raw_img_id = save_debug_frame(raw_img, prefix=f"cam_{self.safe_slot}_raw")
-        self.last_debug_image_id = raw_img_id
-        images.append(
-            service_pb2.DebugImageInfo(
-                cam_id=self.cam_id,
-                image_id=raw_img_id,
-                image_type="raw",
-                label=f"Cam {self.cam_id} (Raw)",
-                width=self.w,
-                height=self.h,
-            )
+        return (settings.DART_MIN_LENGTH_PX <= dist) and (
+            dist <= settings.DART_MAX_LENGTH_PX
         )
 
-        if self.data.get("frame_delta") is not None:
-            delta_img = self.data["frame_delta"]
-            cv2.imwrite(
-                f"{settings.DEBUG_DIR}/cam_{self.safe_slot}_delta.png",
-                delta_img,
-            )
-            delta_img_id = save_debug_frame(
-                delta_img, prefix=f"cam_{self.safe_slot}_delta"
-            )
-            images.append(
-                service_pb2.DebugImageInfo(
-                    cam_id=self.cam_id,
-                    image_id=delta_img_id,
-                    image_type="delta",
-                    label=f"Cam {self.cam_id} (Delta)",
-                    width=self.w,
-                    height=self.h,
-                )
-            )
+    def save_debug_image(
+        self, label: str, img: np.ndarray
+    ) -> service_pb2.DebugImageInfo | None:
+        if img is None:
+            return None
+        if label == "delta":
+            self.data["frame_delta"] = img
+        h, w = img.shape[:2]
+        img_id = save_debug_frame(img, prefix=f"cam_{self.safe_slot}_{label}")
+        return service_pb2.DebugImageInfo(
+            cam_id=self.cam_id,
+            image_id=img_id,
+            image_type="png",
+            label=f"Cam {self.cam_id} ({label.capitalize()})",
+            width=w,
+            height=h,
+        )
 
-        if self.data.get("frame_thresh") is not None:
-            thresh_img = self.data["frame_thresh"]
-            cv2.imwrite(
-                f"{settings.DEBUG_DIR}/cam_{self.safe_slot}_thresh.png",
-                thresh_img,
-            )
-            thresh_img_id = save_debug_frame(
-                thresh_img, prefix=f"cam_{self.safe_slot}_thresh"
-            )
-            images.append(
-                service_pb2.DebugImageInfo(
-                    cam_id=self.cam_id,
-                    image_id=thresh_img_id,
-                    image_type="thresh",
-                    label=f"Cam {self.cam_id} (Thresh)",
-                    width=self.w,
-                    height=self.h,
-                )
-            )
+    def get_camera_debug_data(self) -> service_pb2.CameraAnalysisData:
+        last_analysis = self.data.get("last_analysis_data")
+        if last_analysis is not None:
+            return last_analysis
 
-        return images
-
-    def get_camera_debug_data(self):
         detected_line = None
         if self.current_dart_line is not None:
             line_p1, line_p2 = self.current_dart_line
             detected_line = service_pb2.Line(
-                a=service_pb2.Coordinate(x=float(line_p1[0]), y=float(line_p1[1])),
-                b=service_pb2.Coordinate(x=float(line_p2[0]), y=float(line_p2[1])),
+                a=service_pb2.Coordinate(
+                    x=float(line_p1[0]), y=float(line_p1[1])
+                ),
+                b=service_pb2.Coordinate(
+                    x=float(line_p2[0]), y=float(line_p2[1])
+                ),
             )
 
-        projected_wires = []
-        if self.camera_matrix is not None and self.rvec is not None and self.tvec is not None:
-            angle = 9
-            points = [np.array([0.0, 0.0, 0.0])]
-            for j in range(20):
-                angle += 18
-                point = np.array(
-                    [np.sin(np.deg2rad(angle)), -np.cos(np.deg2rad(angle)), 0.0]
-                )
-                points.append(point)
-            img_points, _ = cv2.projectPoints(
-                np.array(points),
-                self.rvec,
-                self.tvec,
-                self.camera_matrix,
-                self.dist_coeffs,
-            )
-            center_pt = img_points[0].ravel()
-            for j in range(20):
-                outer_pt = img_points[1 + j].ravel()
-                projected_wires.append(
-                    service_pb2.Line(
-                        a=service_pb2.Coordinate(x=float(center_pt[0]), y=float(center_pt[1])),
-                        b=service_pb2.Coordinate(x=float(outer_pt[0]), y=float(outer_pt[1])),
-                    )
-                )
+        projected_wires = darts.project_board_wires(
+            self.camera_matrix, self.dist_coeffs, self.rvec, self.tvec
+        )
 
-        named_lines = []
-        details = getattr(self, "current_dart_details", {})
-        for cand in details.get("candidate_lines", []):
-            p1 = cand.get("p1")
-            p2 = cand.get("p2")
-            tip_pt = cand.get("tip_point")
-            tip_coord = (
-                service_pb2.Coordinate(x=float(tip_pt[0]), y=float(tip_pt[1]))
-                if tip_pt is not None
-                else None
-            )
-            line_obj = (
-                service_pb2.Line(
-                    a=service_pb2.Coordinate(x=float(p1[0]), y=float(p1[1])),
-                    b=service_pb2.Coordinate(x=float(p2[0]), y=float(p2[1])),
-                )
-                if p1 is not None and p2 is not None
-                else None
-            )
-            named_lines.append(
-                service_pb2.NamedLine(
-                    strategy_name=cand["strategy_name"],
-                    line=line_obj,
-                    confidence=float(cand.get("confidence", 0.0)),
-                    tip_point=tip_coord,
-                    failed=bool(cand.get("failed", False)),
-                    fail_reason=str(cand.get("fail_reason", "")),
-                )
-            )
-
-        return service_pb2.CameraDebugData(
+        analysis = service_pb2.CameraAnalysisData(
             cam_id=self.cam_id,
+            timestamp_ms=int(time.time() * 1000),
             motion_detected=bool(self.data.get("motion_detected", False)),
             changed_pixels=int(self.data.get("changed_pixels", 0)),
             percent_change=float(self.data.get("percent_change", 0.0)),
             detected_dart_line=detected_line,
             projected_wires=projected_wires,
-            images=self.capture_debug_images(),
             line_disagreement=getattr(self, "current_dart_disagreement", False),
             inlier_ratio=getattr(self, "current_dart_inlier_ratio", 0.0),
-            candidate_lines=named_lines,
+            confidence=getattr(self, "current_dart_confidence", 0.0),
         )
+        if self.camera_config is not None:
+            analysis.camera_config.CopyFrom(self.camera_config)
+        analysis.calibration.CopyFrom(self.get_calibration_proto())
+        return analysis
 
     def get_projection_matrix(self):
         R, _ = cv2.Rodrigues(self.rvec)
@@ -364,8 +254,14 @@ class DartCamera(object):
             cam_id=self.cam_id,
             current_frame=current_frame,
             before_frame=before_frame,
+            debug_sink=self.save_debug_image,
             line_finder=self.line_finder,
         )
+
+        projected_wires = darts.project_board_wires(
+            self.camera_matrix, self.dist_coeffs, self.rvec, self.tvec
+        )
+        analysis_data.projected_wires.extend(projected_wires)
 
         if self.camera_config is not None:
             analysis_data.camera_config.CopyFrom(self.camera_config)
@@ -392,6 +288,7 @@ class DartCamera(object):
     def clear_camera(self):
         current_frame = self.get_image()
         self.data["frame"] = current_frame
+        self.data["before_frame"] = current_frame
         if current_frame is not None:
             self.data["ref_frame_float"] = current_frame.astype(np.float32)
         self.darts_removed()
@@ -401,21 +298,42 @@ class DartCamera(object):
         current_frame = self.data.get("frame")
         before_frame = self.data.get("before_frame")
 
-        if analysis_data is None and current_frame is not None and before_frame is not None:
+        if (
+            analysis_data is None
+            and current_frame is not None
+            and before_frame is not None
+        ):
             analysis_data = ImageAnalyzer.analyze(
                 cam_id=self.cam_id,
                 current_frame=current_frame,
                 before_frame=before_frame,
+                debug_sink=self.save_debug_image,
                 line_finder=self.line_finder,
             )
+            projected_wires = darts.project_board_wires(
+                self.camera_matrix, self.dist_coeffs, self.rvec, self.tvec
+            )
+            analysis_data.projected_wires.extend(projected_wires)
             if self.camera_config is not None:
                 analysis_data.camera_config.CopyFrom(self.camera_config)
             analysis_data.calibration.CopyFrom(self.get_calibration_proto())
             self.data["last_analysis_data"] = analysis_data
 
-        if analysis_data is not None and analysis_data.HasField("detected_dart_line"):
-            p1 = np.array([analysis_data.detected_dart_line.a.x, analysis_data.detected_dart_line.a.y])
-            p2 = np.array([analysis_data.detected_dart_line.b.x, analysis_data.detected_dart_line.b.y])
+        if analysis_data is not None and analysis_data.HasField(
+            "detected_dart_line"
+        ):
+            p1 = np.array(
+                [
+                    analysis_data.detected_dart_line.a.x,
+                    analysis_data.detected_dart_line.a.y,
+                ]
+            )
+            p2 = np.array(
+                [
+                    analysis_data.detected_dart_line.b.x,
+                    analysis_data.detected_dart_line.b.y,
+                ]
+            )
             self.current_dart_line = [p1, p2]
         else:
             self.current_dart_line = None
@@ -442,7 +360,7 @@ class DartCamera(object):
         self.data["motion_detected"] = False
         self.data["changed_pixels"] = 0
         self.data["percent_change"] = 0.0
-
+        self.data["last_analysis_data"] =None
     def get_config(self):
         if self.camera_config is None:
             return service_pb2.CameraConfig(cam_id=self.cam_id, corners=[])

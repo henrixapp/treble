@@ -22,6 +22,7 @@ class ImageAnalyzer:
         cam_id: str,
         current_frame: np.ndarray | None,
         before_frame: np.ndarray | None,
+        debug_sink=None,
         line_finder=None,
     ) -> service_pb2.CameraAnalysisData:
         timestamp_ms = int(time.time() * 1000)
@@ -78,6 +79,21 @@ class ImageAnalyzer:
         # 8. Dilate binary mask
         thresh = cv2.dilate(thresh, None, iterations=2)
 
+        # Emit intermediate debug frames via debug_sink if provided
+        if debug_sink is not None:
+            try:
+                curr_frame = debug_sink("current", current_frame)
+                if curr_frame is not None:
+                    analysis_data.images.append(curr_frame)
+                info_delta = debug_sink("delta", frame_delta)
+                if info_delta is not None:
+                    analysis_data.images.append(info_delta)
+                info_thresh = debug_sink("thresh", thresh)
+                if info_thresh is not None:
+                    analysis_data.images.append(info_thresh)
+            except Exception:
+                pass
+
         # 9. Compute motion metrics
         changed_pixels = int(cv2.countNonZero(thresh))
         percent_change = float((changed_pixels / total_pixels) * 100)
@@ -90,6 +106,8 @@ class ImageAnalyzer:
         analysis_data.changed_pixels = changed_pixels
         analysis_data.percent_change = percent_change
         analysis_data.motion_detected = is_motion and not is_over_motion
+        if is_over_motion:
+            return analysis_data
 
         # 10. Run line finder if motion is valid
         if line_finder is None:

@@ -1,10 +1,13 @@
 import time
+import uuid
+from datetime import datetime
 import numpy as np
 
 try:
     from .board_camera import DartCamera
     from . import service_pb2, settings
     from .utils.darts import coords_to_score
+    from .utils.debug_storage import save_dataset_event
     from .utils.geometry import compute_3d_line_robust, intersect_line_plane, points_to_line
     from .utils.queue import OneInputQueue, TopicBroadcaster
     from .utils.udev import get_camera_usb_slot
@@ -13,9 +16,18 @@ except ImportError:
     import service_pb2
     import settings
     from utils.darts import coords_to_score
+    from utils.debug_storage import save_dataset_event
     from utils.geometry import compute_3d_line_robust, intersect_line_plane, points_to_line
     from utils.queue import OneInputQueue, TopicBroadcaster
     from utils.udev import get_camera_usb_slot
+
+
+def generate_event_id(stage: str = "") -> str:
+    now_str = datetime.now().strftime("%Y_%m_%d-%H%M%S")
+    rand_hex = uuid.uuid4().hex[:8]
+    if stage:
+        return f"{now_str}_{rand_hex}_{stage}"
+    return f"{now_str}_{rand_hex}"
 
 
 class BoardManager(object):
@@ -59,7 +71,7 @@ class BoardManager(object):
                 service_pb2.CameraStatus(
                     cam_id=cid,
                     connected=getattr(cam, "grabbed", False),
-                    fps=np.random.uniform(0,10),
+                    fps=np.random.uniform(0, 10),
                     dropped_frames=0,
                 )
             )
@@ -117,11 +129,13 @@ class BoardManager(object):
             frames[cid] = cam.get_image()
         return frames
 
-    def compute_dart(self):
+    def compute_dart(self, event_id: str | None = None):
+        if event_id is None:
+            event_id = generate_event_id()
+
         lines = []
         reporting_cams = []
-        camera_debug_list = [cam.get_camera_debug_data() for _, cam in self.cameras.items()]
-        all_debug_images = [img for cdd in camera_debug_list for img in cdd.images]
+        camera_analyses = [cam.get_camera_debug_data() for cam in self.cameras.values()]
 
         for id, cam in self.cameras.items():
             if cam.has_valid_dart():
@@ -154,12 +168,11 @@ class BoardManager(object):
                 f"Consensus threshold not met: only {len(reporting_cams)} cameras found valid dart lines (required at least {required_threshold})"
             )
             cv_debug_evt = service_pb2.CvDebugEvent(
-                event_id=f"evt_{int(time.time() * 1000)}",
+                event_id=event_id,
                 timestamp_ms=int(time.time() * 1000),
                 stage_name="triangulation_failed",
                 confidence=0.0,
-                debug_images=all_debug_images,
-                camera_debug_data=camera_debug_list,
+                camera_analyses=camera_analyses,
                 has_disagreement=has_disagreement,
             )
             self.publish_cv_debug(cv_debug_evt)
@@ -170,12 +183,11 @@ class BoardManager(object):
         if pos1 is None or pos2 is None:
             self.logger.warn("Not enough lines found or robust triangulation failed")
             cv_debug_evt = service_pb2.CvDebugEvent(
-                event_id=f"evt_{int(time.time() * 1000)}",
+                event_id=event_id,
                 timestamp_ms=int(time.time() * 1000),
                 stage_name="triangulation_failed",
                 confidence=0.0,
-                debug_images=all_debug_images,
-                camera_debug_data=camera_debug_list,
+                camera_analyses=camera_analyses,
                 has_disagreement=has_disagreement,
             )
             self.publish_cv_debug(cv_debug_evt)
@@ -186,26 +198,41 @@ class BoardManager(object):
         self.logger.info(f" Detected {mult} {section} {dart_coord}")
 
         score_obj = service_pb2.SingleDartScore(
-            coords=service_pb2.Coordinate(x=float(dart_coord[0]), y=float(dart_coord[1])),
+            coords=service_pb2.Coordinate(
+                x=float(dart_coord[0]), y=float(dart_coord[1])
+            ),
             section=section,
             multiplicity=mult,
         )
         self.publish_score(score_obj)
 
         cv_debug_evt = service_pb2.CvDebugEvent(
-            event_id=f"evt_{int(time.time() * 1000)}",
+            event_id=event_id,
             timestamp_ms=int(time.time() * 1000),
             stage_name="triangulation_success",
             board_2d_point=service_pb2.Coordinate(
                 x=float(dart_coord[0]), y=float(dart_coord[1])
             ),
             confidence=1.0,
-            debug_images=all_debug_images,
-            camera_debug_data=camera_debug_list,
+            camera_analyses=camera_analyses,
             has_disagreement=has_disagreement,
+            dart_score=score_obj,
         )
         self.publish_cv_debug(cv_debug_evt)
 
+        # Archive complete throw event into dataset subfolder
+        try:
+            raw_frames = {
+                cid: (cam.data.get("before_frame"), cam.data.get("frame"))
+                for cid, cam in self.cameras.items()
+            }
+            camera_configs = [cam.get_config() for cam in self.cameras.values()]
+            save_dataset_event(
+                cv_debug_evt,
+                raw_frames=raw_frames,
+            )
+        except Exception as e:
+            self.logger.error(f"Failed to archive dataset event: {e}")
 
     def process(self):
         self.set_state(service_pb2.SystemStatus.IDLE)
@@ -230,14 +257,15 @@ class BoardManager(object):
 
             for id, cam in self.cameras.items():
                 frame = sync_frames.get(id)
-                pixels, percent, motion, overmotion = cam.detect_motion()
+                pixels, percent, motion, overmotion = cam.detect_motion(frame)
                 if overmotion:
                     overmotion_detected = True
                     self.logger.debug(
                         f"Overmotion detected on camera {id}, sleeping for {settings.OVERMOTION_TIME}"
                     )
                     self.set_state(
-                        service_pb2.SystemStatus.OVERMOTION_DETECTED, "Overmotion detected"
+                        service_pb2.SystemStatus.OVERMOTION_DETECTED,
+                        "Overmotion detected",
                     )
                     time.sleep(settings.OVERMOTION_TIME)
                     reset_frames = self.capture_synchronized_frames()
@@ -250,25 +278,28 @@ class BoardManager(object):
             if overmotion_detected:
                 time.sleep(0.1)
                 self.set_state(service_pb2.SystemStatus.IDLE)
-                
                 continue
 
-            if motion_votes >= 1 and self.current_state != service_pb2.SystemStatus.MOTION_DETECTED:
+            if (
+                motion_votes >= 1
+                and self.current_state != service_pb2.SystemStatus.MOTION_DETECTED
+            ):
                 self.set_state(service_pb2.SystemStatus.MOTION_DETECTED)
 
             if motion_votes >= settings.CONSENSUS_THRESHOLD:
                 self.set_state(service_pb2.SystemStatus.PROCESSING_DART)
+                throw_event_id = generate_event_id()
 
                 # Stage 1: Motion Detected debug event
-                motion_cdd = [cam.get_camera_debug_data() for _, cam in self.cameras.items()]
-                motion_imgs = [img for cdd in motion_cdd for img in cdd.images]
+                motion_cdd = [
+                    cam.get_camera_debug_data() for cam in self.cameras.values()
+                ]
                 self.publish_cv_debug(
                     service_pb2.CvDebugEvent(
-                        event_id=f"evt_{int(time.time() * 1000)}_motion",
+                        event_id=f"{throw_event_id}_motion",
                         timestamp_ms=int(time.time() * 1000),
                         stage_name="motion_detected",
-                        camera_debug_data=motion_cdd,
-                        debug_images=motion_imgs,
+                        camera_analyses=motion_cdd,
                     )
                 )
 
@@ -285,7 +316,9 @@ class BoardManager(object):
                 max_retries_per_cam = 3
                 for retry in range(max_retries_per_cam):
                     cams_without_dart = [
-                        cam for cam in self.cameras.values() if not cam.has_valid_dart()
+                        cam
+                        for cam in self.cameras.values()
+                        if not cam.has_valid_dart()
                     ]
                     if not cams_without_dart:
                         break
@@ -298,23 +331,24 @@ class BoardManager(object):
                         cam.detect_motion()
                         cam.detect_dart()
 
-                dart_cdd = [cam.get_camera_debug_data() for _, cam in self.cameras.items()]
-                dart_imgs = [img for cdd in dart_cdd for img in cdd.images]
+                dart_cdd = [
+                    cam.get_camera_debug_data() for cam in self.cameras.values()
+                ]
                 self.publish_cv_debug(
                     service_pb2.CvDebugEvent(
-                        event_id=f"evt_{int(time.time() * 1000)}_dart",
+                        event_id=f"{throw_event_id}_dart",
                         timestamp_ms=int(time.time() * 1000),
                         stage_name="dart_detection",
-                        camera_debug_data=dart_cdd,
-                        debug_images=dart_imgs,
+                        camera_analyses=dart_cdd,
                     )
                 )
 
                 # Stage 3 & 4: Triangulation (evaluates consensus threshold internally)
-                self.compute_dart()
+                self.compute_dart(event_id=throw_event_id)
 
                 for id, cam in self.cameras.items():
                     cam.clear_camera()
                 self.set_state(service_pb2.SystemStatus.IDLE)
 
             time.sleep(0.01)
+

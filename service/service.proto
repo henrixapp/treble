@@ -131,30 +131,6 @@ message DebugImageInfo {
   int32 height = 6;
 }
 
-message CameraDebugData {
-  string cam_id = 1;
-  bool motion_detected = 2;
-  int32 changed_pixels = 3;
-  float percent_change = 4;
-  Line detected_dart_line = 5;
-  repeated Line projected_wires = 6;
-  repeated DebugImageInfo images = 7;
-  bool line_disagreement = 8;
-  float inlier_ratio = 9;
-  repeated NamedLine candidate_lines = 10;
-}
-
-message CvDebugEvent {
-  string event_id = 1;
-  int64 timestamp_ms = 2;
-  string stage_name = 3;
-  Coordinate board_2d_point = 6;
-  float confidence = 7;
-  repeated DebugImageInfo debug_images = 8;
-  repeated CameraDebugData camera_debug_data = 9;
-  bool has_disagreement = 10;
-}
-
 message CameraCalibration {
   repeated float camera_matrix = 1;
   repeated float dist_coeffs = 2;
@@ -168,26 +144,31 @@ message CameraAnalysisData {
   CameraConfig camera_config = 3;
   CameraCalibration calibration = 4;
 
-  string before_frame_path = 5;
-  string current_frame_path = 6;
+  bool motion_detected = 5;
+  int32 changed_pixels = 6;
+  float percent_change = 7;
+  Line detected_dart_line = 8;
+  repeated NamedLine candidate_lines = 9;
+  repeated Line projected_wires = 10;
+  repeated DebugImageInfo images = 11;
 
-  bool motion_detected = 7;
-  int32 changed_pixels = 8;
-  float percent_change = 9;
-  Line detected_dart_line = 10;
-  repeated NamedLine candidate_lines = 11;
   float confidence = 12;
   float inlier_ratio = 13;
   bool line_disagreement = 14;
+
+  string before_frame_path = 15;
+  string current_frame_path = 16;
 }
 
-message DartAnalysisEvent {
+message CvDebugEvent {
   string event_id = 1;
   int64 timestamp_ms = 2;
-  string event_type = 3;
+  string stage_name = 3;
   Coordinate board_2d_point = 4;
-  SingleDartScore dart_score = 5;
-  repeated CameraAnalysisData camera_analyses = 6;
+  float confidence = 5;
+  bool has_disagreement = 6;
+  SingleDartScore dart_score = 7;
+  repeated CameraAnalysisData camera_analyses = 8;
 }
 
 

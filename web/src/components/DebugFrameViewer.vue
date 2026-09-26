@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, toRef, watch, onMounted, onUnmounted, defineComponent, h } from 'vue';
-import { CvDebugEvent, CameraDebugData, DebugImageInfo, Line, NamedLine } from '../proto/service';
+import { CvDebugEvent, CameraAnalysisData, DebugImageInfo, Line, NamedLine } from '../proto/service';
 import { useDebugImage } from '../composables/useDebugImage';
 import {
   X,
@@ -908,9 +908,9 @@ const showWireOverlay = ref<boolean>(true);
 const showCandidateLines = ref<boolean>(true);
 
 // Extract camera debug data from event if present
-const cameraDataList = computed<CameraDebugData[]>(() => {
-  if (props.event && props.event.camera_debug_data && props.event.camera_debug_data.length > 0) {
-    return props.event.camera_debug_data;
+const cameraDataList = computed<CameraAnalysisData[]>(() => {
+  if (props.event && props.event.camera_analyses && props.event.camera_analyses.length > 0) {
+    return props.event.camera_analyses;
   }
   return [];
 });

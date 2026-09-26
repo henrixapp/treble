@@ -35,7 +35,8 @@ class DebugStorageManager:
                     os.path.dirname(os.path.abspath(__file__))
                 )
                 storage_dir = os.path.join(base_dir, "debug")
-
+        if not os.path.exists(storage_dir):
+            os.makedirs(storage_dir, exist_ok=True)
         self.storage_dir = os.path.abspath(storage_dir)
         self.max_age_seconds = max_age_seconds
         self.cleanup_interval = cleanup_interval
@@ -60,9 +61,9 @@ class DebugStorageManager:
             raise ValueError("Image data cannot be None")
 
         if isinstance(image_bytes_or_ndarray, np.ndarray):
-            success, encoded = cv2.imencode(".jpg", image_bytes_or_ndarray)
+            success, encoded = cv2.imencode(".png", image_bytes_or_ndarray)
             if not success:
-                raise ValueError("Failed to encode numpy array to JPG")
+                raise ValueError("Failed to encode numpy array to PNG")
             img_bytes = encoded.tobytes()
         elif isinstance(image_bytes_or_ndarray, (bytes, bytearray)):
             img_bytes = bytes(image_bytes_or_ndarray)
@@ -72,7 +73,7 @@ class DebugStorageManager:
             )
 
         image_id = f"{prefix}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
-        filename = f"{image_id}.jpg"
+        filename = f"{image_id}.png"
         filepath = os.path.join(self.storage_dir, filename)
 
         with self._lock:
@@ -90,19 +91,25 @@ class DebugStorageManager:
             return None
 
         safe_id = os.path.basename(image_id)
-        if safe_id.endswith(".jpg") or safe_id.endswith(".png"):
+        if safe_id.endswith(".png") or safe_id.endswith(".jpg"):
             filename = safe_id
         else:
-            filename = f"{safe_id}.jpg"
+            filename = f"{safe_id}.png"
 
         filepath = os.path.join(self.storage_dir, filename)
 
         if not os.path.isfile(filepath):
+            # Fallback check for .jpg if .png wasn't found
+            if not safe_id.endswith(".jpg"):
+                jpg_path = os.path.join(self.storage_dir, f"{safe_id}.jpg")
+                if os.path.isfile(jpg_path):
+                    filepath = jpg_path
             filepath_raw = os.path.join(self.storage_dir, safe_id)
-            if os.path.isfile(filepath_raw):
+            if not os.path.isfile(filepath) and os.path.isfile(filepath_raw):
                 filepath = filepath_raw
-            else:
-                return None
+
+        if not os.path.isfile(filepath):
+            return None
 
         try:
             with self._lock:
@@ -189,8 +196,8 @@ def get_datasets_dir() -> str:
 
 def save_camera_analysis_frames(
     cam_id: str,
-    before_frame: np.ndarray,
-    current_frame: np.ndarray,
+    before_frame: np.ndarray | None,
+    current_frame: np.ndarray | None,
     event_id: str,
     timestamp_ms: int | None = None,
 ) -> tuple[str, str]:
@@ -201,38 +208,57 @@ def save_camera_analysis_frames(
     safe_cam = str(cam_id).replace("/", "_").replace(":", "_")
     safe_event = str(event_id).replace("/", "_").replace(":", "_")
 
-    before_fname = f"{timestamp_ms}_{safe_event}_{safe_cam}_before.png"
-    current_fname = f"{timestamp_ms}_{safe_event}_{safe_cam}_current.png"
+    event_dir = os.path.join(datasets_dir, safe_event)
+    os.makedirs(event_dir, exist_ok=True)
 
-    before_path = os.path.join(datasets_dir, before_fname)
-    current_path = os.path.join(datasets_dir, current_fname)
+    before_fname = f"cam_{safe_cam}_before.png"
+    current_fname = f"cam_{safe_cam}_current.png"
+
+    before_path = os.path.join(event_dir, before_fname)
+    current_path = os.path.join(event_dir, current_fname)
 
     if before_frame is not None:
         cv2.imwrite(before_path, before_frame)
     if current_frame is not None:
         cv2.imwrite(current_path, current_frame)
 
-    rel_before = os.path.join("datasets", before_fname)
-    rel_current = os.path.join("datasets", current_fname)
+    rel_before = os.path.join("datasets", safe_event, before_fname)
+    rel_current = os.path.join("datasets", safe_event, current_fname)
     return rel_before, rel_current
 
 
-def save_dart_analysis_event(event) -> str:
+def save_dataset_event(
+    event,
+    raw_frames: dict | None = None,
+) -> str:
+    """
+    Saves complete event into a dedicated dataset subfolder:
+    datasets/{event_id}/
+      ├── event.json (contains camera info)
+      ├── cam_{cam_id}_before.png
+      └── cam_{cam_id}_current.png
+    """
     from google.protobuf.json_format import MessageToJson
 
     datasets_dir = get_datasets_dir()
     safe_event = str(event.event_id).replace("/", "_").replace(":", "_")
-    json_fname = f"{event.timestamp_ms}_{safe_event}_event.json"
-    json_path = os.path.join(datasets_dir, json_fname)
+    event_dir = os.path.join(datasets_dir, safe_event)
+    os.makedirs(event_dir, exist_ok=True)
 
+    if raw_frames is not None:
+        for cam_id, (before, current) in raw_frames.items():
+            save_camera_analysis_frames(cam_id, before, current, safe_event)
+
+
+    json_path = os.path.join(event_dir, "event.json")
     json_str = MessageToJson(event, indent=2)
     with open(json_path, "w", encoding="utf-8") as f:
         f.write(json_str)
 
-    return json_path
+    return event_dir
 
 
-def load_dart_analysis_event(path: str):
+def load_dataset_event(event_dir_or_json_path: str):
     from google.protobuf.json_format import Parse
 
     try:
@@ -240,10 +266,16 @@ def load_dart_analysis_event(path: str):
     except ImportError:
         import service_pb2
 
-    with open(path, "r", encoding="utf-8") as f:
+    if os.path.isdir(event_dir_or_json_path):
+        json_path = os.path.join(event_dir_or_json_path, "event.json")
+    else:
+        json_path = event_dir_or_json_path
+
+    with open(json_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    event = service_pb2.DartAnalysisEvent()
+    event = service_pb2.CvDebugEvent()
     Parse(content, event)
     return event
+
 

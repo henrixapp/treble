@@ -62,7 +62,7 @@ function handleClearScores() {
         :events="debugEvents"
         :selected-event="selectedCvEvent"
         @select-event="selectedCvEvent = $event"
-        @inspect-event="inspectedEvent = $event; inspectedImages = $event.debug_images"
+        @inspect-event="inspectedEvent = $event; inspectedImages = null"
         @inspect-image="inspectedImageId = $event"
       />
     </main>

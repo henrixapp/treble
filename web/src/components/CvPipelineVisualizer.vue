@@ -191,7 +191,7 @@ const reversedEvents = computed(() => [...props.events].reverse());
 
           <!-- Debug Frame Inspector Button -->
           <button
-            v-if="(activeEvent.debug_images && activeEvent.debug_images.length > 0) || (activeEvent.camera_debug_data && activeEvent.camera_debug_data.length > 0)"
+            v-if="(activeEvent.camera_analyses && activeEvent.camera_analyses.length > 0)"
             class="inline-flex items-center justify-center gap-2 w-full py-2 px-4 rounded-lg font-bold text-xs bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 hover:opacity-90 transition cursor-pointer mt-1"
             @click="emit('inspect-event', activeEvent)"
           >
@@ -236,15 +236,15 @@ const reversedEvents = computed(() => [...props.events].reverse());
             </div>
 
             <div class="flex gap-3 text-slate-400 font-mono text-[11px]">
-              <span>Agreement: <strong class="text-slate-200"> TODO</strong></span>
+              <span>Agreement: <strong :class="ev.has_disagreement ? 'text-rose-400' : 'text-emerald-400'">{{ ev.has_disagreement ? 'Disagreement' : 'Consensus' }}</strong></span>
               <span>
                 Conf:
                 <strong :class="ev.confidence > 0.7 ? 'text-emerald-400' : 'text-amber-400'">
                   {{ Math.round(ev.confidence * 100) }}%
                 </strong>
               </span>
-              <span v-if="ev.debug_images && ev.debug_images.length > 0" class="text-blue-400 inline-flex items-center gap-1">
-                <Eye :size="11" /> {{ ev.debug_images.length }} Frames
+              <span v-if="ev.camera_analyses && ev.camera_analyses.length > 0" class="text-blue-400 inline-flex items-center gap-1">
+                <Eye :size="11" /> {{ ev.camera_analyses.length }} Cameras
               </span>
             </div>
           </div>
