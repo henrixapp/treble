@@ -14,7 +14,11 @@ import {
   SystemStatus,
 } from './proto/service';
 
-const BASE_URL = import.meta.env.VITE_GRPC_WEB_URL || 'http://raspberrypi:8080';
+const BASE_URL =
+  import.meta.env.VITE_GRPC_WEB_URL ||
+  (typeof window !== 'undefined' && window.location.origin
+    ? window.location.origin
+    : 'http://raspberrypi:8080');
 
 /**
  * Treble gRPC Web Client using @protobuf-ts GrpcWebFetchTransport.
@@ -25,6 +29,7 @@ export class TrebleClient {
   constructor(baseUrl: string = BASE_URL) {
     const transport = new GrpcWebFetchTransport({
       baseUrl: baseUrl.replace(/\/$/, ''),
+      format: 'binary',
     });
     this.client = new TrebleServiceClient(transport);
   }
@@ -119,10 +124,11 @@ export class TrebleClient {
         }
       } catch (err: any) {
         if (err.name !== 'AbortError' && !abortController?.signal.aborted) {
-          onStatusChange?.(false);
+          console.error('TrebleClient streamScores error:', err);
         }
       } finally {
         abortController = null;
+        onStatusChange?.(false);
         if (active) {
           retryTimeout = setTimeout(connectStream, 5000);
         }
@@ -162,10 +168,11 @@ export class TrebleClient {
         }
       } catch (err: any) {
         if (err.name !== 'AbortError' && !abortController?.signal.aborted) {
-          onStatusChange?.(false);
+          console.error('TrebleClient streamSystemStatus error:', err);
         }
       } finally {
         abortController = null;
+        onStatusChange?.(false);
         if (active) {
           retryTimeout = setTimeout(connectStream, 5000);
         }
@@ -206,10 +213,11 @@ export class TrebleClient {
         }
       } catch (err: any) {
         if (err.name !== 'AbortError' && !abortController?.signal.aborted) {
-          onStatusChange?.(false);
+          console.error('TrebleClient streamCvDebug error:', err);
         }
       } finally {
         abortController = null;
+        onStatusChange?.(false);
         if (active) {
           retryTimeout = setTimeout(connectStream, 5000);
         }

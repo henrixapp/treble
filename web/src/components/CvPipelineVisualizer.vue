@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
-import { CvDebugEvent } from '../proto/service';
+import { CvDebugEvent, SingleDartScore, Multiplicity, Field } from '../proto/service';
 import { Activity, Layers, Target, Eye, Compass } from 'lucide-vue-next';
 
 const props = defineProps<{
   events: CvDebugEvent[];
   selectedEvent: CvDebugEvent | null;
+  isConnected?: boolean;
 }>();
 
 const emit = defineEmits<{
-  (e: 'select-event', event: CvDebugEvent): void;
+  (e: 'select-event', event: CvDebugEvent | null): void;
   (e: 'inspect-event', event: CvDebugEvent): void;
   (e: 'inspect-image', imageId: string): void;
 }>();
@@ -18,10 +19,48 @@ const canvasRef = ref<HTMLCanvasElement | null>(null);
 
 const activeEvent = computed(() => props.selectedEvent || (props.events.length > 0 ? props.events[props.events.length - 1] : null));
 
-const confidencePercent = computed(() => activeEvent.value ? Math.round(activeEvent.value.confidence * 100) : 0);
+const latestTriangulationEvent = computed(() => {
+  for (let i = props.events.length - 1; i >= 0; i--) {
+    if (props.events[i].board_2d_point) {
+      return props.events[i];
+    }
+  }
+  return null;
+});
+
+const displayEvent = computed(() => {
+  if (props.selectedEvent) return props.selectedEvent;
+  if (activeEvent.value?.board_2d_point) return activeEvent.value;
+  return latestTriangulationEvent.value || activeEvent.value;
+});
+
+const confidencePercent = computed(() => displayEvent.value ? Math.round(displayEvent.value.confidence * 100) : 0);
 const confidenceColor = computed(() =>
   confidencePercent.value > 80 ? '#10B981' : confidencePercent.value > 50 ? '#F59E0B' : '#EF4444'
 );
+
+function toggleSelectEvent(ev: CvDebugEvent) {
+  if (props.selectedEvent?.event_id === ev.event_id) {
+    emit('select-event', null);
+  } else {
+    emit('select-event', ev);
+  }
+}
+
+function formatDartScore(score?: SingleDartScore | null): string {
+  if (!score || score.multiplicity === undefined || score.section === undefined) return 'N/A';
+  if (score.multiplicity === Multiplicity.MISS || score.section === Field.MISSFIELD) return 'Miss';
+  const multPrefix =
+    score.multiplicity === Multiplicity.SINGLE
+      ? 'S'
+      : score.multiplicity === Multiplicity.DOUBLE
+      ? 'D'
+      : score.multiplicity === Multiplicity.TREBLE
+      ? 'T'
+      : '';
+  const secName = score.section === Field.SINGLEBULL ? 'Bull' : `${score.section}`;
+  return `${multPrefix}${secName}`;
+}
 
 function renderVisualizer() {
   const canvas = canvasRef.value;
@@ -78,8 +117,8 @@ function renderVisualizer() {
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  const ev = activeEvent.value;
-  if (!ev) {
+  const ev = displayEvent.value;
+  if (!ev || !ev.board_2d_point) {
     ctx.fillStyle = '#6B7280';
     ctx.font = '13px JetBrains Mono, monospace';
     ctx.textAlign = 'center';
@@ -88,7 +127,6 @@ function renderVisualizer() {
   }
 
   const scale = radius;
-
 
   if (ev.board_2d_point) {
     const px = centerX + ev.board_2d_point.x * scale;
@@ -122,7 +160,7 @@ onMounted(() => {
   renderVisualizer();
 });
 
-watch(activeEvent, () => {
+watch(displayEvent, () => {
   renderVisualizer();
 }, { deep: true });
 
@@ -132,10 +170,20 @@ const reversedEvents = computed(() => [...props.events].reverse());
 <template>
   <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
     <div class="flex items-center justify-between mb-5 pb-3 border-b border-slate-800">
-      <h3 class="text-lg font-bold text-slate-100 flex items-center gap-2">
-        <Layers class="text-cyan-400" :size="20" />
-        CV Pipeline Visualizer
-      </h3>
+      <div class="flex items-center gap-3">
+        <h3 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+          <Layers class="text-cyan-400" :size="20" />
+          CV Pipeline Visualizer
+        </h3>
+        <span
+          v-if="props.isConnected !== undefined"
+          class="flex items-center gap-1.5 text-[11px] font-mono px-2 py-0.5 rounded-full border"
+          :class="props.isConnected ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/10 text-rose-400 border-rose-500/30'"
+        >
+          <span class="w-1.5 h-1.5 rounded-full" :class="props.isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'" />
+          {{ props.isConnected ? 'Stream Connected' : 'Stream Disconnected' }}
+        </span>
+      </div>
       <span
         v-if="activeEvent"
         class="px-2.5 py-1 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-xs font-semibold font-mono"
@@ -171,9 +219,8 @@ const reversedEvents = computed(() => [...props.events].reverse());
             </div>
           </div>
 
-          <!-- Points -->
+          <!-- Metrics (2D Coordinates & Dart Score) -->
           <div class="grid grid-cols-2 gap-3 text-xs font-mono">
-
             <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
               <div class="text-slate-500 text-[11px] mb-1">
                 <Target :size="11" class="inline mr-1" />
@@ -181,19 +228,29 @@ const reversedEvents = computed(() => [...props.events].reverse());
               </div>
               <div class="text-emerald-400 font-semibold">
                 {{
-                  activeEvent.board_2d_point
-                    ? `${activeEvent.board_2d_point.x.toFixed(1)}, ${activeEvent.board_2d_point.y.toFixed(1)}`
+                  displayEvent?.board_2d_point
+                    ? `${displayEvent.board_2d_point.x.toFixed(1)}, ${displayEvent.board_2d_point.y.toFixed(1)}`
                     : 'N/A'
                 }}
+              </div>
+            </div>
+
+            <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
+              <div class="text-slate-500 text-[11px] mb-1">
+                <Compass :size="11" class="inline mr-1" />
+                Detected Score
+              </div>
+              <div class="text-cyan-400 font-semibold">
+                {{ formatDartScore(displayEvent?.dart_score) }}
               </div>
             </div>
           </div>
 
           <!-- Debug Frame Inspector Button -->
           <button
-            v-if="(activeEvent.camera_analyses && activeEvent.camera_analyses.length > 0)"
+            v-if="(activeEvent?.camera_analyses && activeEvent.camera_analyses.length > 0)"
             class="inline-flex items-center justify-center gap-2 w-full py-2 px-4 rounded-lg font-bold text-xs bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 hover:opacity-90 transition cursor-pointer mt-1"
-            @click="emit('inspect-event', activeEvent)"
+            @click="emit('inspect-event', activeEvent!)"
           >
             <Eye :size="15" />
             Inspect Multi-Camera Debug Frames
@@ -224,7 +281,7 @@ const reversedEvents = computed(() => [...props.events].reverse());
             :key="ev.event_id || i"
             class="p-3 rounded-lg border text-xs cursor-pointer transition"
             :class="activeEvent?.event_id === ev.event_id ? 'bg-cyan-500/10 border-cyan-400' : 'bg-slate-950 border-slate-800 hover:bg-slate-800/40'"
-            @click="emit('select-event', ev)"
+            @click="toggleSelectEvent(ev)"
           >
             <div class="flex justify-between items-center mb-1.5">
               <span class="font-bold text-cyan-400 font-mono">

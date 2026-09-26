@@ -57,3 +57,7 @@ _Avoid_: Idle loop, polling loop
 The triggered computer vision stage executed after motion settles, where line finder strategies fit 2D line candidates and debug artifacts are populated for triangulation.
 _Avoid_: Heavy pass, line detection stage
 
+### System Status
+The canonical operational state of the vision pipeline broadcast to clients, detailing current activity (Idle, Continuous Motion Tracking, Dart Detection Phase, Calibration, Overmotion, Error) and per-camera health metrics.
+_Avoid_: Board state, Server status, Device status
+

@@ -1438,30 +1438,36 @@ function toggleStrategy(strategyName: string) {
       <!-- Modal Main Content Body -->
       <div class="p-5 flex-1 bg-black/95 overflow-y-auto min-h-[420px] max-h-[74vh]">
         <!-- Grid View -->
-        <div v-if="viewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          <DebugFrameCard
-            v-for="img in filteredImages"
-            :key="img.image_id"
-            :image-id="img.image_id"
-            :label="img.label"
-            :cam-id="img.cam_id"
-            :image-type="img.image_type"
-            :width="img.width || 640"
-            :height="img.height || 480"
-            :dart-line="cameraDartLineMap[img.cam_id] || null"
-            :projected-wires="cameraWireMap[img.cam_id] || []"
-            :candidate-lines="cameraCandidateLinesMap[img.cam_id] || []"
-            :line-disagreement="cameraDisagreementMap[img.cam_id] || false"
-            :inlier-ratio="cameraInlierRatioMap[img.cam_id] || 0"
-            :show-line-overlay="showLineOverlay"
-            :show-wire-overlay="showWireOverlay"
-            :show-candidate-lines="showCandidateLines"
-            :selected-strategy="selectedStrategy"
-            :hovered-strategy="hoveredStrategy"
-            :show-magnifier="false"
-            :is-grid="true"
-            @select="selectGridItem(img)"
-          />
+        <div v-if="viewMode === 'grid'">
+          <div v-if="filteredImages.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <DebugFrameCard
+              v-for="img in filteredImages"
+              :key="img.image_id"
+              :image-id="img.image_id"
+              :label="img.label"
+              :cam-id="img.cam_id"
+              :image-type="img.image_type"
+              :width="img.width || 640"
+              :height="img.height || 480"
+              :dart-line="cameraDartLineMap[img.cam_id] || null"
+              :projected-wires="cameraWireMap[img.cam_id] || []"
+              :candidate-lines="cameraCandidateLinesMap[img.cam_id] || []"
+              :line-disagreement="cameraDisagreementMap[img.cam_id] || false"
+              :inlier-ratio="cameraInlierRatioMap[img.cam_id] || 0"
+              :show-line-overlay="showLineOverlay"
+              :show-wire-overlay="showWireOverlay"
+              :show-candidate-lines="showCandidateLines"
+              :selected-strategy="selectedStrategy"
+              :hovered-strategy="hoveredStrategy"
+              :show-magnifier="false"
+              :is-grid="true"
+              @select="selectGridItem(img)"
+            />
+          </div>
+          <div v-else class="flex flex-col items-center justify-center p-16 text-slate-500 text-sm">
+            <ImageIcon :size="40" class="mb-3 opacity-30" />
+            <span>No debug images available for this event</span>
+          </div>
         </div>
 
         <!-- Single View -->

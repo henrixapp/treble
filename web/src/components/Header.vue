@@ -10,6 +10,7 @@ defineProps<{
   isOnline: boolean;
   systemStatus?: SystemStatus | null;
   systemFps?: number;
+  debugEventCount?: number;
 }>();
 
 const emit = defineEmits<{
@@ -62,6 +63,12 @@ function selectTab(tab: TabType) {
       >
         <Layers :size="16" />
         CV Debug
+        <span
+          v-if="debugEventCount !== undefined && debugEventCount > 0"
+          class="ml-1 px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/30"
+        >
+          {{ debugEventCount }}
+        </span>
       </button>
     </nav>
 

@@ -4,6 +4,8 @@ import sys
 import os
 import queue
 
+# Add both repository root and service dir to sys.path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:

@@ -25,10 +25,8 @@ export function useStreamCvDebug(
     unsubscribe = trebleClient.streamCvDebug(
       request,
       (event) => {
-        debugEvents.value.push(event);
-        if (debugEvents.value.length > maxEvents) {
-          debugEvents.value = debugEvents.value.slice(debugEvents.value.length - maxEvents);
-        }
+        const next = [...debugEvents.value, event];
+        debugEvents.value = next.length > maxEvents ? next.slice(next.length - maxEvents) : next;
       },
       (isConnected) => {
         connected.value = isConnected;

@@ -15,7 +15,7 @@ const activeTab = ref<TabType>('scoreboard');
 const scores = ref<SingleDartScore[]>([]);
 
 const { status, connected: systemConnected, systemFps } = useStreamSystemStatus();
-const { debugEvents } = useStreamCvDebug();
+const { debugEvents, connected: cvConnected } = useStreamCvDebug();
 
 const selectedCvEvent = ref<CvDebugEvent | null>(null);
 const inspectedEvent = ref<CvDebugEvent | null>(null);
@@ -46,6 +46,7 @@ function handleClearScores() {
       :is-online="systemConnected"
       :system-status="status"
       :system-fps="systemFps"
+      :debug-event-count="debugEvents.length"
       @update:active-tab="activeTab = $event"
     />
 
@@ -61,6 +62,7 @@ function handleClearScores() {
         v-else-if="activeTab === 'debug'"
         :events="debugEvents"
         :selected-event="selectedCvEvent"
+        :is-connected="cvConnected"
         @select-event="selectedCvEvent = $event"
         @inspect-event="inspectedEvent = $event; inspectedImages = null"
         @inspect-image="inspectedImageId = $event"

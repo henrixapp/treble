@@ -1,5 +1,8 @@
 import sys
 import os
+
+# Add both repository root and service dir to sys.path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import grpc
@@ -102,8 +105,8 @@ def run():
         #        )
         #    )
         #)
-        stream_request = service_pb2.ConnectRequest()
-        responses = stub.StreamScores(stream_request)
+        stream_request = service_pb2.StreamCvDebugRequest()
+        responses = stub.StreamCvDebug(stream_request)
 
         # The response is an iterable (generator)
         for r in responses:
