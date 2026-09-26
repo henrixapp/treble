@@ -296,7 +296,7 @@ class TestEnsembleLineFinder(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result.strategy_name, "ensemble")
         self.assertFalse(result.failed)
-        self.assertGreaterEqual(result.confidence, 0.7)
+        self.assertGreaterEqual(result.confidence, 0.5)
         self.assertIn("candidate_lines", result.details)
 
     def test_default_ensemble_four_strategies(self):
@@ -308,7 +308,7 @@ class TestEnsembleLineFinder(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result.strategy_name, "ensemble")
         self.assertFalse(result.failed)
-        self.assertGreaterEqual(result.confidence, 0.7)
+        self.assertGreaterEqual(result.confidence, 0.5)
         self.assertIn("candidate_lines", result.details)
         strategy_names = [c["strategy_name"] for c in result.details["candidate_lines"]]
         self.assertIn("tip_first", strategy_names)

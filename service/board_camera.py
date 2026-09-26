@@ -4,6 +4,9 @@ import cv2
 import numpy as np
 from google.protobuf.json_format import Parse
 
+import threading
+import time
+
 try:
     from . import service_pb2, settings
     from .image_analyzer import ImageAnalyzer
@@ -21,9 +24,41 @@ except ImportError:
     from utils.fs import load_file_json, load_file_np, save_file_json, save_file_np
 
 
+class CameraWorker(threading.Thread):
+    """
+    Dedicated background thread per DartCamera.
+    Continuously acquires frames from V4L2 and runs Tier 1 continuous motion tracking.
+    """
+
+    def __init__(self, camera: "DartCamera"):
+        super().__init__(name=f"CameraWorker-{camera.cam_id}", daemon=True)
+        self.camera = camera
+        self._stop_event = threading.Event()
+
+    def stop(self):
+        self._stop_event.set()
+
+    def run(self):
+        while not self._stop_event.is_set():
+            if not self.camera.stream or not self.camera.stream.isOpened():
+                time.sleep(0.05)
+                continue
+
+            (grabbed, frame) = self.camera.stream.read()
+            if not grabbed or frame is None:
+                self.camera.grabbed = False
+                time.sleep(0.005)
+                continue
+
+            self.camera.grabbed = True
+            self.camera._worker_process_frame(frame)
 
 
 class DartCamera(object):
+    worker = None
+    _lock = None
+    _projected_wires = []
+
     def __init__(self, slot_id: str, v4l2_device: int | str, logger):
         self.slot_id = str(slot_id)
         self.cam_id = str(slot_id)
@@ -106,6 +141,88 @@ class DartCamera(object):
 
         self._update_roi_mask()
 
+        self._lock = threading.Lock()
+        self.worker = None
+        self._latest_status = {
+            "changed_pixels": 0,
+            "percent_change": 0.0,
+            "motion_detected": False,
+            "overmotion_detected": False,
+            "timestamp_ms": int(time.time() * 1000),
+        }
+        self._projected_wires = []
+        self._update_projected_wires()
+        if self.stream and self.stream.isOpened():
+            self.start_worker()
+
+    def _update_projected_wires(self):
+        if (
+            self.configured
+            and self.camera_matrix is not None
+            and self.dist_coeffs is not None
+            and self.rvec is not None
+            and self.tvec is not None
+        ):
+            self._projected_wires = darts.project_board_wires(
+                self.camera_matrix, self.dist_coeffs, self.rvec, self.tvec
+            )
+        else:
+            self._projected_wires = []
+
+    def start_worker(self):
+        if self.stream and self.stream.isOpened():
+            if self.worker is None or not self.worker.is_alive():
+                self.worker = CameraWorker(self)
+                self.worker.start()
+
+    def stop_worker(self):
+        worker = getattr(self, "worker", None)
+        if worker is not None and worker.is_alive():
+            worker.stop()
+            worker.join(timeout=1.0)
+            self.worker = None
+
+    def _worker_process_frame(self, frame: np.ndarray):
+        with self._lock:
+            self.frame = frame
+            self.data["frame"] = frame
+
+            ref_float = self.data.get("ref_frame_float")
+            if ref_float is None or ref_float.shape != frame.shape:
+                self.data["ref_frame_float"] = frame.astype(np.float32)
+                before_frame = frame
+            else:
+                before_frame = np.clip(ref_float, 0, 255).astype(np.uint8)
+            self.data["before_frame"] = before_frame
+
+            analysis_data = ImageAnalyzer.analyze(
+                cam_id=self.cam_id,
+                current_frame=frame,
+                before_frame=before_frame,
+                debug_sink=None,
+                line_finder=None,
+                find_lines=False,
+                emit_debug_images=False,
+            )
+
+            is_motion = analysis_data.motion_detected
+            is_over_motion = settings.MAX_PERCENT_CHANGE < analysis_data.percent_change
+
+            if not is_motion:
+                cv2.accumulateWeighted(frame, self.data["ref_frame_float"], 0.1)
+
+            self.data["changed_pixels"] = analysis_data.changed_pixels
+            self.data["percent_change"] = analysis_data.percent_change
+            self.data["motion_detected"] = is_motion
+
+            self._latest_status = {
+                "changed_pixels": analysis_data.changed_pixels,
+                "percent_change": analysis_data.percent_change,
+                "motion_detected": is_motion,
+                "overmotion_detected": is_over_motion,
+                "timestamp_ms": int(time.time() * 1000),
+            }
+
     def _update_roi_mask(self):
         if (
             self.camera_config is None
@@ -160,11 +277,13 @@ class DartCamera(object):
         if label == "delta":
             self.data["frame_delta"] = img
         h, w = img.shape[:2]
-        img_id = save_debug_frame(img, prefix=f"cam_{self.safe_slot}_{label}")
+        img_id = save_debug_frame(
+            img, prefix=f"cam_{self.safe_slot}_{label}", encoding="jpg"
+        )
         return service_pb2.DebugImageInfo(
             cam_id=self.cam_id,
             image_id=img_id,
-            image_type="png",
+            image_type="jpg",
             label=f"Cam {self.cam_id} ({label.capitalize()})",
             width=w,
             height=h,
@@ -187,10 +306,6 @@ class DartCamera(object):
                 ),
             )
 
-        projected_wires = darts.project_board_wires(
-            self.camera_matrix, self.dist_coeffs, self.rvec, self.tvec
-        )
-
         analysis = service_pb2.CameraAnalysisData(
             cam_id=self.cam_id,
             timestamp_ms=int(time.time() * 1000),
@@ -198,7 +313,7 @@ class DartCamera(object):
             changed_pixels=int(self.data.get("changed_pixels", 0)),
             percent_change=float(self.data.get("percent_change", 0.0)),
             detected_dart_line=detected_line,
-            projected_wires=projected_wires,
+            projected_wires=list(self._projected_wires),
             line_disagreement=getattr(self, "current_dart_disagreement", False),
             inlier_ratio=getattr(self, "current_dart_inlier_ratio", 0.0),
             confidence=getattr(self, "current_dart_confidence", 0.0),
@@ -232,120 +347,190 @@ class DartCamera(object):
         return calib
 
     def detect_motion(self, frame: np.ndarray | None = None):
-        current_frame = frame if frame is not None else self.get_image()
-        self.data["frame"] = current_frame
-        if current_frame is None:
-            return 0, 0.0, False, False
+        worker = getattr(self, "worker", None)
+        if frame is not None or worker is None or not worker.is_alive():
+            current_frame = frame if frame is not None else self.get_image()
+            self.data["frame"] = current_frame
+            if current_frame is None:
+                return 0, 0.0, False, False
 
-        total_pixels = current_frame.shape[0] * current_frame.shape[1]
-        if total_pixels == 0:
-            return 0, 0.0, False, False
+            total_pixels = current_frame.shape[0] * current_frame.shape[1]
+            if total_pixels == 0:
+                return 0, 0.0, False, False
 
-        ref_float = self.data.get("ref_frame_float")
-        if ref_float is None or ref_float.shape != current_frame.shape:
-            self.data["ref_frame_float"] = current_frame.astype(np.float32)
-            before_frame = current_frame
-        else:
-            before_frame = np.clip(ref_float, 0, 255).astype(np.uint8)
+            ref_float = self.data.get("ref_frame_float")
+            if ref_float is None or ref_float.shape != current_frame.shape:
+                self.data["ref_frame_float"] = current_frame.astype(np.float32)
+                before_frame = current_frame
+            else:
+                before_frame = np.clip(ref_float, 0, 255).astype(np.uint8)
 
-        self.data["before_frame"] = before_frame
+            self.data["before_frame"] = before_frame
 
-        analysis_data = ImageAnalyzer.analyze(
-            cam_id=self.cam_id,
-            current_frame=current_frame,
-            before_frame=before_frame,
-            debug_sink=self.save_debug_image,
-            line_finder=self.line_finder,
-        )
-
-        projected_wires = darts.project_board_wires(
-            self.camera_matrix, self.dist_coeffs, self.rvec, self.tvec
-        )
-        analysis_data.projected_wires.extend(projected_wires)
-
-        if self.camera_config is not None:
-            analysis_data.camera_config.CopyFrom(self.camera_config)
-        analysis_data.calibration.CopyFrom(self.get_calibration_proto())
-
-        self.data["last_analysis_data"] = analysis_data
-        self.data["changed_pixels"] = analysis_data.changed_pixels
-        self.data["percent_change"] = analysis_data.percent_change
-
-        is_motion = analysis_data.motion_detected
-        is_over_motion = settings.MAX_PERCENT_CHANGE < analysis_data.percent_change
-
-        if not is_motion:
-            cv2.accumulateWeighted(current_frame, self.data["ref_frame_float"], 0.1)
-
-        self.data["motion_detected"] = is_motion
-        return (
-            analysis_data.changed_pixels,
-            analysis_data.percent_change,
-            is_motion,
-            is_over_motion,
-        )
-
-    def clear_camera(self):
-        current_frame = self.get_image()
-        self.data["frame"] = current_frame
-        self.data["before_frame"] = current_frame
-        if current_frame is not None:
-            self.data["ref_frame_float"] = current_frame.astype(np.float32)
-        self.darts_removed()
-
-    def detect_dart(self):
-        analysis_data = self.data.get("last_analysis_data")
-        current_frame = self.data.get("frame")
-        before_frame = self.data.get("before_frame")
-
-        if (
-            analysis_data is None
-            and current_frame is not None
-            and before_frame is not None
-        ):
             analysis_data = ImageAnalyzer.analyze(
                 cam_id=self.cam_id,
                 current_frame=current_frame,
                 before_frame=before_frame,
                 debug_sink=self.save_debug_image,
                 line_finder=self.line_finder,
+                find_lines=True,
+                emit_debug_images=True,
             )
-            projected_wires = darts.project_board_wires(
-                self.camera_matrix, self.dist_coeffs, self.rvec, self.tvec
-            )
-            analysis_data.projected_wires.extend(projected_wires)
+            analysis_data.projected_wires.extend(self._projected_wires)
             if self.camera_config is not None:
                 analysis_data.camera_config.CopyFrom(self.camera_config)
             analysis_data.calibration.CopyFrom(self.get_calibration_proto())
+
             self.data["last_analysis_data"] = analysis_data
+            self.data["changed_pixels"] = analysis_data.changed_pixels
+            self.data["percent_change"] = analysis_data.percent_change
 
-        if analysis_data is not None and analysis_data.HasField(
-            "detected_dart_line"
-        ):
-            p1 = np.array(
-                [
-                    analysis_data.detected_dart_line.a.x,
-                    analysis_data.detected_dart_line.a.y,
-                ]
-            )
-            p2 = np.array(
-                [
-                    analysis_data.detected_dart_line.b.x,
-                    analysis_data.detected_dart_line.b.y,
-                ]
-            )
-            self.current_dart_line = [p1, p2]
-        else:
-            self.current_dart_line = None
+            is_motion = analysis_data.motion_detected
+            is_over_motion = settings.MAX_PERCENT_CHANGE < analysis_data.percent_change
 
-        if analysis_data is not None:
-            self.current_dart_inlier_ratio = analysis_data.inlier_ratio
-            self.current_dart_disagreement = analysis_data.line_disagreement
-            self.current_dart_confidence = analysis_data.confidence
-        else:
-            self.current_dart_inlier_ratio = 0.0
-            self.current_dart_disagreement = False
-            self.current_dart_confidence = 0.0
+            if not is_motion:
+                cv2.accumulateWeighted(current_frame, self.data["ref_frame_float"], 0.1)
+
+            self.data["motion_detected"] = is_motion
+            return (
+                analysis_data.changed_pixels,
+                analysis_data.percent_change,
+                is_motion,
+                is_over_motion,
+            )
+
+        with self._lock:
+            status = self._latest_status
+            return (
+                status["changed_pixels"],
+                status["percent_change"],
+                status["motion_detected"],
+                status["overmotion_detected"],
+            )
+
+    def clear_camera(self, frame: np.ndarray | None = None):
+        with self._lock:
+            current_frame = (
+                frame
+                if frame is not None
+                else (
+                    self.get_image()
+                    if (self.worker is None or not self.worker.is_alive())
+                    else self.data.get("frame")
+                )
+            )
+            self.data["frame"] = current_frame
+            self.data["before_frame"] = current_frame
+            if current_frame is not None:
+                self.data["ref_frame_float"] = current_frame.astype(np.float32)
+            self.darts_removed()
+
+    def detect_dart(self):
+        with self._lock:
+            current_frame = self.data.get("frame")
+            before_frame = self.data.get("before_frame")
+            frame_delta = self.data.get("frame_delta")
+
+            analysis_data = None
+            if current_frame is not None and before_frame is not None:
+                analysis_data = ImageAnalyzer.analyze(
+                    cam_id=self.cam_id,
+                    current_frame=current_frame,
+                    before_frame=before_frame,
+                    debug_sink=self.save_debug_image,
+                    line_finder=self.line_finder,
+                    find_lines=True,
+                    emit_debug_images=True,
+                )
+                analysis_data.projected_wires.extend(self._projected_wires)
+                if self.camera_config is not None:
+                    analysis_data.camera_config.CopyFrom(self.camera_config)
+                analysis_data.calibration.CopyFrom(self.get_calibration_proto())
+                self.data["last_analysis_data"] = analysis_data
+            elif frame_delta is not None and np.any(frame_delta > 0):
+                res = self.line_finder.find_line(delta_image=frame_delta)
+                analysis_data = service_pb2.CameraAnalysisData(
+                    cam_id=self.cam_id,
+                    timestamp_ms=int(time.time() * 1000),
+                    motion_detected=True,
+                )
+                if res is not None:
+                    if not res.failed and res.p1 is not None and res.p2 is not None:
+                        analysis_data.detected_dart_line.a.x = float(res.p1[0])
+                        analysis_data.detected_dart_line.a.y = float(res.p1[1])
+                        analysis_data.detected_dart_line.b.x = float(res.p2[0])
+                        analysis_data.detected_dart_line.b.y = float(res.p2[1])
+                    analysis_data.inlier_ratio = float(res.inlier_ratio)
+                    analysis_data.confidence = float(res.confidence)
+                    analysis_data.line_disagreement = bool(
+                        res.details.get("disagreement", False)
+                    )
+                    for cand in res.details.get("candidate_lines", []):
+                        p1 = cand.get("p1")
+                        p2 = cand.get("p2")
+                        tip_pt = cand.get("tip_point")
+                        tip_coord = (
+                            service_pb2.Coordinate(
+                                x=float(tip_pt[0]), y=float(tip_pt[1])
+                            )
+                            if tip_pt is not None
+                            else None
+                        )
+                        line_obj = (
+                            service_pb2.Line(
+                                a=service_pb2.Coordinate(
+                                    x=float(p1[0]), y=float(p1[1])
+                                ),
+                                b=service_pb2.Coordinate(
+                                    x=float(p2[0]), y=float(p2[1])
+                                ),
+                            )
+                            if p1 is not None and p2 is not None
+                            else None
+                        )
+                        analysis_data.candidate_lines.append(
+                            service_pb2.NamedLine(
+                                strategy_name=cand.get("strategy_name", ""),
+                                line=line_obj,
+                                confidence=float(cand.get("confidence", 0.0)),
+                                tip_point=tip_coord,
+                                failed=bool(cand.get("failed", False)),
+                                fail_reason=str(cand.get("fail_reason", "")),
+                            )
+                        )
+                analysis_data.projected_wires.extend(self._projected_wires)
+                if self.camera_config is not None:
+                    analysis_data.camera_config.CopyFrom(self.camera_config)
+                analysis_data.calibration.CopyFrom(self.get_calibration_proto())
+                self.data["last_analysis_data"] = analysis_data
+
+            if analysis_data is not None and analysis_data.HasField(
+                "detected_dart_line"
+            ):
+                p1 = np.array(
+                    [
+                        analysis_data.detected_dart_line.a.x,
+                        analysis_data.detected_dart_line.a.y,
+                    ]
+                )
+                p2 = np.array(
+                    [
+                        analysis_data.detected_dart_line.b.x,
+                        analysis_data.detected_dart_line.b.y,
+                    ]
+                )
+                self.current_dart_line = [p1, p2]
+            else:
+                self.current_dart_line = None
+
+            if analysis_data is not None:
+                self.current_dart_inlier_ratio = analysis_data.inlier_ratio
+                self.current_dart_disagreement = analysis_data.line_disagreement
+                self.current_dart_confidence = analysis_data.confidence
+            else:
+                self.current_dart_inlier_ratio = 0.0
+                self.current_dart_disagreement = False
+                self.current_dart_confidence = 0.0
 
 
     def darts_removed(self):
@@ -398,6 +583,7 @@ class DartCamera(object):
                 self.tvec = tvecs[0]
                 self.rvec = rvecs[0]
                 self.dist_coeffs = dist
+                self._update_projected_wires()
                 return True
         if len(corners) > 5:
             objectPoints = np.array([darts.corner_positions[c.name] for c in corners])
@@ -423,4 +609,8 @@ class DartCamera(object):
                 save_file_np(
                     f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.tvec.npy", np.array([tvec])
                 )
+                self._update_projected_wires()
                 self.logger.info("Computed rvec, tvec")
+
+    def __del__(self):
+        self.stop_worker()

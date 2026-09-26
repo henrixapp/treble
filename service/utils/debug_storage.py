@@ -6,14 +6,16 @@ import logging
 import cv2
 import numpy as np
 
+from collections import OrderedDict
+
 logger = logging.getLogger("debug_storage")
 
 
 class DebugStorageManager:
     """
     Ring-buffered debug image storage manager.
-    Stores debug frames (OpenCV numpy ndarrays or raw JPG/PNG bytes) on disk
-    and automatically purges images older than max_age_seconds (default 30 minutes).
+    Stores recent debug frames in an in-memory ring buffer (RAM) for fast live visualization
+    and serves them with zero disk I/O. Optionally persists to disk and purges old files.
     """
 
     def __init__(
@@ -21,6 +23,7 @@ class DebugStorageManager:
         storage_dir: str | None = None,
         max_age_seconds: int = 1800,
         cleanup_interval: int = 60,
+        max_memory_frames: int = 100,
     ):
         if storage_dir is None:
             try:
@@ -40,6 +43,8 @@ class DebugStorageManager:
         self.storage_dir = os.path.abspath(storage_dir)
         self.max_age_seconds = max_age_seconds
         self.cleanup_interval = cleanup_interval
+        self.max_memory_frames = max_memory_frames
+        self._memory_ring_buffer = OrderedDict()
         self._lock = threading.Lock()
 
         os.makedirs(self.storage_dir, exist_ok=True)
@@ -51,19 +56,26 @@ class DebugStorageManager:
         self._cleanup_thread.start()
 
     def save_debug_frame(
-        self, image_bytes_or_ndarray, prefix: str = "debug"
+        self,
+        image_bytes_or_ndarray,
+        prefix: str = "debug",
+        persist_disk: bool = False,
+        encoding: str = "jpg",
     ) -> str:
         """
-        Saves an image frame (numpy ndarray or raw bytes) to disk.
+        Saves an image frame into the in-memory ring buffer (RAM).
+        Only writes to disk if persist_disk is True.
         Returns unique image_id string.
         """
         if image_bytes_or_ndarray is None:
             raise ValueError("Image data cannot be None")
 
         if isinstance(image_bytes_or_ndarray, np.ndarray):
-            success, encoded = cv2.imencode(".png", image_bytes_or_ndarray)
+            ext = ".jpg" if encoding == "jpg" else ".png"
+            params = [cv2.IMWRITE_JPEG_QUALITY, 85] if encoding == "jpg" else []
+            success, encoded = cv2.imencode(ext, image_bytes_or_ndarray, params)
             if not success:
-                raise ValueError("Failed to encode numpy array to PNG")
+                raise ValueError(f"Failed to encode numpy array to {encoding}")
             img_bytes = encoded.tobytes()
         elif isinstance(image_bytes_or_ndarray, (bytes, bytearray)):
             img_bytes = bytes(image_bytes_or_ndarray)
@@ -73,22 +85,35 @@ class DebugStorageManager:
             )
 
         image_id = f"{prefix}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
-        filename = f"{image_id}.png"
-        filepath = os.path.join(self.storage_dir, filename)
 
         with self._lock:
-            with open(filepath, "wb") as f:
-                f.write(img_bytes)
+            self._memory_ring_buffer[image_id] = img_bytes
+            if len(self._memory_ring_buffer) > self.max_memory_frames:
+                self._memory_ring_buffer.popitem(last=False)
+
+            if persist_disk:
+                filename = f"{image_id}.{encoding}"
+                filepath = os.path.join(self.storage_dir, filename)
+                with open(filepath, "wb") as f:
+                    f.write(img_bytes)
 
         return image_id
 
     def get_debug_frame(self, image_id: str) -> bytes | None:
         """
         Retrieves raw byte payload of stored debug image by image_id.
+        Checks in-memory ring buffer first, then falls back to disk.
         Returns None if image does not exist or fails to read.
         """
         if not image_id:
             return None
+
+        with self._lock:
+            if image_id in self._memory_ring_buffer:
+                return self._memory_ring_buffer[image_id]
+            base_id = os.path.splitext(image_id)[0]
+            if base_id in self._memory_ring_buffer:
+                return self._memory_ring_buffer[base_id]
 
         safe_id = os.path.basename(image_id)
         if safe_id.endswith(".png") or safe_id.endswith(".jpg"):
@@ -170,8 +195,18 @@ def get_default_manager() -> DebugStorageManager:
     return _default_manager
 
 
-def save_debug_frame(image_bytes_or_ndarray, prefix: str = "debug") -> str:
-    return get_default_manager().save_debug_frame(image_bytes_or_ndarray, prefix)
+def save_debug_frame(
+    image_bytes_or_ndarray,
+    prefix: str = "debug",
+    persist_disk: bool = False,
+    encoding: str = "jpg",
+) -> str:
+    return get_default_manager().save_debug_frame(
+        image_bytes_or_ndarray,
+        prefix=prefix,
+        persist_disk=persist_disk,
+        encoding=encoding,
+    )
 
 
 def get_debug_frame(image_id: str) -> bytes | None:

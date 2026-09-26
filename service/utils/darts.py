@@ -28,7 +28,6 @@ for i in range(20):
     point = np.array([np.sin(np.deg2rad(angle)), np.cos(np.deg2rad(angle)), 0.0])
     corner_positions[f"outside{order[i]}to{order[i+1]}"] = point
     corner_positions[f"outside{order[i+1]}to{order[i]}"] = point
-print(corner_positions)
 
 
 def coords_to_score(p: np.ndarray) -> tuple:

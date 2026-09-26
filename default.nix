@@ -8,7 +8,14 @@ python.pkgs.buildPythonApplication {
   version = "0.1.0";
   format = "pyproject";
 
-  src = ./.;
+  src = pkgs.lib.cleanSourceWith {
+    src = ./.;
+    filter = path: type:
+      let
+        base = baseNameOf path;
+      in
+        base != "rasp" && base != "debug" && base != "result" && base != "node_modules";
+  };
 
   nativeBuildInputs = with python.pkgs; [
     setuptools

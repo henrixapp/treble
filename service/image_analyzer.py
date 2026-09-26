@@ -24,6 +24,8 @@ class ImageAnalyzer:
         before_frame: np.ndarray | None,
         debug_sink=None,
         line_finder=None,
+        find_lines: bool = True,
+        emit_debug_images: bool = True,
     ) -> service_pb2.CameraAnalysisData:
         timestamp_ms = int(time.time() * 1000)
         analysis_data = service_pb2.CameraAnalysisData(
@@ -79,8 +81,8 @@ class ImageAnalyzer:
         # 8. Dilate binary mask
         thresh = cv2.dilate(thresh, None, iterations=2)
 
-        # Emit intermediate debug frames via debug_sink if provided
-        if debug_sink is not None:
+        # Emit intermediate debug frames via debug_sink if provided and requested
+        if debug_sink is not None and emit_debug_images:
             try:
                 curr_frame = debug_sink("current", current_frame)
                 if curr_frame is not None:
@@ -106,10 +108,10 @@ class ImageAnalyzer:
         analysis_data.changed_pixels = changed_pixels
         analysis_data.percent_change = percent_change
         analysis_data.motion_detected = is_motion and not is_over_motion
-        if is_over_motion:
+        if is_over_motion or not find_lines or not (is_motion or changed_pixels > 0):
             return analysis_data
 
-        # 10. Run line finder if motion is valid
+        # 10. Run line finder if requested and motion/pixels detected
         if line_finder is None:
             line_finder = get_line_finder_strategy()
 

@@ -1,6 +1,7 @@
 import time
 import uuid
 from datetime import datetime
+from concurrent import futures
 import numpy as np
 
 try:
@@ -30,20 +31,30 @@ def generate_event_id(stage: str = "") -> str:
     return f"{now_str}_{rand_hex}"
 
 
+def default_camera_factory(spec, logger) -> DartCamera:
+    """
+    Default camera factory instantiating a DartCamera from device spec.
+    Resolves USB slot ID and V4L2 device.
+    """
+    slot_id = get_camera_usb_slot(spec)
+    if isinstance(spec, int) or (isinstance(spec, str) and spec.isdigit()):
+        v4l2_device = int(spec)
+    else:
+        v4l2_device = spec
+    return DartCamera(slot_id=slot_id, v4l2_device=v4l2_device, logger=logger)
+
+
 class BoardManager(object):
-    def __init__(self, logger, cam_specs):
+    def __init__(self, logger, cam_specs, camera_factory=None):
         self.broadcaster = TopicBroadcaster()
         self.queue = OneInputQueue()
         self.logger = logger
+        self.camera_factory = camera_factory or default_camera_factory
         self.cameras = {}
         for spec in cam_specs:
-            slot_id = get_camera_usb_slot(spec)
-            if isinstance(spec, int) or (isinstance(spec, str) and spec.isdigit()):
-                v4l2_device = int(spec)
-            else:
-                v4l2_device = spec
-            cam = DartCamera(slot_id=slot_id, v4l2_device=v4l2_device, logger=logger)
-            self.cameras[str(slot_id)] = cam
+            cam = self.camera_factory(spec, logger)
+            cid = str(getattr(cam, "slot_id", getattr(cam, "cam_id", spec)))
+            self.cameras[cid] = cam
         self.current_state = service_pb2.SystemStatus.UNINITIALIZED
         self.fps = 0.0
         self._last_fps_time = time.time()
@@ -119,14 +130,15 @@ class BoardManager(object):
 
     def capture_synchronized_frames(self):
         """
-        Synchronously grab frame buffers across all cameras before retrieving
-        to ensure frame timestamps are tightly synchronized across cameras.
+        Grab the latest synchronized frame buffers across all cameras.
+        If camera workers are active, reads their latest thread-safe frame snapshot from memory.
         """
-        for cam in self.cameras.values():
-            cam.get_image()
         frames = {}
         for cid, cam in self.cameras.items():
-            frames[cid] = cam.get_image()
+            if getattr(cam, "worker", None) is not None and cam.worker.is_alive():
+                frames[cid] = cam.data.get("frame")
+            else:
+                frames[cid] = cam.get_image()
         return frames
 
     def compute_dart(self, event_id: str | None = None):
@@ -251,24 +263,21 @@ class BoardManager(object):
                 self.publish_status(self.get_current_status())
                 last_status_publish = now
 
-            sync_frames = self.capture_synchronized_frames()
             motion_votes = 0
             overmotion_detected = False
 
-            for id, cam in self.cameras.items():
-                frame = sync_frames.get(id)
-                pixels, percent, motion, overmotion = cam.detect_motion(frame)
+            for cid, cam in self.cameras.items():
+                pixels, percent, motion, overmotion = cam.detect_motion()
                 if overmotion:
                     overmotion_detected = True
                     self.logger.debug(
-                        f"Overmotion detected on camera {id}, sleeping for {settings.OVERMOTION_TIME}"
+                        f"Overmotion detected on camera {cid}, sleeping for {settings.OVERMOTION_TIME}"
                     )
                     self.set_state(
                         service_pb2.SystemStatus.OVERMOTION_DETECTED,
                         "Overmotion detected",
                     )
                     time.sleep(settings.OVERMOTION_TIME)
-                    reset_frames = self.capture_synchronized_frames()
                     for id_c, cam_c in self.cameras.items():
                         cam_c.clear_camera()
                     break
@@ -306,14 +315,14 @@ class BoardManager(object):
                 # Wait for dart motion to settle
                 time.sleep(settings.MOTION_SUCCESS_TIME)
 
-                # Stage 2: Settled frame capture & Dart line detection with per-camera retries
-                settled_frames = self.capture_synchronized_frames()
-                for id, cam in self.cameras.items():
-                    cam.detect_motion()
-                    cam.detect_dart()
+                # Stage 2: Settled frame capture & Dart line detection executed in parallel
+                with futures.ThreadPoolExecutor(
+                    max_workers=max(len(self.cameras), 1)
+                ) as executor:
+                    list(executor.map(lambda c: c.detect_dart(), self.cameras.values()))
 
-                # Retry up to 3 times for cameras that did not detect a valid dart line
-                max_retries_per_cam = 3
+                # Retry for cameras that did not detect a valid dart line
+                max_retries_per_cam = 2
                 for retry in range(max_retries_per_cam):
                     cams_without_dart = [
                         cam
@@ -326,10 +335,14 @@ class BoardManager(object):
                         f"Retrying dart detection for {len(cams_without_dart)} cameras without dart (attempt {retry + 1}/{max_retries_per_cam})"
                     )
                     time.sleep(0.05)
-                    retry_frames = self.capture_synchronized_frames()
-                    for cam in cams_without_dart:
-                        cam.detect_motion()
-                        cam.detect_dart()
+                    with futures.ThreadPoolExecutor(
+                        max_workers=max(len(cams_without_dart), 1)
+                    ) as executor:
+                        list(
+                            executor.map(
+                                lambda c: c.detect_dart(), cams_without_dart
+                            )
+                        )
 
                 dart_cdd = [
                     cam.get_camera_debug_data() for cam in self.cameras.values()
@@ -350,5 +363,5 @@ class BoardManager(object):
                     cam.clear_camera()
                 self.set_state(service_pb2.SystemStatus.IDLE)
 
-            time.sleep(0.01)
+            time.sleep(0.005)
 
