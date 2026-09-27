@@ -39,6 +39,10 @@ _Avoid_: Dataset dump, permanent debug dir
 The canonical 3D geometric coordinates representing the 20 radial segment wires and board boundary, used for camera projection overlays and ROI mask computation.
 _Avoid_: Projected wire points, manual sector rays
 
+### Projected Calibration Wireframe
+The 2D camera-projected geometric wireframe computed by the backend from candidate or saved corner points (via camera calibration / solvePnP and 3D wire model projection), comprising the radial spoke lines connecting opposite endpoints, the outer double boundary ellipse, and the treble inner and treble outer rings.
+_Avoid_: Client-side ellipse approximation, 2D fitted web, Ellipsoid wireframe
+
 ### Board ROI Mask
 A 2D binary spatial mask generated from a camera's calibrated corner points (convex hull / polygon) expanded by a buffer distance, used to isolate the active dartboard area and ignore background motion or artifacts outside the board.
 
@@ -118,4 +122,24 @@ _Avoid_: Auto-submit, Silent commit
 ### Turn Input
 The unified user interface component that captures, presents, and stages the up to three Throws of an active Turn, populated interchangeably by automated camera detections or manual user inputs.
 _Avoid_: TurnDialogSelect, TurnDialog, PhoneField
+
+### Checkout Practice
+A training and competitive game mode where players attempt to check out a sequence of designated target scores (defaulting to sequential progression such as 60 up to 100, or a user-configured list).
+_Avoid_: Checkout training, Checkout game
+
+### Target Score Sequence
+The ordered list of target scores played sequentially across legs in a Checkout Practice match.
+_Avoid_: Target ladder, Score array, Target list
+
+### Turn Limit
+The maximum number of individual Turns ($k$) allocated to each player to complete a Checkout in a given leg. If a player exhausts their Turn Limit without checking out, remaining players with unused Turns may still attempt to check out before the leg concludes as an Unawarded Leg.
+_Avoid_: Visit limit, Round limit, Max visits
+
+### Unawarded Leg
+A leg in Checkout Practice where all participating players exhaust their configured Turn Limit without achieving a Checkout, concluding the leg with zero points awarded to any player and advancing to the next target score.
+_Avoid_: Draw leg, Tie leg, Void leg
+
+### Sequence Completion
+The end condition for a Checkout Practice match, reached when all target scores in the Target Score Sequence have been played; the player with the highest total legs won is declared the winner.
+_Avoid_: Ladder end, Target finish
 

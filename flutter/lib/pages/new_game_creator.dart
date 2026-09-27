@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_spinbox/material.dart';
 
+import '../engines/checkout_practice.dart';
 import '../engines/game_logic_engine.dart';
 import '../engines/half_it.dart';
 
@@ -26,7 +27,7 @@ class _NewGameCreatorState extends State<NewGameCreator> {
   Widget build(BuildContext context) {
     // TODO: implement build
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         floatingActionButton: FloatingActionButton(
           tooltip: engine != null && engine!.playerIds_.length != 0
@@ -50,6 +51,7 @@ class _NewGameCreatorState extends State<NewGameCreator> {
               Tab(icon: Icon(Icons.directions_car), text: "Classical"),
               Tab(icon: Icon(Icons.star_half), text: "HalfIt"),
               Tab(icon: Icon(Icons.hourglass_bottom), text: "Cricket"),
+              Tab(icon: Icon(Icons.track_changes), text: "Checkout"),
             ],
           ),
           title: Text('Game Settings'),
@@ -71,6 +73,13 @@ class _NewGameCreatorState extends State<NewGameCreator> {
               },
             ),
             CricketGameSettingsWidget(
+              setEngine: (e) {
+                setState(() {
+                  engine = e;
+                });
+              },
+            ),
+            CheckoutPracticeGameSettingsWidget(
               setEngine: (e) {
                 setState(() {
                   engine = e;
@@ -471,5 +480,251 @@ class _CricketGameSettingsWidgetState extends State<CricketGameSettingsWidget> {
         ),
       ],
     ));
+  }
+}
+
+class CheckoutPracticeGameSettingsWidget extends StatefulWidget {
+  final SetEngine setEngine;
+
+  const CheckoutPracticeGameSettingsWidget({Key? key, required this.setEngine})
+      : super(key: key);
+
+  @override
+  State<CheckoutPracticeGameSettingsWidget> createState() =>
+      _CheckoutPracticeGameSettingsWidgetState();
+}
+
+class _CheckoutPracticeGameSettingsWidgetState
+    extends State<CheckoutPracticeGameSettingsWidget> {
+  int startTarget = 60;
+  int endTarget = 100;
+  bool useCustomList = false;
+  String customListText = "60, 65, 70, 75, 80, 85, 90, 95, 100";
+  bool enableTurnLimit = true;
+  int turnLimit = 2;
+  BeginnerType startPlayer = BeginnerType.winner;
+  List<Player> playerIds = [];
+
+  List<int> _buildTargets() {
+    if (useCustomList) {
+      final parsed = customListText
+          .split(RegExp(r'[,;\s]+'))
+          .map((s) => int.tryParse(s.trim()))
+          .whereType<int>()
+          .where((val) => val >= 2 && val <= 170)
+          .toList();
+      if (parsed.isNotEmpty) return parsed;
+    }
+    int start = startTarget.clamp(2, 170);
+    int end = endTarget.clamp(2, 170);
+    if (start <= end) {
+      return List.generate(end - start + 1, (i) => start + i);
+    } else {
+      return List.generate(start - end + 1, (i) => start - i);
+    }
+  }
+
+  void _updateEngine() {
+    final targets = _buildTargets();
+    final settings = CheckoutPracticeGameEngineSettings(
+      targets: targets,
+      turnLimit: enableTurnLimit ? turnLimit : null,
+      startPlayer: startPlayer,
+    );
+    widget.setEngine(
+      CheckoutPracticeGameEngine(
+        settings,
+        playerIds.map((e) => e.id.value).toList(),
+        playerIds,
+      ),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateEngine());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      child: Form(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              child: SwitchListTile(
+                title: const Text("Use Custom Target List"),
+                subtitle: const Text("Specify exact checkout targets manually"),
+                value: useCustomList,
+                onChanged: (val) {
+                  setState(() {
+                    useCustomList = val;
+                    _updateEngine();
+                  });
+                },
+              ),
+            ),
+            if (!useCustomList) ...[
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: SpinBox(
+                  decoration: const InputDecoration(labelText: 'Starting Score'),
+                  min: 2,
+                  max: 170,
+                  step: 1,
+                  value: startTarget.toDouble(),
+                  onChanged: (val) {
+                    setState(() {
+                      startTarget = val.round();
+                      _updateEngine();
+                    });
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: SpinBox(
+                  decoration: const InputDecoration(labelText: 'Ending Score'),
+                  min: 2,
+                  max: 170,
+                  step: 1,
+                  value: endTarget.toDouble(),
+                  onChanged: (val) {
+                    setState(() {
+                      endTarget = val.round();
+                      _updateEngine();
+                    });
+                  },
+                ),
+              ),
+            ] else ...[
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: TextFormField(
+                  initialValue: customListText,
+                  decoration: const InputDecoration(
+                    labelText: 'Target Numbers (comma separated)',
+                    hintText: '60, 65, 70, 75, 80, 85, 90, 95, 100',
+                  ),
+                  onChanged: (val) {
+                    setState(() {
+                      customListText = val;
+                      _updateEngine();
+                    });
+                  },
+                ),
+              ),
+            ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              child: SwitchListTile(
+                title: const Text("Limit Turns per Leg"),
+                subtitle: const Text("Limit players to k turns (e.g. 2 turns = 6 darts) to checkout"),
+                value: enableTurnLimit,
+                onChanged: (val) {
+                  setState(() {
+                    enableTurnLimit = val;
+                    _updateEngine();
+                  });
+                },
+              ),
+            ),
+            if (enableTurnLimit)
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: SpinBox(
+                  decoration: const InputDecoration(
+                    labelText: 'Max Turns per Leg (k visits)',
+                  ),
+                  min: 1,
+                  max: 20,
+                  step: 1,
+                  value: turnLimit.toDouble(),
+                  onChanged: (val) {
+                    setState(() {
+                      turnLimit = val.round();
+                      _updateEngine();
+                    });
+                  },
+                ),
+              ),
+            const Divider(),
+            const Padding(
+              padding: EdgeInsets.all(8.0),
+              child: Text(
+                "Starting Player per Leg",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            RadioListTile<BeginnerType>(
+              title: const Text("Winner starts (alternates if unawarded)"),
+              value: BeginnerType.winner,
+              groupValue: startPlayer,
+              onChanged: (val) {
+                setState(() {
+                  startPlayer = val!;
+                  _updateEngine();
+                });
+              },
+            ),
+            RadioListTile<BeginnerType>(
+              title: const Text("Alternating"),
+              value: BeginnerType.next,
+              groupValue: startPlayer,
+              onChanged: (val) {
+                setState(() {
+                  startPlayer = val!;
+                  _updateEngine();
+                });
+              },
+            ),
+            RadioListTile<BeginnerType>(
+              title: const Text("Random"),
+              value: BeginnerType.random,
+              groupValue: startPlayer,
+              onChanged: (val) {
+                setState(() {
+                  startPlayer = val!;
+                  _updateEngine();
+                });
+              },
+            ),
+            RadioListTile<BeginnerType>(
+              title: const Text("Same player"),
+              value: BeginnerType.same,
+              groupValue: startPlayer,
+              onChanged: (val) {
+                setState(() {
+                  startPlayer = val!;
+                  _updateEngine();
+                });
+              },
+            ),
+            const Divider(),
+            BlocBuilder<PlayersBloc, PlayersState>(
+              builder: (context, state) {
+                if (state is PlayersLoaded) {
+                  return ChipsChoice<Player>.multiple(
+                    value: playerIds,
+                    onChanged: (val) => setState(() {
+                      playerIds = val;
+                      _updateEngine();
+                    }),
+                    choiceItems: C2Choice.listFrom<Player, Player>(
+                      source: state.players,
+                      value: (i, v) => v,
+                      label: (i, v) => v.displayName.value,
+                    ),
+                  );
+                }
+                return const Text("Loading");
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
