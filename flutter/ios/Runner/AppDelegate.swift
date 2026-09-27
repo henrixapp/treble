@@ -3,7 +3,7 @@ import Flutter
 import WatchConnectivity
 
 @available(iOS 9.3, *)
-@UIApplicationMain
+@main
 @objc class AppDelegate: FlutterAppDelegate, WCSessionDelegate {
     var methodChannel: FlutterMethodChannel?
     func sendInt(value: Int, param: String){

@@ -12,6 +12,10 @@ enum Multiplicity :Int{
     case single=1
     case double=2
     case triple=3
+
+    static let SINGLE = Multiplicity.single
+    static let DOUBLE = Multiplicity.double
+    static let TRIPLE = Multiplicity.triple
 }
 enum GameTyp: Int {
     case points = 1

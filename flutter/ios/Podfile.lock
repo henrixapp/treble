@@ -1,53 +1,22 @@
 PODS:
   - Flutter (1.0.0)
-  - image_picker_ios (0.0.1):
+  - nsd_ios (0.0.1):
     - Flutter
-  - path_provider_foundation (0.0.1):
-    - Flutter
-    - FlutterMacOS
-  - sqlite3 (3.40.0):
-    - sqlite3/common (= 3.40.0)
-  - sqlite3/common (3.40.0)
-  - sqlite3/fts5 (3.40.0):
-    - sqlite3/common
-  - sqlite3/perf-threadsafe (3.40.0):
-    - sqlite3/common
-  - sqlite3/rtree (3.40.0):
-    - sqlite3/common
-  - sqlite3_flutter_libs (0.0.1):
-    - Flutter
-    - sqlite3 (~> 3.40.0)
-    - sqlite3/fts5
-    - sqlite3/perf-threadsafe
-    - sqlite3/rtree
 
 DEPENDENCIES:
   - Flutter (from `Flutter`)
-  - image_picker_ios (from `.symlinks/plugins/image_picker_ios/ios`)
-  - path_provider_foundation (from `.symlinks/plugins/path_provider_foundation/darwin`)
-  - sqlite3_flutter_libs (from `.symlinks/plugins/sqlite3_flutter_libs/ios`)
-
-SPEC REPOS:
-  trunk:
-    - sqlite3
+  - nsd_ios (from `.symlinks/plugins/nsd_ios/ios`)
 
 EXTERNAL SOURCES:
   Flutter:
     :path: Flutter
-  image_picker_ios:
-    :path: ".symlinks/plugins/image_picker_ios/ios"
-  path_provider_foundation:
-    :path: ".symlinks/plugins/path_provider_foundation/darwin"
-  sqlite3_flutter_libs:
-    :path: ".symlinks/plugins/sqlite3_flutter_libs/ios"
+  nsd_ios:
+    :path: ".symlinks/plugins/nsd_ios/ios"
 
 SPEC CHECKSUMS:
-  Flutter: f04841e97a9d0b0a8025694d0796dd46242b2854
-  image_picker_ios: b786a5dcf033a8336a657191401bfdf12017dabb
-  path_provider_foundation: 37748e03f12783f9de2cb2c4eadfaa25fe6d4852
-  sqlite3: 88dd99ef4ac3945f5a15facdd752933c52fd93bf
-  sqlite3_flutter_libs: c00751e981228acb63595236703da79d31282b63
+  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
+  nsd_ios: 596ad79109ddd3e52d665f650f36428049e3653e
 
-PODFILE CHECKSUM: 6c488856c58e4578024f1742bba4325f16806372
+PODFILE CHECKSUM: b0603561ae04fd9897a8f411c227116733978bcd
 
-COCOAPODS: 1.14.3
+COCOAPODS: 1.16.2
