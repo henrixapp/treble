@@ -36,7 +36,6 @@ void main() {
 
   testWidgets('TurnDialogSelect allows entering darts via DartPhoneField and undoing', (tester) async {
     List<Thrw> stagedThrws = [];
-    List<Thrw>? committedThrws;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -44,7 +43,7 @@ void main() {
           builder: (context, setState) {
             return Scaffold(
               body: TurnDialogSelect(
-                turnSelect: (thrws) => committedThrws = thrws,
+                turnSelect: (_) {},
                 syncThrws: (thrws) {
                   setState(() {
                     stagedThrws = thrws;
@@ -221,5 +220,179 @@ void main() {
     expect(find.byTooltip('Show Dartboard'), findsOneWidget);
     expect(find.byType(DartPhoneField), findsOneWidget);
     expect(find.text('25'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Visual slot card highlight reflects current dart to be thrown (first, second, third)',
+      (tester) async {
+    final t20 = Thrw(
+      id: const drift.Value.absent(),
+      section: 20,
+      multiplicity: Multiplicity.SINGLE,
+    );
+
+    Color? getDartLabelColor(String label) {
+      final textWidget = tester.widget<Text>(find.text(label));
+      return textWidget.style?.color;
+    }
+
+    // 0 throws: Dart 1 (first) should be highlighted
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TurnDialogSelect(
+            turnSelect: (_) {},
+            syncThrws: (_) {},
+            hints: (_) => ["", "", ""],
+            thrws: const [],
+            remainingScore: 501,
+          ),
+        ),
+      ),
+    );
+    expect(getDartLabelColor('Dart 1'), Colors.cyanAccent);
+    expect(getDartLabelColor('Dart 2'), Colors.white54);
+    expect(getDartLabelColor('Dart 3'), Colors.white54);
+
+    // 1 throw: Dart 2 (second) should be highlighted
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TurnDialogSelect(
+            turnSelect: (_) {},
+            syncThrws: (_) {},
+            hints: (_) => ["", "", ""],
+            thrws: [t20],
+            remainingScore: 501,
+          ),
+        ),
+      ),
+    );
+    expect(getDartLabelColor('Dart 1'), Colors.white54);
+    expect(getDartLabelColor('Dart 2'), Colors.cyanAccent);
+    expect(getDartLabelColor('Dart 3'), Colors.white54);
+
+    // 2 throws: Dart 3 (third) should be highlighted
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TurnDialogSelect(
+            turnSelect: (_) {},
+            syncThrws: (_) {},
+            hints: (_) => ["", "", ""],
+            thrws: [t20, t20],
+            remainingScore: 501,
+          ),
+        ),
+      ),
+    );
+    expect(getDartLabelColor('Dart 1'), Colors.white54);
+    expect(getDartLabelColor('Dart 2'), Colors.white54);
+    expect(getDartLabelColor('Dart 3'), Colors.cyanAccent);
+
+    // 3 throws: All darts thrown, none should be highlighted
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TurnDialogSelect(
+            turnSelect: (_) {},
+            syncThrws: (_) {},
+            hints: (_) => ["", "", ""],
+            thrws: [t20, t20, t20],
+            remainingScore: 501,
+          ),
+        ),
+      ),
+    );
+    expect(getDartLabelColor('Dart 1'), Colors.white54);
+    expect(getDartLabelColor('Dart 2'), Colors.white54);
+    expect(getDartLabelColor('Dart 3'), Colors.white54);
+  });
+
+  testWidgets(
+      'Keypad input and undo advance and retreat highlight across first, second, and third dart',
+      (tester) async {
+    List<Thrw> stagedThrws = [];
+
+    Color? getDartLabelColor(String label) {
+      final textWidget = tester.widget<Text>(find.text(label));
+      return textWidget.style?.color;
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            return Scaffold(
+              body: TurnDialogSelect(
+                isConnected: false,
+                turnSelect: (_) {},
+                syncThrws: (thrws) {
+                  setState(() {
+                    stagedThrws = thrws;
+                  });
+                },
+                hints: (_) => ["", "", ""],
+                thrws: stagedThrws,
+                remainingScore: 501,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    // Initially Dart 1 (first) is highlighted
+    expect(getDartLabelColor('Dart 1'), Colors.cyanAccent);
+    expect(getDartLabelColor('Dart 2'), Colors.white54);
+    expect(getDartLabelColor('Dart 3'), Colors.white54);
+
+    // Enter Dart 1 (tap 20)
+    await tester.tap(find.widgetWithText(OutlinedButton, '20'));
+    await tester.pumpAndSettle();
+
+    // Now Dart 2 (second) is highlighted
+    expect(getDartLabelColor('Dart 1'), Colors.white54);
+    expect(getDartLabelColor('Dart 2'), Colors.cyanAccent);
+    expect(getDartLabelColor('Dart 3'), Colors.white54);
+
+    // Enter Dart 2 (tap 19)
+    await tester.tap(find.widgetWithText(OutlinedButton, '19'));
+    await tester.pumpAndSettle();
+
+    // Now Dart 3 (third) is highlighted
+    expect(getDartLabelColor('Dart 1'), Colors.white54);
+    expect(getDartLabelColor('Dart 2'), Colors.white54);
+    expect(getDartLabelColor('Dart 3'), Colors.cyanAccent);
+
+    // Enter Dart 3 (tap 18)
+    await tester.tap(find.widgetWithText(OutlinedButton, '18'));
+    await tester.pumpAndSettle();
+
+    // 3 darts entered: none highlighted
+    expect(getDartLabelColor('Dart 1'), Colors.white54);
+    expect(getDartLabelColor('Dart 2'), Colors.white54);
+    expect(getDartLabelColor('Dart 3'), Colors.white54);
+
+    // Tap Undo -> retreats to 2 darts, Dart 3 highlighted
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(getDartLabelColor('Dart 1'), Colors.white54);
+    expect(getDartLabelColor('Dart 2'), Colors.white54);
+    expect(getDartLabelColor('Dart 3'), Colors.cyanAccent);
+
+    // Tap Undo -> retreats to 1 dart, Dart 2 highlighted
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(getDartLabelColor('Dart 1'), Colors.white54);
+    expect(getDartLabelColor('Dart 2'), Colors.cyanAccent);
+    expect(getDartLabelColor('Dart 3'), Colors.white54);
+
+    // Tap Undo -> retreats to 0 darts, Dart 1 highlighted
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(getDartLabelColor('Dart 1'), Colors.cyanAccent);
+    expect(getDartLabelColor('Dart 2'), Colors.white54);
+    expect(getDartLabelColor('Dart 3'), Colors.white54);
   });
 }

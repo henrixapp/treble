@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue';
-import { Corner, CORNER_NAMES, BoardConfig } from '../types/service';
+import { Corner, CORNER_NAMES, BoardConfig, CalibrationWireframe } from '../types/service';
 import { trebleClient } from '../client';
 import {
   Save, RefreshCw, Crosshair, ZoomIn, ZoomOut, Hand, RotateCcw,
@@ -58,6 +58,37 @@ const relativeLoupeZoom = ref<number>(3); // 2x, 3x, 4x relative magnification b
 // Calibration progress tracking
 const placedCorners = ref<Set<string>>(new Set());
 
+// Projected Calibration Wireframe state
+const currentWireframe = ref<CalibrationWireframe | null>(null);
+let wireframeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function fetchWireframe() {
+  try {
+    const res = await trebleClient.getCalibrationWireframe({
+      cam_id: selectedCam.value,
+      corners: corners.value,
+    });
+    currentWireframe.value = res;
+    renderCanvas();
+  } catch (err) {
+    console.warn('Failed to fetch calibration wireframe', err);
+  }
+}
+
+function scheduleWireframeUpdate(immediate = false) {
+  if (wireframeDebounceTimer) {
+    clearTimeout(wireframeDebounceTimer);
+    wireframeDebounceTimer = null;
+  }
+  if (immediate) {
+    fetchWireframe();
+  } else {
+    wireframeDebounceTimer = setTimeout(() => {
+      fetchWireframe();
+    }, 150);
+  }
+}
+
 // Shortcuts Modal state
 const showShortcutsModal = ref<boolean>(false);
 
@@ -93,6 +124,7 @@ async function loadCameraData(camId: string) {
       corners.value = CORNER_NAMES.map((name) => ({ name, image_coord: { x: 320, y: 240 } }));
       placedCorners.value = new Set();
     }
+    scheduleWireframeUpdate(true);
 
     const imgData = await trebleClient.getCameraPicture(camId);
     const dataUrl = imageToDataUrl(imgData.image);
@@ -177,23 +209,120 @@ function updateCornerCoord(cornerName: string, axis: 'x' | 'y', rawVal: string) 
     };
   });
   markCornerPlaced(cornerName);
+  scheduleWireframeUpdate(false);
 }
 
 function drawWireframe(ctx: CanvasRenderingContext2D) {
   if (corners.value.length === 0) return;
 
+  const s = scale.value;
+  const strokeW = Math.max(1, 2 / s);
+  const wf = currentWireframe.value;
+
+  if (wf && wf.valid) {
+    // 1. 10 Diametrical radial lines connecting opposite endpoints through center
+    if (wf.radial_lines && wf.radial_lines.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 242, 254, 0.45)';
+      ctx.lineWidth = Math.max(0.75, 1.25 / s);
+      ctx.shadowColor = '#00F2FE';
+      ctx.shadowBlur = 4 / Math.sqrt(s);
+      for (const line of wf.radial_lines) {
+        if (line.a && line.b) {
+          ctx.beginPath();
+          ctx.moveTo(line.a.x, line.a.y);
+          ctx.lineTo(line.b.x, line.b.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // 2. Projected outer double ellipse ring
+    if (wf.outer_ring && wf.outer_ring.length > 1) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(wf.outer_ring[0].x, wf.outer_ring[0].y);
+      for (let i = 1; i < wf.outer_ring.length; i++) {
+        ctx.lineTo(wf.outer_ring[i].x, wf.outer_ring[i].y);
+      }
+      ctx.closePath();
+
+      // Board fill
+      ctx.fillStyle = 'rgba(0, 242, 254, 0.05)';
+      ctx.fill();
+
+      // Outer ellipse stroke
+      ctx.shadowColor = '#00F2FE';
+      ctx.shadowBlur = 8 / Math.sqrt(s);
+      ctx.strokeStyle = '#00F2FE';
+      ctx.lineWidth = strokeW;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. Treble ring (emerald outer & inner boundary strokes + subtle emerald band fill)
+    if (
+      wf.treble_outer_ring && wf.treble_outer_ring.length > 1 &&
+      wf.treble_inner_ring && wf.treble_inner_ring.length > 1
+    ) {
+      ctx.save();
+
+      // Semi-transparent emerald band fill between outer and inner treble circles
+      ctx.beginPath();
+      ctx.moveTo(wf.treble_outer_ring[0].x, wf.treble_outer_ring[0].y);
+      for (let i = 1; i < wf.treble_outer_ring.length; i++) {
+        ctx.lineTo(wf.treble_outer_ring[i].x, wf.treble_outer_ring[i].y);
+      }
+      ctx.closePath();
+      for (let i = wf.treble_inner_ring.length - 1; i >= 0; i--) {
+        ctx.lineTo(wf.treble_inner_ring[i].x, wf.treble_inner_ring[i].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+      ctx.fill('evenodd');
+
+      // Treble outer boundary stroke
+      ctx.beginPath();
+      ctx.moveTo(wf.treble_outer_ring[0].x, wf.treble_outer_ring[0].y);
+      for (let i = 1; i < wf.treble_outer_ring.length; i++) {
+        ctx.lineTo(wf.treble_outer_ring[i].x, wf.treble_outer_ring[i].y);
+      }
+      ctx.closePath();
+      ctx.shadowColor = '#10B981';
+      ctx.shadowBlur = 6 / Math.sqrt(s);
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = Math.max(1, 1.5 / s);
+      ctx.stroke();
+
+      // Treble inner boundary stroke
+      ctx.beginPath();
+      ctx.moveTo(wf.treble_inner_ring[0].x, wf.treble_inner_ring[0].y);
+      for (let i = 1; i < wf.treble_inner_ring.length; i++) {
+        ctx.lineTo(wf.treble_inner_ring[i].x, wf.treble_inner_ring[i].y);
+      }
+      ctx.closePath();
+      ctx.shadowColor = '#10B981';
+      ctx.shadowBlur = 6 / Math.sqrt(s);
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = Math.max(1, 1.5 / s);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+    return;
+  }
+
+  // Graceful fallback: polygon connecting placed corners when wireframe not yet valid
   const points: { x: number; y: number }[] = [];
   for (const name of CORNER_NAMES) {
     const c = corners.value.find((item) => item.name === name);
-    if (c && c.image_coord) {
+    if (c && c.image_coord && placedCorners.value.has(name)) {
       points.push({ x: c.image_coord.x, y: c.image_coord.y });
     }
   }
 
   if (points.length < 2) return;
-
-  const s = scale.value;
-  const strokeW = Math.max(1, 2 / s);
 
   ctx.save();
   ctx.beginPath();
@@ -203,11 +332,9 @@ function drawWireframe(ctx: CanvasRenderingContext2D) {
   }
   ctx.closePath();
 
-  // Polygon background fill
   ctx.fillStyle = 'rgba(0, 242, 254, 0.08)';
   ctx.fill();
 
-  // Glowing cyan stroke
   ctx.shadowColor = '#00F2FE';
   ctx.shadowBlur = 8 / Math.sqrt(s);
   ctx.strokeStyle = '#00F2FE';
@@ -329,35 +456,133 @@ function drawMagnifierLoupe(ctx: CanvasRenderingContext2D) {
     }
   }
 
-  // Draw Wireframe Overlay inside Loupe
-  const loupePoints: { x: number; y: number }[] = [];
-  for (const name of CORNER_NAMES) {
-    const c = corners.value.find((item) => item.name === name);
-    if (c && c.image_coord) {
-      const dxImg = c.image_coord.x - imgX;
-      const dyImg = c.image_coord.y - imgY;
-      const loupeMarkerX = cx + (dxImg / (sampleSize / 2)) * radius;
-      const loupeMarkerY = cy + (dyImg / (sampleSize / 2)) * radius;
-      loupePoints.push({ x: loupeMarkerX, y: loupeMarkerY });
-    }
-  }
+  // Helper to convert image coords to loupe viewport coords
+  const toLoupe = (imgPtX: number, imgPtY: number) => ({
+    x: cx + ((imgPtX - imgX) / (sampleSize / 2)) * radius,
+    y: cy + ((imgPtY - imgY) / (sampleSize / 2)) * radius,
+  });
 
-  if (loupePoints.length >= 2) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(loupePoints[0].x, loupePoints[0].y);
-    for (let i = 1; i < loupePoints.length; i++) {
-      ctx.lineTo(loupePoints[i].x, loupePoints[i].y);
+  const wf = currentWireframe.value;
+  if (wf && wf.valid) {
+    // 1. Radial lines in loupe
+    if (wf.radial_lines) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 242, 254, 0.55)';
+      ctx.lineWidth = 1.5;
+      for (const line of wf.radial_lines) {
+        if (line.a && line.b) {
+          const p1 = toLoupe(line.a.x, line.a.y);
+          const p2 = toLoupe(line.b.x, line.b.y);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
     }
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(0, 242, 254, 0.12)';
-    ctx.fill();
-    ctx.strokeStyle = '#00F2FE';
-    ctx.lineWidth = 2;
-    ctx.shadowColor = '#00F2FE';
-    ctx.shadowBlur = 6;
-    ctx.stroke();
-    ctx.restore();
+
+    // 2. Outer ellipse ring in loupe
+    if (wf.outer_ring && wf.outer_ring.length > 1) {
+      ctx.save();
+      ctx.beginPath();
+      const p0 = toLoupe(wf.outer_ring[0].x, wf.outer_ring[0].y);
+      ctx.moveTo(p0.x, p0.y);
+      for (let i = 1; i < wf.outer_ring.length; i++) {
+        const p = toLoupe(wf.outer_ring[i].x, wf.outer_ring[i].y);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 242, 254, 0.08)';
+      ctx.fill();
+      ctx.strokeStyle = '#00F2FE';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = '#00F2FE';
+      ctx.shadowBlur = 4;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. Treble ring in loupe
+    if (
+      wf.treble_outer_ring && wf.treble_outer_ring.length > 1 &&
+      wf.treble_inner_ring && wf.treble_inner_ring.length > 1
+    ) {
+      ctx.save();
+      const out0 = toLoupe(wf.treble_outer_ring[0].x, wf.treble_outer_ring[0].y);
+      ctx.beginPath();
+      ctx.moveTo(out0.x, out0.y);
+      for (let i = 1; i < wf.treble_outer_ring.length; i++) {
+        const p = toLoupe(wf.treble_outer_ring[i].x, wf.treble_outer_ring[i].y);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+      for (let i = wf.treble_inner_ring.length - 1; i >= 0; i--) {
+        const p = toLoupe(wf.treble_inner_ring[i].x, wf.treble_inner_ring[i].y);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.15)';
+      ctx.fill('evenodd');
+
+      // Treble outer stroke
+      ctx.beginPath();
+      ctx.moveTo(out0.x, out0.y);
+      for (let i = 1; i < wf.treble_outer_ring.length; i++) {
+        const p = toLoupe(wf.treble_outer_ring[i].x, wf.treble_outer_ring[i].y);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Treble inner stroke
+      const in0 = toLoupe(wf.treble_inner_ring[0].x, wf.treble_inner_ring[0].y);
+      ctx.beginPath();
+      ctx.moveTo(in0.x, in0.y);
+      for (let i = 1; i < wf.treble_inner_ring.length; i++) {
+        const p = toLoupe(wf.treble_inner_ring[i].x, wf.treble_inner_ring[i].y);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  } else {
+    // Fallback: straight lines connecting placed corners inside loupe
+    const loupePoints: { x: number; y: number }[] = [];
+    for (const name of CORNER_NAMES) {
+      const c = corners.value.find((item) => item.name === name);
+      if (c && c.image_coord && placedCorners.value.has(name)) {
+        const dxImg = c.image_coord.x - imgX;
+        const dyImg = c.image_coord.y - imgY;
+        const loupeMarkerX = cx + (dxImg / (sampleSize / 2)) * radius;
+        const loupeMarkerY = cy + (dyImg / (sampleSize / 2)) * radius;
+        loupePoints.push({ x: loupeMarkerX, y: loupeMarkerY });
+      }
+    }
+
+    if (loupePoints.length >= 2) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(loupePoints[0].x, loupePoints[0].y);
+      for (let i = 1; i < loupePoints.length; i++) {
+        ctx.lineTo(loupePoints[i].x, loupePoints[i].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 242, 254, 0.12)';
+      ctx.fill();
+      ctx.strokeStyle = '#00F2FE';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = '#00F2FE';
+      ctx.shadowBlur = 6;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // Draw markers falling within sample box inside magnified loupe
@@ -625,6 +850,7 @@ function onPointerMove(e: PointerEvent) {
       corners.value = corners.value.map((c) =>
         c.name === draggedCornerName.value ? { ...c, image_coord: { x, y } } : c
       );
+      scheduleWireframeUpdate(false);
       renderCanvas();
       return;
     }
@@ -662,6 +888,7 @@ function onPointerUp(e: PointerEvent) {
     try {
       (e.target as HTMLElement).releasePointerCapture(e.pointerId);
     } catch (_) {}
+    scheduleWireframeUpdate(true);
     renderCanvas();
     return;
   }
@@ -686,6 +913,7 @@ function onPointerUp(e: PointerEvent) {
         c.name === currentCorner ? { ...c, image_coord: { x, y } } : c
       );
       markCornerPlaced(currentCorner);
+      scheduleWireframeUpdate(true);
 
       const idx = CORNER_NAMES.indexOf(currentCorner as any);
       if (idx >= 0) {
@@ -743,6 +971,7 @@ function handleKeyDown(e: KeyboardEvent) {
       image_coord: { x: newX, y: newY },
     };
     markCornerPlaced(activeCorner.value);
+    scheduleWireframeUpdate(false);
     renderCanvas();
   }
 }
@@ -770,7 +999,7 @@ watch(selectedCam, (newCam) => {
   loadCameraData(newCam);
 });
 
-watch([imageSrc, corners, activeCorner, scale, offsetX, offsetY, relativeLoupeZoom, placedCorners], () => {
+watch([imageSrc, corners, activeCorner, scale, offsetX, offsetY, relativeLoupeZoom, placedCorners, currentWireframe], () => {
   renderCanvas();
 }, { deep: true });
 

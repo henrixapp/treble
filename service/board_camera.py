@@ -612,5 +612,103 @@ class DartCamera(object):
                 self._update_projected_wires()
                 self.logger.info("Computed rvec, tvec")
 
+    def compute_calibration_wireframe(
+        self, candidate_corners=None
+    ) -> service_pb2.CalibrationWireframe:
+        corners = candidate_corners if candidate_corners is not None else (
+            self.camera_config.corners if self.camera_config else []
+        )
+        return self.estimate_wireframe(corners, width=self.w, height=self.h)
+
+    @classmethod
+    def estimate_wireframe_standalone(
+        cls, corners, width=640, height=480
+    ) -> service_pb2.CalibrationWireframe:
+        return cls._estimate_wireframe_internal(
+            corners, width=width, height=height, existing_matrix=None, existing_dist=None
+        )
+
+    def estimate_wireframe(
+        self, corners, width=None, height=None
+    ) -> service_pb2.CalibrationWireframe:
+        w = width or self.w
+        h = height or self.h
+        return self._estimate_wireframe_internal(
+            corners,
+            width=w,
+            height=h,
+            existing_matrix=self.camera_matrix,
+            existing_dist=self.dist_coeffs,
+        )
+
+    @staticmethod
+    def _estimate_wireframe_internal(
+        corners, width, height, existing_matrix=None, existing_dist=None
+    ) -> service_pb2.CalibrationWireframe:
+        if service_pb2 is None:
+            return None
+
+        valid_corners = [
+            c
+            for c in corners
+            if c.name in darts.corner_positions
+            and (c.image_coord.x != 0 or c.image_coord.y != 0)
+        ]
+        if len(valid_corners) < 6:
+            return service_pb2.CalibrationWireframe(
+                valid=False,
+                error_message=f"Need at least 6 corners for wireframe projection (got {len(valid_corners)})",
+            )
+
+        object_points = np.array(
+            [darts.corner_positions[c.name] for c in valid_corners], dtype=np.float32
+        )
+        image_points = np.array(
+            [[c.image_coord.x, c.image_coord.y] for c in valid_corners],
+            dtype=np.float32,
+        )
+
+        matrix = existing_matrix
+        dist = existing_dist
+
+        if matrix is None:
+            if len(valid_corners) > 10:
+                ret, mtx, dist_c, rvecs, tvecs = cv2.calibrateCamera(
+                    [object_points], [image_points], (width, height), None, None
+                )
+                if ret and len(rvecs) > 0 and len(tvecs) > 0:
+                    return darts.project_calibration_wireframe(
+                        mtx, dist_c, rvecs[0], tvecs[0]
+                    )
+            # Default pinhole camera matrix based on image dimensions
+            f = float(max(width, height))
+            matrix = np.array(
+                [[f, 0.0, float(width) / 2.0], [0.0, f, float(height) / 2.0], [0.0, 0.0, 1.0]],
+                dtype=np.float32,
+            )
+            dist = np.zeros(5, dtype=np.float32)
+
+        if dist is None:
+            dist = np.zeros(5, dtype=np.float32)
+
+        try:
+            success, rvec, tvec = cv2.solvePnP(
+                object_points,
+                image_points,
+                matrix,
+                dist,
+                flags=cv2.SOLVEPNP_ITERATIVE,
+            )
+            if not success:
+                return service_pb2.CalibrationWireframe(
+                    valid=False, error_message="solvePnP pose calculation failed"
+                )
+            return darts.project_calibration_wireframe(matrix, dist, rvec, tvec)
+        except Exception as e:
+            return service_pb2.CalibrationWireframe(
+                valid=False, error_message=f"Projection error: {e}"
+            )
+
     def __del__(self):
         self.stop_worker()
+

@@ -195,6 +195,15 @@ message ListCamerasResponse {
   repeated CameraInfo cameras = 1;
 }
 
+message CalibrationWireframe {
+  bool valid = 1;
+  repeated Line radial_lines = 2;
+  repeated Coordinate outer_ring = 3;
+  repeated Coordinate treble_outer_ring = 4;
+  repeated Coordinate treble_inner_ring = 5;
+  string error_message = 6;
+}
+
 service TrebleService {
   rpc GetBoardConfig(GetBoardConfigMessage) returns (BoardConfig) {}
   rpc SetBoardConfig(BoardConfig) returns (ConfigStatus) {}
@@ -204,4 +213,5 @@ service TrebleService {
   rpc GetCameraPicture(CameraImageRequest) returns (CameraImage) {}
   rpc GetDebugImage(DebugImageRequest) returns (CameraImage) {}
   rpc ListCameras(ListCamerasRequest) returns (ListCamerasResponse) {}
+  rpc GetCalibrationWireframe(CameraConfig) returns (CalibrationWireframe) {}
 }

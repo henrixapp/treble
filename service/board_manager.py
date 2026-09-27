@@ -128,6 +128,17 @@ class BoardManager(object):
             )
         return service_pb2.ListCamerasResponse(cameras=cams)
 
+    def get_calibration_wireframe(
+        self, camera_config: service_pb2.CameraConfig
+    ) -> service_pb2.CalibrationWireframe:
+        cam_id = camera_config.cam_id
+        if cam_id in self.cameras:
+            return self.cameras[cam_id].compute_calibration_wireframe(
+                camera_config.corners
+            )
+        return DartCamera.estimate_wireframe_standalone(camera_config.corners)
+
+
     def capture_synchronized_frames(self):
         """
         Grab the latest synchronized frame buffers across all cameras.

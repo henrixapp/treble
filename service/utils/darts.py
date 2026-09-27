@@ -203,3 +203,100 @@ def compute_board_roi_mask(
     except Exception:
         return None
 
+
+CORNER_PAIRS = [
+    ("outside1to20", "outside19to3"),
+    ("outside20to5", "outside3to17"),
+    ("outside5to12", "outside17to2"),
+    ("outside12to9", "outside2to15"),
+    ("outside9to14", "outside15to10"),
+    ("outside14to11", "outside10to6"),
+    ("outside11to8", "outside6to13"),
+    ("outside8to16", "outside13to4"),
+    ("outside16to7", "outside4to18"),
+    ("outside7to19", "outside18to1"),
+]
+
+
+def get_circle_points_3d(radius: float, num_points: int = 64) -> np.ndarray:
+    """Returns 3D coordinates of a circle on the dartboard plane matching corner_positions orientation."""
+    angles = np.linspace(0, 2 * np.pi, num=num_points, endpoint=False)
+    return np.array(
+        [[radius * np.sin(a), radius * np.cos(a), 0.0] for a in angles],
+        dtype=np.float32,
+    )
+
+
+def project_calibration_wireframe(
+    camera_matrix: np.ndarray,
+    dist_coeffs: np.ndarray,
+    rvec: np.ndarray,
+    tvec: np.ndarray,
+    num_ring_points: int = 64,
+):
+    """Projects 3D board wires (10 opposite radial lines, outer double ring, treble outer and inner rings)."""
+    if service_pb2 is None:
+        return None
+
+    if (
+        camera_matrix is None
+        or dist_coeffs is None
+        or rvec is None
+        or tvec is None
+    ):
+        return service_pb2.CalibrationWireframe(
+            valid=False, error_message="Camera parameters not available"
+        )
+
+    # 1. 10 Opposite radial lines (20 endpoints)
+    radial_pts_3d = []
+    for name_a, name_b in CORNER_PAIRS:
+        radial_pts_3d.append(corner_positions[name_a])
+        radial_pts_3d.append(corner_positions[name_b])
+    radial_pts_3d = np.array(radial_pts_3d, dtype=np.float32)
+
+    # 2. Rings (outer, treble_outer, treble_inner)
+    outer_ring_3d = get_circle_points_3d(double_outer, num_points=num_ring_points)
+    treble_out_3d = get_circle_points_3d(treble_outer, num_points=num_ring_points)
+    treble_in_3d = get_circle_points_3d(treble_inner, num_points=num_ring_points)
+
+    all_3d = np.vstack([radial_pts_3d, outer_ring_3d, treble_out_3d, treble_in_3d])
+    img_points, _ = cv2.projectPoints(all_3d, rvec, tvec, camera_matrix, dist_coeffs)
+    pts_2d = img_points.reshape(-1, 2)
+
+    radial_lines = []
+    idx = 0
+    for _ in range(len(CORNER_PAIRS)):
+        p1 = pts_2d[idx]
+        p2 = pts_2d[idx + 1]
+        radial_lines.append(
+            service_pb2.Line(
+                a=service_pb2.Coordinate(x=float(p1[0]), y=float(p1[1])),
+                b=service_pb2.Coordinate(x=float(p2[0]), y=float(p2[1])),
+            )
+        )
+        idx += 2
+
+    def to_coords(slice_pts):
+        return [
+            service_pb2.Coordinate(x=float(pt[0]), y=float(pt[1]))
+            for pt in slice_pts
+        ]
+
+    outer_coords = to_coords(pts_2d[idx : idx + num_ring_points])
+    idx += num_ring_points
+
+    treble_out_coords = to_coords(pts_2d[idx : idx + num_ring_points])
+    idx += num_ring_points
+
+    treble_in_coords = to_coords(pts_2d[idx : idx + num_ring_points])
+
+    return service_pb2.CalibrationWireframe(
+        valid=True,
+        radial_lines=radial_lines,
+        outer_ring=outer_coords,
+        treble_outer_ring=treble_out_coords,
+        treble_inner_ring=treble_in_coords,
+    )
+
+

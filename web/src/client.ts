@@ -2,6 +2,8 @@ import { GrpcWebFetchTransport } from '@protobuf-ts/grpcweb-transport';
 import { TrebleServiceClient } from './proto/service.client';
 import {
   BoardConfig,
+  CalibrationWireframe,
+  CameraConfig,
   CameraImage,
   CameraInfo,
   ConfigStatus,
@@ -67,6 +69,23 @@ export class TrebleClient {
     } catch (err) {
       console.warn('gRPC SetBoardConfig fetch failed, simulating success', err);
       return { status: StatusType.SUCCESS, status_text: 'Configuration saved (local)' };
+    }
+  }
+
+  async getCalibrationWireframe(config: CameraConfig): Promise<CalibrationWireframe> {
+    try {
+      const call = this.client.getCalibrationWireframe(config);
+      return await call.response;
+    } catch (err) {
+      console.warn('gRPC GetCalibrationWireframe fetch failed', err);
+      return {
+        valid: false,
+        radial_lines: [],
+        outer_ring: [],
+        treble_outer_ring: [],
+        treble_inner_ring: [],
+        error_message: String(err),
+      };
     }
   }
 

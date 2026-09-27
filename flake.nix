@@ -61,8 +61,10 @@
       echo "Stopping Nginx and gRPC-Web proxy..."
       if [ -n "$PROXY_PID" ]; then kill "$PROXY_PID" 2>/dev/null || true; fi
       if [ -n "$NGINX_PID" ]; then kill "$NGINX_PID" 2>/dev/null || true; fi
+      if [ -n "$PROXY_PID" ]; then wait "$PROXY_PID" 2>/dev/null || true; fi
+      if [ -n "$NGINX_PID" ]; then wait "$NGINX_PID" 2>/dev/null || true; fi
     }
-    trap cleanup EXIT
+    trap cleanup EXIT INT TERM
 
     echo "Starting Python gRPC-Web proxy on port 8081..."
     ${treble}/bin/treble-grpc-web-proxy --bind 127.0.0.1 --port 8081 --grpc-target 127.0.0.1:50051 &

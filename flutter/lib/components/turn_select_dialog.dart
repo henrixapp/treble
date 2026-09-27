@@ -6,7 +6,6 @@ import 'package:drift/drift.dart' as drift;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/dartboard/dartboard_bloc.dart';
-import '../bloc/dartboard/dartboard_state.dart';
 import '../data/repositories/dartboard_repository.dart';
 import '../engines/game_logic_engine.dart';
 import '../generated/service.pb.dart';
@@ -60,8 +59,15 @@ class TurnDialogSelect extends StatefulWidget {
 typedef TurnInput = TurnDialogSelect;
 
 class _TurnDialogSelectState extends State<TurnDialogSelect> {
-  int pos = 0;
+  int? _selectedSlot;
   bool? _showBoardVisualizer;
+
+  int? get _currentDartIndex {
+    if (_isBust() || _isCheckout() || widget.thrws.length >= 3) {
+      return null;
+    }
+    return widget.thrws.length;
+  }
 
   bool _resolveIsConnected(BuildContext context) {
     if (widget.isConnected != null) {
@@ -88,7 +94,10 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.thrws.isNotEmpty && widget.thrws.isEmpty) {
       _showBoardVisualizer = null;
-      pos = 0;
+      _selectedSlot = null;
+    }
+    if (oldWidget.thrws.length != widget.thrws.length) {
+      _selectedSlot = null;
     }
     if (oldWidget.isConnected != widget.isConnected) {
       _showBoardVisualizer = null;
@@ -193,16 +202,16 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
     widget.selectAlternative?.call(newThrw);
 
     List<Thrw> newThrws = List<Thrw>.from(widget.thrws);
-    if (pos >= newThrws.length) {
+    if (_selectedSlot != null && _selectedSlot! < newThrws.length) {
+      newThrws[_selectedSlot!] = newThrw;
+    } else if (newThrws.length < 3 && !_isBust() && !_isCheckout()) {
       newThrws.add(newThrw);
-    } else {
-      newThrws[pos] = newThrw;
     }
 
     widget.syncThrws(newThrws);
 
     setState(() {
-      pos = min(pos + 1, 2);
+      _selectedSlot = null;
     });
   }
 
@@ -210,22 +219,23 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
     if (widget.thrws.isEmpty) return;
 
     List<Thrw> newThrws = List<Thrw>.from(widget.thrws);
-    if (pos < newThrws.length) {
-      newThrws.removeAt(pos);
-    } else if (newThrws.isNotEmpty) {
+    if (_selectedSlot != null && _selectedSlot! < newThrws.length) {
+      newThrws.removeAt(_selectedSlot!);
+    } else {
       newThrws.removeLast();
-      pos = max(0, newThrws.length - 1);
     }
 
     widget.syncThrws(newThrws);
-    setState(() {});
+    setState(() {
+      _selectedSlot = null;
+    });
   }
 
   void _onClearAll() {
     widget.thrws.clear();
     widget.syncThrws([]);
     setState(() {
-      pos = 0;
+      _selectedSlot = null;
       _showBoardVisualizer = null;
     });
   }
@@ -343,7 +353,10 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
               child: Row(
                 children: [0, 1, 2].map((int index) {
                   final isOccupied = index < widget.thrws.length;
-                  final isCurrentFocus = pos == index;
+                  final isCurrentFocus = _selectedSlot != null
+                      ? _selectedSlot == index
+                      : _currentDartIndex == index;
+                  final isBustDart = isBust && index == widget.thrws.length - 1;
                   final thrw = isOccupied ? widget.thrws[index] : null;
                   final hintText =
                       (index < hintsList.length && hintsList[index].isNotEmpty)
@@ -357,7 +370,11 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                         borderRadius: BorderRadius.circular(12),
                         onTap: () {
                           setState(() {
-                            pos = index;
+                            if (index < widget.thrws.length) {
+                              _selectedSlot = index;
+                            } else {
+                              _selectedSlot = null;
+                            }
                             _showBoardVisualizer = false;
                           });
                         },
@@ -367,21 +384,21 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                             horizontal: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: isCurrentFocus
-                                ? (isBust
-                                      ? Colors.red.withValues(alpha: 0.25)
-                                      : Colors.cyan.withValues(alpha: 0.2))
-                                : Colors.white.withValues(alpha: 0.05),
+                            color: isBustDart
+                                ? Colors.red.withValues(alpha: 0.25)
+                                : (isCurrentFocus
+                                      ? Colors.cyan.withValues(alpha: 0.2)
+                                      : Colors.white.withValues(alpha: 0.05)),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: isCurrentFocus
-                                  ? (isBust
-                                        ? Colors.redAccent
-                                        : Colors.cyanAccent)
-                                  : (isOccupied
-                                        ? Colors.white38
-                                        : Colors.white12),
-                              width: isCurrentFocus ? 2.0 : 1.0,
+                              color: isBustDart
+                                  ? Colors.redAccent
+                                  : (isCurrentFocus
+                                        ? Colors.cyanAccent
+                                        : (isOccupied
+                                              ? Colors.white38
+                                              : Colors.white12)),
+                              width: (isCurrentFocus || isBustDart) ? 2.0 : 1.0,
                             ),
                           ),
                           child: Column(
@@ -391,10 +408,12 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                                 "Dart ${index + 1}",
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: isCurrentFocus
-                                      ? Colors.cyanAccent
-                                      : Colors.white54,
-                                  fontWeight: isCurrentFocus
+                                  color: isBustDart
+                                      ? Colors.redAccent
+                                      : (isCurrentFocus
+                                            ? Colors.cyanAccent
+                                            : Colors.white54),
+                                  fontWeight: (isCurrentFocus || isBustDart)
                                       ? FontWeight.bold
                                       : FontWeight.normal,
                                 ),
@@ -485,7 +504,7 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                         ? () {
                             widget.turnSelect(widget.thrws);
                             setState(() {
-                              pos = 0;
+                              _selectedSlot = null;
                               _showBoardVisualizer = null;
                             });
                           }

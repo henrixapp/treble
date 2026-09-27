@@ -173,6 +173,10 @@ class TrebleServer(service_pb2_grpc.TrebleService):
     def ListCameras(self, request, context):
         return self.board_manager.list_cameras()
 
+    def GetCalibrationWireframe(self, request, context):
+        return self.board_manager.get_calibration_wireframe(request)
+
+
 
 def serve(board_manager):
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
