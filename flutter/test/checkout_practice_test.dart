@@ -398,5 +398,125 @@ void main() {
       expect(cpEngine.engineSettings.startPlayer, BeginnerType.winner);
     });
   });
+
+  group('Mtch.addLeg and leg progression verification', () {
+    test('Mtch.addLeg is immutable and does not mutate existing games/legs in place', () {
+      final initialMatch = Mtch(
+        id: const drift.Value.absent(),
+        turn: const drift.Value(0),
+        gameMode: 0,
+        gameType: 3,
+        games: [
+          Game(
+            id: const drift.Value.absent(),
+            playerId: const drift.Value(1),
+            mtchId: const drift.Value.absent(),
+            legs: [
+              Leg(
+                id: const drift.Value.absent(),
+                gameId: const drift.Value.absent(),
+                turns: [],
+              ),
+            ],
+          ),
+        ],
+      );
+
+      expect(initialMatch.games.first.legs.length, 1);
+      final leg2Match = initialMatch.addLeg();
+      // Calling addLeg again on initialMatch should not mutate initialMatch
+      final leg2MatchSecondCall = initialMatch.addLeg();
+
+      expect(initialMatch.games.first.legs.length, 1,
+          reason: "Original match legs must remain unchanged");
+      expect(leg2Match.games.first.legs.length, 2);
+      expect(leg2MatchSecondCall.games.first.legs.length, 2);
+
+      final leg3Match = leg2Match.addLeg();
+      expect(leg3Match.games.first.legs.length, 3);
+      expect(leg2Match.games.first.legs.length, 2,
+          reason: "leg2Match legs must remain unchanged");
+    });
+
+    test('Progression between legs advances target by exactly +1 (e.g. 60 -> 61, not 62)', () {
+      final engine = CheckoutPracticeGameEngine(
+        CheckoutPracticeGameEngineSettings(
+          targets: [60, 61, 62],
+          turnLimit: 2,
+        ),
+        [1],
+        [player1],
+      );
+
+      var match = Mtch(
+        id: const drift.Value.absent(),
+        turn: const drift.Value(0),
+        gameMode: 0,
+        gameType: 3,
+        games: [
+          Game(
+            id: const drift.Value.absent(),
+            playerId: const drift.Value(1),
+            mtchId: const drift.Value.absent(),
+            legs: [
+              Leg(
+                id: const drift.Value.absent(),
+                gameId: const drift.Value.absent(),
+                turns: [],
+              ),
+            ],
+          ),
+        ],
+      );
+
+      // Leg 1 score should be 60
+      var boards = engine.scoreBoard(match);
+      expect(boards.first.score, 60);
+
+      // Checkout leg 1 (60)
+      final s20 = Thrw(
+        id: const drift.Value.absent(),
+        section: 20,
+        multiplicity: Multiplicity.SINGLE,
+      );
+      final d20 = Thrw(
+        id: const drift.Value.absent(),
+        section: 20,
+        multiplicity: Multiplicity.DOUBLE,
+      );
+      match = match.addPoints([s20, d20], 1);
+      boards = engine.scoreBoard(match);
+      expect(boards.first.score, 0);
+      expect(boards.first.wonLeg, 1);
+
+      // Start leg 2: must advance to 61 (NOT 62)
+      match = match.addLeg();
+      boards = engine.scoreBoard(match);
+      expect(boards.first.score, 61,
+          reason: "Target for leg 2 must be 61, not 62");
+
+      // Checkout leg 2 (61)
+      final t15 = Thrw(
+        id: const drift.Value.absent(),
+        section: 15,
+        multiplicity: Multiplicity.TREBLE,
+      );
+      final d8 = Thrw(
+        id: const drift.Value.absent(),
+        section: 8,
+        multiplicity: Multiplicity.DOUBLE,
+      );
+      match = match.addPoints([t15, d8], 1);
+      boards = engine.scoreBoard(match);
+      expect(boards.first.score, 0);
+      expect(boards.first.wonLeg, 2);
+
+      // Start leg 3: must advance to 62 (NOT 64)
+      match = match.addLeg();
+      boards = engine.scoreBoard(match);
+      expect(boards.first.score, 62,
+          reason: "Target for leg 3 must be 62, not 64");
+    });
+  });
 }
 

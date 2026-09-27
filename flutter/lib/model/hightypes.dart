@@ -199,11 +199,15 @@ class Mtch extends DMtchsCompanion implements Equatable {
          winnerId: winnerId ?? Value.absent(),
        );
   Mtch addLeg() {
-    List<Game> games = this.games;
-    for (var g in games) {
-      g.legs.add(Leg(id: Value<int>.absent(), gameId: null, turns: []));
-    }
-    return copy(games: games);
+    List<Game> newGames = this.games.map((g) {
+      return g.copy(
+        legs: [
+          ...g.legs,
+          Leg(id: Value<int>.absent(), gameId: null, turns: []),
+        ],
+      );
+    }).toList();
+    return copy(games: newGames);
   }
 
   Mtch addPoints(List<Thrw> thrws, int playerId) {

@@ -72,39 +72,56 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
     on<NewLegStarted>((event, emit) async {
       print(state);
       if (state is ClassicalLeg) {
+        final currentLegState = state as ClassicalLeg;
+        final nextMtch = currentLegState.mtch.addLeg();
+        final orderedMtch =
+            state.engine?.orderGamesAtBeginOfLeg(nextMtch) ?? nextMtch;
+        final newScoreBoard = state.engine?.scoreBoardUpdate(
+              currentLegState.boards,
+              orderedMtch,
+              Turn(id: Value<int>.absent(), thrws: []),
+              -1,
+            ) ??
+            [];
         emit(
           ClassicalInProgress(
             state.engine,
             connected(),
             [],
-            (state as ClassicalLeg).engine?.scoreBoardUpdate(
-                  (state as ClassicalLeg).boards,
-                  (state as ClassicalLeg).mtch.addLeg(),
-                  Turn(id: Value<int>.absent(), thrws: []),
-                  -1,
-                ) ??
-                [],
-            mtch_: state.engine?.orderGamesAtBeginOfLeg(
-              (state as ClassicalLeg).mtch.addLeg(),
-            ),
-            syncScores: [],
-          ),
-        );
-      }
-      if (state is ClassicalInProgress) {
-        emit(
-          ClassicalInProgress(
-            state.engine,
-            connected(),
-            [],
-            (state as ClassicalInProgress).scoreBoard,
-            mtch_: state.engine?.orderGamesAtBeginOfLeg(
-              (state as ClassicalInProgress).mtch_!.addLeg(),
-            ),
+            newScoreBoard,
+            mtch_: orderedMtch,
             syncScores: [],
           ),
         );
         syncScoreToWatch();
+        return;
+      }
+      if (state is ClassicalInProgress) {
+        final inProgressState = state as ClassicalInProgress;
+        if (inProgressState.mtch_ != null) {
+          final nextMtch = inProgressState.mtch_!.addLeg();
+          final orderedMtch =
+              state.engine?.orderGamesAtBeginOfLeg(nextMtch) ?? nextMtch;
+          final newScoreBoard = state.engine?.scoreBoardUpdate(
+                inProgressState.scoreBoard,
+                orderedMtch,
+                Turn(id: Value<int>.absent(), thrws: []),
+                -1,
+              ) ??
+              [];
+          emit(
+            ClassicalInProgress(
+              state.engine,
+              connected(),
+              [],
+              newScoreBoard,
+              mtch_: orderedMtch,
+              syncScores: [],
+            ),
+          );
+          syncScoreToWatch();
+          return;
+        }
       } else {
         List<Game> g = <Game>[];
         List<Score> boards = [];

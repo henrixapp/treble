@@ -459,24 +459,28 @@ class CheckoutPracticeGameEngine extends GameLogicEngine {
             (g) => g.playerId.value == winnerId,
           );
           if (winnerGameIdx > 0) {
-            Game wg = m.games.removeAt(winnerGameIdx);
-            m.games.insert(0, wg);
+            List<Game> newGames = [...m.games];
+            Game wg = newGames.removeAt(winnerGameIdx);
+            newGames.insert(0, wg);
+            return m.copy(games: newGames);
           }
           return m;
         }
         // Fallback when unawarded leg: rotate
-        Game g1 = m.games.removeAt(0);
-        m.games.add(g1);
-        return m;
+        List<Game> newGames = [...m.games];
+        Game g1 = newGames.removeAt(0);
+        newGames.add(g1);
+        return m.copy(games: newGames);
 
       case BeginnerType.next:
-        Game g1 = m.games.removeAt(0);
-        m.games.add(g1);
-        return m;
+        List<Game> newGames = [...m.games];
+        Game g1 = newGames.removeAt(0);
+        newGames.add(g1);
+        return m.copy(games: newGames);
 
       case BeginnerType.random:
-        m.games.shuffle();
-        return m;
+        List<Game> newGames = [...m.games]..shuffle();
+        return m.copy(games: newGames);
 
       case BeginnerType.same:
       default:
