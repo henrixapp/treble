@@ -1,239 +1,537 @@
+import 'dart:math';
+
 import 'package:treble/components/phone_field.dart';
 import 'package:treble/model/db.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../bloc/dartboard/dartboard_bloc.dart';
+import '../bloc/dartboard/dartboard_state.dart';
+import '../data/repositories/dartboard_repository.dart';
+import '../engines/game_logic_engine.dart';
 import '../generated/service.pb.dart';
 import 'dartboard.dart';
 import 'glass_container.dart';
 
-// ignore: non_constant_identifier_names
-typedef TurnSelect(List<Thrw> t);
-typedef ThrwSelect(Thrw t);
+typedef TurnSelect = void Function(List<Thrw> t);
+typedef ThrwSelect = void Function(Thrw t);
+typedef Hinter = List<String> Function(List<Thrw> t);
 
-typedef Hinter(List<Thrw> t);
-
+/// Unified Turn Input component handling 3-dart scoring, auto-ingestion,
+/// slot corrections, and responsive keypad/dartboard layouts.
 class TurnDialogSelect extends StatefulWidget {
   final TurnSelect turnSelect;
   final TurnSelect syncThrws;
-  final ThrwSelect selectAlternative;
+  final ThrwSelect? selectAlternative;
   final List<Thrw> thrws;
   final Hinter hints;
   final List<Thrw> alternatives;
+  final int? remainingScore;
+  final InOutType? outType;
+  final InOutType? inType;
+  final double? width;
+  final GameLogicEngine? engine;
+  final Mtch? match;
+  final List<Score>? scoreBoard;
+  final bool? isConnected;
+
   const TurnDialogSelect({
     Key? key,
     required this.turnSelect,
     required this.hints,
     required this.thrws,
     required this.syncThrws,
-    required this.alternatives,
-    required this.selectAlternative,
+    this.alternatives = const [],
+    this.selectAlternative,
+    this.remainingScore,
+    this.outType = InOutType.double,
+    this.inType = InOutType.single,
+    this.width,
+    this.engine,
+    this.match,
+    this.scoreBoard,
+    this.isConnected,
   }) : super(key: key);
+
   @override
-  _TurnDialogSelectState createState() {
-    return new _TurnDialogSelectState();
-  }
+  _TurnDialogSelectState createState() => _TurnDialogSelectState();
 }
+
+typedef TurnInput = TurnDialogSelect;
 
 class _TurnDialogSelectState extends State<TurnDialogSelect> {
   int pos = 0;
-  bool manual = false;
-  bool shouldInform = false;
+  bool? _showBoardVisualizer;
+
+  bool _resolveIsConnected(BuildContext context) {
+    if (widget.isConnected != null) {
+      return widget.isConnected!;
+    }
+    try {
+      final dartboardBloc = BlocProvider.of<DartboardBloc>(context);
+      return dartboardBloc.state.connectionState ==
+          BoardConnectionState.connected;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _isVisualizerActive(bool connected) {
+    if (_showBoardVisualizer != null) {
+      return _showBoardVisualizer!;
+    }
+    return connected;
+  }
+
+  @override
+  void didUpdateWidget(covariant TurnDialogSelect oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.thrws.isNotEmpty && widget.thrws.isEmpty) {
+      _showBoardVisualizer = null;
+      pos = 0;
+    }
+    if (oldWidget.isConnected != widget.isConnected) {
+      _showBoardVisualizer = null;
+    }
+  }
+
+  int _calculateTurnScore() {
+    if (widget.engine != null) {
+      return widget.engine!.calculateTurnScore(
+        widget.thrws,
+        match: widget.match,
+        scoreBoard: widget.scoreBoard,
+        remainingScore: widget.remainingScore,
+      );
+    }
+    int sum = 0;
+    for (var t in widget.thrws) {
+      sum += t.simpleScore();
+    }
+    return sum;
+  }
+
+  bool _isCheckout() {
+    if (widget.engine != null) {
+      return widget.engine!.isCheckout(
+        widget.thrws,
+        match: widget.match,
+        scoreBoard: widget.scoreBoard,
+        remainingScore: widget.remainingScore,
+      );
+    }
+    if (widget.remainingScore == null || widget.thrws.isEmpty) return false;
+    int score = widget.remainingScore!;
+    for (int i = 0; i < widget.thrws.length; i++) {
+      var t = widget.thrws[i];
+      score -= t.simpleScore();
+      if (score == 0) {
+        if (widget.outType == InOutType.double) {
+          return t.multiplicity == Multiplicity.DOUBLE;
+        }
+        if (widget.outType == InOutType.master) {
+          return t.multiplicity == Multiplicity.DOUBLE ||
+              t.multiplicity == Multiplicity.TREBLE;
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _isBust() {
+    if (widget.engine != null) {
+      return widget.engine!.isBust(
+        widget.thrws,
+        match: widget.match,
+        scoreBoard: widget.scoreBoard,
+        remainingScore: widget.remainingScore,
+      );
+    }
+    if (widget.remainingScore == null || widget.thrws.isEmpty) return false;
+    int score = widget.remainingScore!;
+    for (int i = 0; i < widget.thrws.length; i++) {
+      var t = widget.thrws[i];
+      score -= t.simpleScore();
+      if (score < 0) return true;
+      if (score == 1 && widget.outType != InOutType.single) return true;
+      if (score == 0) {
+        if (widget.outType == InOutType.double &&
+            t.multiplicity != Multiplicity.DOUBLE) {
+          return true;
+        }
+        if (widget.outType == InOutType.master &&
+            t.multiplicity == Multiplicity.SINGLE) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  String _formatThrw(Thrw t) {
+    if (t.multiplicity == Multiplicity.MISS || t.section.value == 0) {
+      return "Miss";
+    }
+    if (t.section.value == 25) {
+      return t.multiplicity == Multiplicity.DOUBLE ? "50" : "25";
+    }
+    final mult = t.multiplicity == Multiplicity.TREBLE
+        ? "T"
+        : (t.multiplicity == Multiplicity.DOUBLE ? "D" : "");
+    return "$mult${t.section.value}";
+  }
+
+  void _onDartEntered(int s, Multiplicity m) {
+    final newThrw = Thrw(
+      id: drift.Value<int>.absent(),
+      multiplicity: m,
+      section: s,
+      turnId: null,
+    );
+
+    widget.selectAlternative?.call(newThrw);
+
+    List<Thrw> newThrws = List<Thrw>.from(widget.thrws);
+    if (pos >= newThrws.length) {
+      newThrws.add(newThrw);
+    } else {
+      newThrws[pos] = newThrw;
+    }
+
+    widget.syncThrws(newThrws);
+
+    setState(() {
+      pos = min(pos + 1, 2);
+    });
+  }
+
+  void _onUndo() {
+    if (widget.thrws.isEmpty) return;
+
+    List<Thrw> newThrws = List<Thrw>.from(widget.thrws);
+    if (pos < newThrws.length) {
+      newThrws.removeAt(pos);
+    } else if (newThrws.isNotEmpty) {
+      newThrws.removeLast();
+      pos = max(0, newThrws.length - 1);
+    }
+
+    widget.syncThrws(newThrws);
+    setState(() {});
+  }
+
+  void _onClearAll() {
+    widget.thrws.clear();
+    widget.syncThrws([]);
+    setState(() {
+      pos = 0;
+      _showBoardVisualizer = null;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    // TODO: implement build
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children:
-              [
-                OutlinedButton(
-                  onPressed: () {
-                    setState(() {
-                      widget.thrws.clear();
-                      widget.syncThrws(widget.thrws);
-                      manual = false;
-                    });
-                  },
-                  child: Text("Clear"),
-                ),
-              ]..addAll(
-                [0, 1, 2, 3].map((int index) {
-                  if (index == 3) {
-                    return OutlinedButton(
-                      onPressed: () {
-                        widget.turnSelect(widget.thrws);
-                        setState(() {
-                          pos = 0;
-                          manual = false;
-                        });
-                      },
-                      child: Text("Submit"),
-                    );
-                  }
-                  var textNode = Text(
-                    widget.hints(widget.thrws)[index] != ""
-                        ? "${widget.hints(widget.thrws)[index]}"
-                        : "--",
-                  );
-                  if (index < widget.thrws.length) {
-                    var element = widget.thrws[index];
-                    textNode = Text(
-                      !(element.multiplicity == Multiplicity.DOUBLE &&
-                              element.section.value == 0)
-                          ? "${widget.thrws[index].section.value}${widget.thrws[index].multiplicity == Multiplicity.DOUBLE ? 'D' : (widget.thrws[index].multiplicity == Multiplicity.TREBLE ? 'T' : '')}"
-                          : "${widget.hints(widget.thrws)[index]}",
-                    );
-                  }
-                  if (pos == index) {
-                    return ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          manual = true;
-                          pos = index;
-                        });
-                      },
-                      child: textNode,
-                    );
-                  }
-                  return OutlinedButton(
-                    onPressed: () {
-                      setState(() {
-                        manual = true;
-                        pos = index;
-                      });
-                    },
-                    child: textNode,
-                  );
-                }).toList(),
+    final connected = _resolveIsConnected(context);
+    final isVisualizerActive = _isVisualizerActive(connected);
+    final isBust = _isBust();
+    final isCheckout = _isCheckout();
+    final turnScore = _calculateTurnScore();
+    final isPortrait =
+        MediaQuery.of(context).orientation == Orientation.portrait;
+    final calcWidth =
+        widget.width ??
+        (isPortrait
+            ? MediaQuery.of(context).size.width * 0.96
+            : MediaQuery.of(context).size.width * 0.48);
+    final boardSize = min(calcWidth - 32.0, 240.0).clamp(180.0, 240.0);
+    final boardScale = 57800.0 / (boardSize * 0.95);
+    final boardContainerHeight = boardSize + 20.0;
+    final hintsList = widget.hints(widget.thrws);
+    final throwScores = widget.engine != null
+        ? widget.engine!.calculateThrowScores(
+            widget.thrws,
+            match: widget.match,
+            scoreBoard: widget.scoreBoard,
+            remainingScore: widget.remainingScore,
+          )
+        : widget.thrws.map((t) => t.simpleScore()).toList();
+
+    return Container(
+      width: calcWidth,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Header Status Badge: Turn Score, Bust, Checkout, and Visualizer Toggle
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 4.0,
               ),
-        ),
-        manual
-            ? DartPhoneField(
-                thrwSelected: (int s, Multiplicity m) {
-                  setState(() {
-                    if (shouldInform) {
-                      shouldInform = false;
-                      widget.selectAlternative(
-                        Thrw(
-                          id: drift.Value<int>.absent(),
-                          multiplicity: m,
-                          section: s,
-                          turnId: null,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
                         ),
-                      );
-                    }
-                    if (pos >= widget.thrws.length) {
-                      widget.syncThrws(
-                        widget.thrws +
-                            [
-                              Thrw(
-                                id: drift.Value<int>.absent(),
-                                multiplicity: m,
-                                section: s,
-                                turnId: null,
-                              ),
-                            ],
-                      );
-                    } else {
-                      var thrws = widget.thrws;
-                      thrws[pos] = Thrw(
-                        id: drift.Value<int>.absent(),
-                        multiplicity: m,
-                        section: s,
-                        turnId: null,
-                      );
-                      widget.syncThrws(thrws);
-                    }
-                    pos = (pos + 1) % 3;
-                    manual = false;
-                    shouldInform = false;
-                  });
-                },
-              )
-            : Column(
-                children: []
-                  ..addAll(
-                    this.widget.alternatives.map(
-                      (element) => ElevatedButton(
-                        onPressed: () {
-                          widget.selectAlternative(element);
-                          setState(() {
-                            manual = false;
-                            shouldInform = false;
-                            widget.selectAlternative(element);
-                            if (pos >= widget.thrws.length) {
-                              widget.syncThrws(widget.thrws + [element]);
-                            } else {
-                              var thrws = widget.thrws;
-                              thrws[pos] = element;
-                              widget.syncThrws(thrws);
-                            }
-                            pos = (pos + 1) % 3;
-                          });
-                        },
+                        decoration: BoxDecoration(
+                          color: isBust
+                              ? Colors.redAccent.withValues(alpha: 0.25)
+                              : (isCheckout
+                                    ? Colors.greenAccent.withValues(alpha: 0.25)
+                                    : Colors.white10),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isBust
+                                ? Colors.redAccent
+                                : (isCheckout
+                                      ? Colors.greenAccent
+                                      : Colors.white24),
+                          ),
+                        ),
                         child: Text(
-                          !(element.multiplicity == Multiplicity.DOUBLE &&
-                                  element.section.value == 0)
-                              ? "${element.section.value}${element.multiplicity == Multiplicity.DOUBLE ? 'D' : (element.multiplicity == Multiplicity.TREBLE ? 'T' : '')}"
-                              : "(Miss)",
+                          isBust
+                              ? "BUST (0 pts)"
+                              : (isCheckout
+                                    ? "CHECKOUT! ($turnScore pts)"
+                                    : "Turn Score: $turnScore"),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: isBust
+                                ? Colors.redAccent
+                                : (isCheckout
+                                      ? Colors.greenAccent
+                                      : Colors.white),
+                          ),
                         ),
                       ),
+                    ],
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      isVisualizerActive
+                          ? Icons.dialpad_rounded
+                          : Icons.scatter_plot_outlined,
+                      size: 20,
+                      color: Colors.cyanAccent,
                     ),
-                  )
-                  ..add(
-                    ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          manual = true;
-                          shouldInform = true;
-                        });
-                      },
-                      child: Text("Manual"),
-                    ),
-                  )
-                  ..add(
-                    ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          widget.selectAlternative(
-                            Thrw(
-                              id: drift.Value<int>.absent(),
-                              multiplicity: Multiplicity.TREBLE,
-                              section: 0,
-                              turnId: null,
+                    tooltip: isVisualizerActive
+                        ? "Show Keypad"
+                        : "Show Dartboard",
+                    onPressed: () {
+                      setState(() {
+                        _showBoardVisualizer = !isVisualizerActive;
+                      });
+                    },
+                  ),
+                ],
+              ),
+            ),
+
+            // Visual Slot Cards (Dart 1, Dart 2, Dart 3)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 8.0,
+                vertical: 4.0,
+              ),
+              child: Row(
+                children: [0, 1, 2].map((int index) {
+                  final isOccupied = index < widget.thrws.length;
+                  final isCurrentFocus = pos == index;
+                  final thrw = isOccupied ? widget.thrws[index] : null;
+                  final hintText =
+                      (index < hintsList.length && hintsList[index].isNotEmpty)
+                      ? hintsList[index]
+                      : "--";
+
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          setState(() {
+                            pos = index;
+                            _showBoardVisualizer = false;
+                          });
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 8,
+                            horizontal: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isCurrentFocus
+                                ? (isBust
+                                      ? Colors.red.withValues(alpha: 0.25)
+                                      : Colors.cyan.withValues(alpha: 0.2))
+                                : Colors.white.withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isCurrentFocus
+                                  ? (isBust
+                                        ? Colors.redAccent
+                                        : Colors.cyanAccent)
+                                  : (isOccupied
+                                        ? Colors.white38
+                                        : Colors.white12),
+                              width: isCurrentFocus ? 2.0 : 1.0,
                             ),
-                          );
-                        });
-                      },
-                      child: Text("Hand"),
-                    ),
-                  )
-                  ..add(
-                    SingleChildScrollView(
-                      scrollDirection: Axis.vertical,
-                      child: GlassContainer(
-                        height: 320,
-                        child: Padding(
-                          padding: EdgeInsets.all(10.0),
-                          child: Center(
-                            child: CustomPaint(
-                              size: Size(300, 300),
-                              foregroundPainter: LinePainter(
-                                {},
-                                200,
-                                this.widget.alternatives,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                "Dart ${index + 1}",
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: isCurrentFocus
+                                      ? Colors.cyanAccent
+                                      : Colors.white54,
+                                  fontWeight: isCurrentFocus
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                ),
                               ),
-                            ),
+                              const SizedBox(height: 4),
+                              Text(
+                                isOccupied ? _formatThrw(thrw!) : hintText,
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  fontStyle: isOccupied
+                                      ? FontStyle.normal
+                                      : FontStyle.italic,
+                                  color: isOccupied
+                                      ? (isBust
+                                            ? Colors.redAccent
+                                            : Colors.white)
+                                      : Colors.white38,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isOccupied
+                                    ? "${(index < throwScores.length) ? throwScores[index] : thrw!.simpleScore()} pts"
+                                    : "hint",
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: isOccupied
+                                      ? Colors.white70
+                                      : Colors.white24,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  );
+                }).toList(),
               ),
-      ],
+            ),
+
+            // Action Controls: Undo/Backspace, Clear All, and Submit
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12.0,
+                vertical: 4.0,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                        ),
+                        onPressed: widget.thrws.isNotEmpty ? _onUndo : null,
+                        icon: const Icon(Icons.backspace_outlined, size: 16),
+                        label: const Text("Undo"),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                        ),
+                        onPressed: widget.thrws.isNotEmpty ? _onClearAll : null,
+                        child: const Text("Clear"),
+                      ),
+                    ],
+                  ),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.cyanAccent,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
+                      ),
+                    ),
+                    onPressed: widget.thrws.isNotEmpty
+                        ? () {
+                            widget.turnSelect(widget.thrws);
+                            setState(() {
+                              pos = 0;
+                              _showBoardVisualizer = null;
+                            });
+                          }
+                        : null,
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                    label: const Text(
+                      "Submit",
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Dartboard Visualizer or Phone Keypad
+            if (isVisualizerActive)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12.0,
+                  vertical: 4.0,
+                ),
+                child: GlassContainer(
+                  height: boardContainerHeight,
+                  child: Center(
+                    child: SizedBox(
+                      width: boardSize,
+                      height: boardSize,
+                      child: CustomPaint(
+                        size: Size(boardSize, boardSize),
+                        foregroundPainter: LinePainter(
+                          {},
+                          boardScale,
+                          widget.alternatives.isNotEmpty
+                              ? widget.alternatives
+                              : widget.thrws,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              DartPhoneField(thrwSelected: _onDartEntered, width: calcWidth),
+          ],
+        ),
+      ),
     );
   }
 }

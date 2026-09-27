@@ -47,6 +47,56 @@ abstract class GameLogicEngine {
   List<String> shortStatistics();
   List<String> hints(Mtch m, List<Score> scoreBoard, List<Thrw> input);
 
+  /// Returns whether the current throw sequence constitutes a bust.
+  bool isBust(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) {
+    return false;
+  }
+
+  /// Calculates the total points scored in the current turn.
+  int calculateTurnScore(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) {
+    return calculateThrowScores(
+      thrws,
+      match: match,
+      scoreBoard: scoreBoard,
+      playerId: playerId,
+      remainingScore: remainingScore,
+    ).fold(0, (sum, score) => sum + score);
+  }
+
+  /// Calculates the points scored for each individual throw in the turn.
+  List<int> calculateThrowScores(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) {
+    return thrws.map((t) => t.simpleScore()).toList();
+  }
+
+  /// Returns whether the current throw sequence is a valid checkout / winning turn.
+  bool isCheckout(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) {
+    return false;
+  }
+
   String playerName(int playerId) {
     return players
         .firstWhere((element) => element.id == playerId)
@@ -403,6 +453,184 @@ class ClassicalGameEngine extends GameLogicEngine {
         }
     }
     return res;
+  }
+
+  @override
+  bool isBust(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) {
+    if (thrws.isEmpty) return false;
+    int? currentRemaining = remainingScore;
+    if (currentRemaining == null && scoreBoard != null && scoreBoard.isNotEmpty) {
+      int pId = playerId ?? currentPlayer(match, scoreBoard);
+      var pScore = scoreBoard.where((s) => s.playerId == pId);
+      if (pScore.isNotEmpty) {
+        currentRemaining = pScore.first.score;
+      }
+    }
+    currentRemaining ??= engineSettings.legStart;
+
+    bool isStarted = (engineSettings.inType == InOutType.single) ||
+        currentRemaining != engineSettings.legStart;
+
+    int score = currentRemaining;
+    for (int i = 0; i < thrws.length; i++) {
+      var t = thrws[i];
+      if (!isStarted) {
+        if ((engineSettings.inType != InOutType.single &&
+                t.multiplicity == Multiplicity.DOUBLE) ||
+            (engineSettings.inType == InOutType.master &&
+                t.multiplicity == Multiplicity.TREBLE)) {
+          isStarted = true;
+          score -= t.simpleScore();
+        } else {
+          continue;
+        }
+      } else {
+        score -= t.simpleScore();
+      }
+
+      if (score < 0) return true;
+      if (score == 1 && engineSettings.outType != InOutType.single) return true;
+      if (score == 0) {
+        if (engineSettings.outType == InOutType.double &&
+            t.multiplicity != Multiplicity.DOUBLE) {
+          return true;
+        }
+        if (engineSettings.outType == InOutType.master &&
+            t.multiplicity == Multiplicity.SINGLE) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  @override
+  bool isCheckout(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) {
+    if (thrws.isEmpty) return false;
+    int? currentRemaining = remainingScore;
+    if (currentRemaining == null && scoreBoard != null && scoreBoard.isNotEmpty) {
+      int pId = playerId ?? currentPlayer(match, scoreBoard);
+      var pScore = scoreBoard.where((s) => s.playerId == pId);
+      if (pScore.isNotEmpty) {
+        currentRemaining = pScore.first.score;
+      }
+    }
+    currentRemaining ??= engineSettings.legStart;
+
+    bool isStarted = (engineSettings.inType == InOutType.single) ||
+        currentRemaining != engineSettings.legStart;
+
+    int score = currentRemaining;
+    for (int i = 0; i < thrws.length; i++) {
+      var t = thrws[i];
+      if (!isStarted) {
+        if ((engineSettings.inType != InOutType.single &&
+                t.multiplicity == Multiplicity.DOUBLE) ||
+            (engineSettings.inType == InOutType.master &&
+                t.multiplicity == Multiplicity.TREBLE)) {
+          isStarted = true;
+          score -= t.simpleScore();
+        } else {
+          continue;
+        }
+      } else {
+        score -= t.simpleScore();
+      }
+
+      if (score == 0) {
+        if (engineSettings.outType == InOutType.double) {
+          return t.multiplicity == Multiplicity.DOUBLE;
+        }
+        if (engineSettings.outType == InOutType.master) {
+          return t.multiplicity == Multiplicity.DOUBLE ||
+              t.multiplicity == Multiplicity.TREBLE;
+        }
+        return true;
+      }
+      if (score < 0 || (score == 1 && engineSettings.outType != InOutType.single)) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  @override
+  List<int> calculateThrowScores(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) {
+    if (thrws.isEmpty) return [];
+    int? currentRemaining = remainingScore;
+    if (currentRemaining == null && scoreBoard != null && scoreBoard.isNotEmpty) {
+      int pId = playerId ?? currentPlayer(match, scoreBoard);
+      var pScore = scoreBoard.where((s) => s.playerId == pId);
+      if (pScore.isNotEmpty) {
+        currentRemaining = pScore.first.score;
+      }
+    }
+    currentRemaining ??= engineSettings.legStart;
+
+    bool isStarted = (engineSettings.inType == InOutType.single) ||
+        currentRemaining != engineSettings.legStart;
+
+    List<int> result = [];
+    for (var t in thrws) {
+      if (!isStarted) {
+        if ((engineSettings.inType != InOutType.single &&
+                t.multiplicity == Multiplicity.DOUBLE) ||
+            (engineSettings.inType == InOutType.master &&
+                t.multiplicity == Multiplicity.TREBLE)) {
+          isStarted = true;
+          result.add(t.simpleScore());
+        } else {
+          result.add(0);
+        }
+      } else {
+        result.add(t.simpleScore());
+      }
+    }
+    return result;
+  }
+
+  @override
+  int calculateTurnScore(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) {
+    if (isBust(
+      thrws,
+      match: match,
+      scoreBoard: scoreBoard,
+      playerId: playerId,
+      remainingScore: remainingScore,
+    )) {
+      return 0;
+    }
+    return calculateThrowScores(
+      thrws,
+      match: match,
+      scoreBoard: scoreBoard,
+      playerId: playerId,
+      remainingScore: remainingScore,
+    ).fold(0, (sum, score) => sum + score);
   }
 
   @override

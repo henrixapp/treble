@@ -6,8 +6,9 @@ typedef ThrwSelect(int s, Multiplicity m);
 
 class DartPhoneField extends StatefulWidget {
   final ThrwSelect thrwSelected;
+  final double? width;
 
-  const DartPhoneField({Key? key, required this.thrwSelected})
+  const DartPhoneField({Key? key, required this.thrwSelected, this.width})
     : super(key: key);
   @override
   _DartPhoneFieldState createState() {
@@ -21,23 +22,30 @@ class _DartPhoneFieldState extends State<DartPhoneField> {
   Multiplicity multiplicity = Multiplicity.SINGLE;
   Widget buttons(int smaller, int count) {
     return Padding(
-      padding: EdgeInsets.all(4),
+      padding: EdgeInsets.all(3),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: Iterable.generate(count, (i) => smaller + i)
             .map(
-              (i) => OutlinedButton(
-                style: OutlinedButton.styleFrom(padding: EdgeInsets.all(16)),
-                onPressed: () {
-                  setState(() {
-                    this.section = i;
-                  });
-                  widget.thrwSelected(i, multiplicity);
-                  setState(() {
-                    this.multiplicity = Multiplicity.SINGLE;
-                  });
-                },
-                child: Text("${i}${fromMultiplicityToString(multiplicity)}"),
+              (i) => Expanded(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 2),
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        this.section = i;
+                      });
+                      widget.thrwSelected(i, multiplicity);
+                      setState(() {
+                        this.multiplicity = Multiplicity.SINGLE;
+                      });
+                    },
+                    child: Text("${i}${fromMultiplicityToString(multiplicity)}"),
+                  ),
+                ),
               ),
             )
             .toList(),
@@ -47,15 +55,14 @@ class _DartPhoneFieldState extends State<DartPhoneField> {
 
   @override
   Widget build(BuildContext context) {
-    // TODO: implement build
     var isPortrait = MediaQuery.of(context).orientation == Orientation.portrait;
-    var width = isPortrait
-        ? MediaQuery.of(context).size.width * 0.9
-        : MediaQuery.of(context).size.width * 0.5;
-    var height = MediaQuery.of(context).size.height * 0.5;
+    var calcWidth = widget.width ??
+        (isPortrait
+            ? MediaQuery.of(context).size.width * 0.95
+            : MediaQuery.of(context).size.width * 0.5);
     return Container(
-      width: width,
-      padding: EdgeInsets.all(8),
+      width: calcWidth,
+      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -114,7 +121,15 @@ class _DartPhoneFieldState extends State<DartPhoneField> {
               Padding(
                 padding: EdgeInsets.all(4),
                 child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(padding: EdgeInsets.all(16)),
+                  style: OutlinedButton.styleFrom(
+                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    backgroundColor: this.multiplicity == Multiplicity.DOUBLE
+                        ? Colors.amber.withValues(alpha: 0.3)
+                        : null,
+                    side: this.multiplicity == Multiplicity.DOUBLE
+                        ? BorderSide(color: Colors.amberAccent, width: 2)
+                        : null,
+                  ),
                   onPressed: () {
                     setState(() {
                       if (this.multiplicity != Multiplicity.DOUBLE)
@@ -123,13 +138,31 @@ class _DartPhoneFieldState extends State<DartPhoneField> {
                         this.multiplicity = Multiplicity.SINGLE;
                     });
                   },
-                  child: Text("D"),
+                  child: Text(
+                    "D",
+                    style: TextStyle(
+                      fontWeight: this.multiplicity == Multiplicity.DOUBLE
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                      color: this.multiplicity == Multiplicity.DOUBLE
+                          ? Colors.amberAccent
+                          : null,
+                    ),
+                  ),
                 ),
               ),
               Padding(
                 padding: EdgeInsets.all(4),
                 child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(padding: EdgeInsets.all(16)),
+                  style: OutlinedButton.styleFrom(
+                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    backgroundColor: this.multiplicity == Multiplicity.TREBLE
+                        ? Colors.cyan.withValues(alpha: 0.3)
+                        : null,
+                    side: this.multiplicity == Multiplicity.TREBLE
+                        ? BorderSide(color: Colors.cyanAccent, width: 2)
+                        : null,
+                  ),
                   onPressed: () {
                     setState(() {
                       if (this.multiplicity != Multiplicity.TREBLE)
@@ -138,7 +171,17 @@ class _DartPhoneFieldState extends State<DartPhoneField> {
                         this.multiplicity = Multiplicity.SINGLE;
                     });
                   },
-                  child: Text("T"),
+                  child: Text(
+                    "T",
+                    style: TextStyle(
+                      fontWeight: this.multiplicity == Multiplicity.TREBLE
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                      color: this.multiplicity == Multiplicity.TREBLE
+                          ? Colors.cyanAccent
+                          : null,
+                    ),
+                  ),
                 ),
               ),
               Padding(

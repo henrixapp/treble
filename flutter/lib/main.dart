@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:treble/bloc/players_bloc.dart';
 import 'package:treble/bloc/players_stat_bloc.dart';
 import 'package:treble/components/player_score_card.dart';
-import 'package:treble/components/turn.dart';
 import 'package:treble/components/turn_select_dialog.dart';
 import 'package:treble/data/repositories/settings_repository.dart';
 import 'package:intl/intl.dart';
@@ -356,73 +355,111 @@ class _HomePageState extends State<HomePage> {
       },
       child: BlocBuilder<ClassicalBloc, ClassicalState>(
         builder: (context, state) {
-          if (state.connected) {
-            if (state is ClassicalInProgress) {
-              if (state.engine?.onGoing(state.mtch_, state.scoreBoard) ==
-                  onGoingState.finishedLeg) {
-                List<Score> sb = state.scoreBoard;
-                print(sb);
-                int currPlayer = state.engine!.currentPlayer(
-                  state.mtch_,
-                  state.scoreBoard,
-                );
-                return SingleChildScrollView(
-                  scrollDirection: Axis.vertical,
-                  child: Row(
+          if (state is ClassicalInProgress) {
+            if (state.engine?.onGoing(state.mtch_, state.scoreBoard) ==
+                onGoingState.finishedLeg) {
+              List<Score> sb = state.scoreBoard;
+              int currPlayer = state.engine!.currentPlayer(
+                state.mtch_,
+                state.scoreBoard,
+              );
+              return SingleChildScrollView(
+                scrollDirection: Axis.vertical,
+                child: Row(
+                  children: [
+                    ...sb.map((score) {
+                      return PlayerStatsCard(
+                        score,
+                        state.engine!.player(score.playerId),
+                        score.playerId == currPlayer,
+                        state.engine!,
+                        state.engine!.playerThrowStats(
+                          state.mtch_!,
+                          score.playerId,
+                        ),
+                        state.engine!.thrownDarts(
+                          state.mtch_!,
+                          score.playerId,
+                        ),
+                      );
+                    }).toList(),
+                    ElevatedButton(
+                      onPressed: () {
+                        _classicalBloc.add(NewLegStarted());
+                      },
+                      child: Text("Start next Leg"),
+                    ),
+                  ],
+                ),
+              );
+            }
+            if (state.engine?.onGoing(state.mtch_, state.scoreBoard) ==
+                onGoingState.inLeg) {
+              List<Score> sb = state.scoreBoard;
+              int currPlayer = state.engine!.currentPlayer(
+                state.mtch_,
+                state.scoreBoard,
+              );
+              final scores = sb.where((s) => s.playerId == currPlayer);
+              final remainingScore = scores.isNotEmpty ? scores.first.score : null;
+              final outType = state.engine is ClassicalGameEngine
+                  ? (state.engine as ClassicalGameEngine).engineSettings.outType
+                  : InOutType.double;
+              final inType = state.engine is ClassicalGameEngine
+                  ? (state.engine as ClassicalGameEngine).engineSettings.inType
+                  : InOutType.single;
+
+              return OrientationBuilder(
+                builder: (context, orientation) {
+                  return Flex(
+                    direction: orientation == Orientation.portrait
+                        ? Axis.vertical
+                        : Axis.horizontal,
                     children: [
-                      ...sb.map((score) {
-                        return PlayerStatsCard(
-                          score,
-                          state.engine!.player(score.playerId),
-                          score.playerId == currPlayer,
-                          state.engine!,
-                          state.engine!.playerThrowStats(
-                            state.mtch_!,
-                            score.playerId,
+                      Expanded(
+                        child: Center(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                PlayerScoreCard(
+                                  sb.firstWhere(
+                                    (element) => element.playerId == currPlayer,
+                                  ),
+                                  state.scoreBoard,
+                                  state.engine!.player(currPlayer),
+                                  true,
+                                  state.engine!,
+                                  state.mtch_!,
+                                ),
+                                SingleChildScrollView(
+                                  controller: _scrollController,
+                                  scrollDirection: Axis.horizontal,
+                                  child: Flex(
+                                    direction: Axis.horizontal,
+                                    children: sb.map((score) {
+                                      return PlayerScoreMiniCard(
+                                        score,
+                                        state.scoreBoard,
+                                        state.engine!.player(score.playerId),
+                                        score.playerId == currPlayer,
+                                        state.engine!,
+                                        state.mtch_!,
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          state.engine!.thrownDarts(
-                            state.mtch_!,
-                            score.playerId,
-                          ),
-                        );
-                      }).toList(),
-                      ElevatedButton(
-                        onPressed: () {
-                          _classicalBloc.add(NewLegStarted());
-                        },
-                        child: Text("Start next Leg"),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              if (state.engine?.onGoing(state.mtch_, state.scoreBoard) ==
-                  onGoingState.inLeg) {
-                List<Score> sb = state.scoreBoard;
-                int currPlayer = state.engine!.currentPlayer(
-                  state.mtch_,
-                  state.scoreBoard,
-                );
-                return Container(
-                  child: Column(
-                    children: [
-                      SingleChildScrollView(
-                        controller: _scrollController,
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: sb.map((score) {
-                            return PlayerScoreCard(
-                              score,
-                              state.scoreBoard,
-                              state.engine!.player(score.playerId),
-                              score.playerId == currPlayer,
-                              state.engine!,
-                              state.mtch_!,
-                            );
-                          }).toList(),
                         ),
                       ),
                       TurnDialogSelect(
+                        isConnected: state.connected,
+                        engine: state.engine,
+                        match: state.mtch_,
+                        scoreBoard: state.scoreBoard,
                         turnSelect: (List<Thrw> thrws) {
                           _classicalBloc.add(ScoreCommited(thrws));
                         },
@@ -432,20 +469,25 @@ class _HomePageState extends State<HomePage> {
                         selectAlternative: (t) {
                           _classicalBloc.add(SelectedScoreAlternative(t));
                         },
-                        hints: (e) => state.engine?.hints(
-                          state.mtch_!,
-                          state.scoreBoard,
-                          e,
-                        ),
+                        hints: (e) =>
+                            state.engine?.hints(
+                              state.mtch_!,
+                              state.scoreBoard,
+                              e,
+                            ) ??
+                            ["", "", ""],
                         thrws: state.syncScores ?? [],
                         alternatives: state.alternatives ?? [],
+                        remainingScore: remainingScore,
+                        inType: inType,
+                        outType: outType,
                       ),
                     ],
-                  ),
-                );
-              }
-              return Center(child: Text("invalid state"));
+                  );
+                },
+              );
             }
+            return Center(child: Text("invalid state"));
           }
           if (state is ClassicalInitial) {
             return Column(
@@ -496,121 +538,6 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             );
-          }
-          if (state is ClassicalInProgress) {
-            print(state.engine?.onGoing(state.mtch_, state.scoreBoard));
-            if (state.engine?.onGoing(state.mtch_, state.scoreBoard) ==
-                onGoingState.finishedLeg) {
-              List<Score> sb = state.scoreBoard;
-              int currPlayer = state.engine!.currentPlayer(
-                state.mtch_,
-                state.scoreBoard,
-              );
-              return SingleChildScrollView(
-                scrollDirection: Axis.vertical,
-                child: Row(
-                  children: [
-                    ...sb.map((score) {
-                      return PlayerStatsCard(
-                        score,
-                        state.engine!.player(score.playerId),
-                        score.playerId == currPlayer,
-                        state.engine!,
-                        state.engine!.playerThrowStats(
-                          state.mtch_!,
-                          score.playerId,
-                        ),
-                        state.engine!.thrownDarts(state.mtch_!, score.playerId),
-                      );
-                    }).toList(),
-                    ElevatedButton(
-                      onPressed: () {
-                        _classicalBloc.add(NewLegStarted());
-                      },
-                      child: Text("Start next Leg"),
-                    ),
-                  ],
-                ),
-              );
-            }
-            if (state.engine?.onGoing(state.mtch_, state.scoreBoard) ==
-                onGoingState.inLeg) {
-              List<Score> sb = state.scoreBoard;
-              int currPlayer = state.engine!.currentPlayer(
-                state.mtch_,
-                state.scoreBoard,
-              );
-
-              return OrientationBuilder(
-                builder: (context, orientation) {
-                  return Container(
-                    child: Flex(
-                      direction: orientation == Orientation.portrait
-                          ? Axis.vertical
-                          : Axis.horizontal,
-                      children: [
-                        Expanded(
-                          child: Center(
-                            child: SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  PlayerScoreCard(
-                                    sb.firstWhere(
-                                      (element) =>
-                                          element.playerId == currPlayer,
-                                    ),
-                                    state.scoreBoard,
-                                    state.engine!.player(currPlayer),
-                                    true,
-                                    state.engine!,
-                                    state.mtch_!,
-                                  ),
-                                  SingleChildScrollView(
-                                    controller: _scrollController,
-                                    scrollDirection: Axis.horizontal,
-                                    child: Flex(
-                                      direction: Axis.horizontal,
-                                      children: sb.map((score) {
-                                        return PlayerScoreMiniCard(
-                                          score,
-                                          state.scoreBoard,
-                                          state.engine!.player(score.playerId),
-                                          score.playerId == currPlayer,
-                                          state.engine!,
-                                          state.mtch_!,
-                                        );
-                                      }).toList(),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        TurnDialog(
-                          turnSelect: (List<Thrw> thrws) {
-                            _classicalBloc.add(ScoreCommited(thrws));
-                          },
-                          syncThrws: (List<Thrw> thrws) {
-                            print(currPlayer);
-                            _classicalBloc.add(ScoreSync(thrws));
-                          },
-                          hints: (e) => state.engine?.hints(
-                            state.mtch_!,
-                            state.scoreBoard,
-                            e,
-                          ),
-                          thrws: state.syncScores ?? [],
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              );
-            }
-            return Center(child: Text("invalid state"));
           }
           if (state is ClassicalLeg) {
             return Center(

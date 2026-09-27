@@ -25,7 +25,7 @@
     http {
       include ${pkgs.nginx}/conf/mime.types;
       default_type application/octet-stream;
-      access_log /dev/stdout;
+      access_log /tmp/nginx_treble_access.log;
 
       client_body_temp_path /tmp/nginx_treble_client_body;
       proxy_temp_path /tmp/nginx_treble_proxy;
@@ -132,6 +132,32 @@
               device = "/dev/disk/by-label/NIXOS_SD";
               fsType = "ext4";
             };
+
+            # Enable OpenSSH daemon for remote inspection & management
+            services.openssh = {
+              enable = true;
+              settings = {
+                PermitRootLogin = "prohibit-password";
+                PasswordAuthentication = false;
+              };
+            };
+
+            # Authorize SSH public key for remote root inspection
+            users.users.root.openssh.authorizedKeys.keys = [
+              "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIN5ws/lahZTvlaW1dC38LgRBcYU6ozav5Tx7qSlrRS4 henrik@HenrixRack"
+            ];
+
+            # Regular user henrik with sudo access
+            users.users.henrik = {
+              isNormalUser = true;
+              extraGroups = [ "wheel" "video" ];
+              openssh.authorizedKeys.keys = [
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIN5ws/lahZTvlaW1dC38LgRBcYU6ozav5Tx7qSlrRS4 henrik@HenrixRack"
+              ];
+            };
+
+            # Passwordless sudo for deployment & administrative tasks
+            security.sudo.wheelNeedsPassword = false;
 
             # Enable Treble service
             services.treble = {

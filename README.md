@@ -46,6 +46,8 @@ nix-shell
 
 ## Deploying on Raspberry Pi (NixOS)
 
+See [DEPLOY.md](DEPLOY.md) for full deployment instructions, configuration options, auto-start, and failure recovery.
+
 Import `nixos-module.nix` or use the flake output `nixosModules.default` in your NixOS configuration:
 
 ```nix

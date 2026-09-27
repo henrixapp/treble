@@ -28,6 +28,7 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
   final DartboardRepository dartboardRepository;
   StreamSubscription<SingleDartScore>? _scoreSub;
   StreamSubscription<BoardConnectionState>? _connSub;
+  StreamSubscription<SystemStatus>? _statusSub;
 
   ClassicalBloc(this.rep, this.dartboardRepository)
       : super(GameNotStarted(dartboardRepository.isConnected)) {
@@ -47,6 +48,12 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
 
     _connSub = dartboardRepository.connectionStateStream.listen((connState) {
       add(ConnectionStatusChanged(connState == BoardConnectionState.connected));
+    });
+
+    _statusSub = dartboardRepository.streamSystemStatus().listen((status) {
+      if (status.state == SystemStatus_State.OVERMOTION_DETECTED) {
+        add(DartRetrievalDetected());
+      }
     });
 
     on<SyncAll>((event, emit) async {
@@ -290,17 +297,50 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
     });
     on<ScoreAlternatives>((event, emit) async {
       if (state is ClassicalInProgress) {
+        final currentSync = (state as ClassicalInProgress).syncScores ?? [];
+        final currentAlts = (state as ClassicalInProgress).alternatives ?? [];
+
+        List<Thrw> newSync = List<Thrw>.from(currentSync);
+        if (newSync.length < 3 && event.thrws.isNotEmpty) {
+          newSync.add(event.thrws.first);
+        }
+
+        List<Thrw> newAlts = List<Thrw>.from(currentAlts)..addAll(event.thrws);
+
         emit(
           ClassicalInProgress(
             state.engine,
             connected(),
-            event.thrws,
+            newAlts,
             (state as ClassicalInProgress).scoreBoard,
             mtch_: (state as ClassicalInProgress).mtch_,
-            syncScores: (state as ClassicalInProgress).syncScores,
+            syncScores: newSync,
           ),
         );
-        //TODO(henrik): Watch UI update?
+        syncScoreToWatch();
+      }
+    });
+    on<DartRetrievalDetected>((event, emit) async {
+      if (state is ClassicalInProgress) {
+        final currentSync = (state as ClassicalInProgress).syncScores ?? [];
+        if (currentSync.length >= 3) {
+          add(ScoreCommited(currentSync));
+        } else if (currentSync.isNotEmpty) {
+          final cip = state as ClassicalInProgress;
+          if (cip.engine != null &&
+              (cip.engine!.isBust(
+                    currentSync,
+                    match: cip.mtch_,
+                    scoreBoard: cip.scoreBoard,
+                  ) ||
+                  cip.engine!.isCheckout(
+                    currentSync,
+                    match: cip.mtch_,
+                    scoreBoard: cip.scoreBoard,
+                  ))) {
+            add(ScoreCommited(currentSync));
+          }
+        }
       }
     });
     on<ScoreSync>((event, emit) async {
@@ -488,6 +528,7 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
   Future<void> close() {
     _scoreSub?.cancel();
     _connSub?.cancel();
+    _statusSub?.cancel();
     return super.close();
   }
 }

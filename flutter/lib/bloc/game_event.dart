@@ -55,3 +55,5 @@ class ConnectionStatusChanged extends GameEvent {
   @override
   List<Object> get props => [isConnected];
 }
+
+class DartRetrievalDetected extends GameEvent {}

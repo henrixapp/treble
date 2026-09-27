@@ -39,7 +39,9 @@ class LinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     var scale = 170.0 / scale_;
-    var center_board = Offset(150, 150);
+    final center_board = (size.width > 0 && size.height > 0)
+        ? Offset(size.width / 2, size.height / 2)
+        : const Offset(150, 150);
     var diameter_outer = scale * (2.0 * 170.0);
     var diameter_outer_single = scale * (2.0 * 170.0 - 16.0);
     var diameter_outer_triple = scale * 2.0 * 107.0;
@@ -59,54 +61,45 @@ class LinePainter extends CustomPainter {
     var paintDouble2 = Paint()
       ..color = Colors.red
       ..strokeWidth = 15;
-    print(colors);
     bool white = true;
     for (int i = 0; i < 20; i++) {
       if (colors["${order[i]}_2"] == null) {
         colors["${order[i]}_2"] = white
             ? Colors.green
-            : Colors.red; // Color.fromARGB(0, 0, 0, 0);
-        print("${order[i]}_2 is missing");
+            : Colors.red;
       }
       if (colors["${order[i]}_2_b"] == null) {
         colors["${order[i]}_2_b"] = white
             ? Colors.green
-            : Colors.red; // Color.fromARGB(0, 0, 0, 0);
-        print("${order[i]}_2 is missing");
+            : Colors.red;
       }
       if (colors["${order[i]}_1"] == null) {
         colors["${order[i]}_1"] = white
             ? Colors.white
-            : Colors.black; // Color.fromARGB(0, 0, 0, 0);
-        print("${order[i]}_1 is missing");
+            : Colors.black;
       }
       if (colors["${order[i]}_1_b"] == null) {
         colors["${order[i]}_1_b"] = white
             ? Colors.white
-            : Colors.black; // Color.fromARGB(0, 0, 0, 0);
-        print("${order[i]}_1 is missing");
+            : Colors.black;
       }
       if (colors["${order[i]}_3"] == null) {
         colors["${order[i]}_3"] = white
             ? Colors.green
-            : Colors.red; // Color.fromARGB(0, 0, 0, 0);
-        print("${order[i]}_3 is missing");
+            : Colors.red;
       }
       if (colors["${order[i]}_3_b"] == null) {
         colors["${order[i]}_3_b"] = white
             ? Colors.green
-            : Colors.red; // Color.fromARGB(0, 0, 0, 0);
-        print("${order[i]}_3 is missing");
+            : Colors.red;
       }
       white = !white;
     }
     if (colors["${25}_2"] == null) {
       colors["${25}_2"] = Color.fromARGB(0, 0, 0, 0);
-      print("${25}_2 is missing");
     }
     if (colors["${25}_1"] == null) {
       colors["${25}_1"] = Color.fromARGB(0, 0, 0, 0);
-      print("${25}_1 is missing");
     }
     for (int i = 0; i < 20; i++) {
       var paint_b = Paint()
@@ -205,7 +198,6 @@ class LinePainter extends CustomPainter {
       var paint_b = Paint()
         ..color = colors["${order[i]}_1_b"] ?? Colors.yellow
         ..strokeWidth = 15;
-      print(diameter_inner_single);
       canvas.drawArc(
         Rect.fromCenter(
           center: center_board,
@@ -220,7 +212,6 @@ class LinePainter extends CustomPainter {
       var paint_c = Paint()
         ..color = colors["${order[i]}_1"]!
         ..strokeWidth = 15;
-      print(diameter_inner_single);
       canvas.drawArc(
         Rect.fromCenter(
           center: center_board,

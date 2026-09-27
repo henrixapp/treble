@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import "package:drift/drift.dart" as drift;
 import 'package:treble/model/db.dart';
+import 'package:drift/drift.dart' as drift;
 
 import 'game_logic_engine.dart';
 
@@ -18,27 +18,34 @@ class CricketGameEngineSettings {
 
 class CricketGameEngine extends GameLogicEngine {
   final CricketGameEngineSettings engineSettings;
+
   CricketGameEngine(
     this.engineSettings,
     List<int> playerIds,
     List<Player> players,
   ) : super(playerIds, players);
+
   @override
-  String appBarAd() {
-    // TODO: implement appBarAd
-    return "Cricket";
-  }
+  String appBarAd() => "Cricket";
+
+  @override
+  int gameMode() => 0;
+
+  @override
+  int gameType() => 2;
+
+  @override
+  List<String> hints(Mtch m, List<Score> scoreBoard, List<Thrw> input) => ["", "", ""];
+
+  @override
+  List<String> shortStatistics() => [];
 
   @override
   int currentPlayer(Mtch? m, List<Score> scoreBoard) {
-    if (m != null &&
-        m.games.isNotEmpty &&
-        onGoing(m, scoreBoard) == onGoingState.inLeg) {
-      //for each player there is a game
-      Game g;
+    if (m != null && m.games.isNotEmpty && onGoing(m, scoreBoard) == onGoingState.inLeg) {
       Game current = m.games.first;
       if (current.legs.isNotEmpty) {
-        for (g in m.games) {
+        for (Game g in m.games) {
           if (g.legs.last.turns.length < current.legs.last.turns.length) {
             current = g;
           }
@@ -49,40 +56,180 @@ class CricketGameEngine extends GameLogicEngine {
     if (onGoing(m, scoreBoard) == onGoingState.finishedLeg) {
       switch (engineSettings.startPlayer) {
         case BeginnerType.random:
-          var rng = new Random();
-          return this.playerIds_[rng.nextInt(this.playerIds_.length)];
+          var rng = Random();
+          return playerIds_[rng.nextInt(playerIds_.length)];
         case BeginnerType.loser:
-          //TODO(henrik): this is not sorted
           return scoreBoard.last.playerId;
-        //TODO: andere modi
         default:
-          return this.playerIds_[0];
+          return playerIds_.isNotEmpty ? playerIds_[0] : -1;
       }
     }
     if (onGoing(m, scoreBoard) == onGoingState.beforeGame) {
-      switch (engineSettings.startPlayer) {
-        default:
-          return this.playerIds_[0];
-      }
+      return playerIds_.isNotEmpty ? playerIds_[0] : -1;
     }
     return -1;
   }
 
-  @override
-  int gameMode() {
-    // TODO: implement gameMode
+  // --- Scoring & Bust Logic (DRY & KISS) ---
+
+  /// Computes how many players have opened each target segment (>= neededToOpen hits).
+  Map<int, int> _computeOpenTargets(List<Score> scoreBoard) {
+    final Map<int, int> open = {};
+    for (var sb in scoreBoard) {
+      sb.hits?.forEach((target, hits) {
+        if (hits >= engineSettings.neededToOpen) {
+          open[target] = (open[target] ?? 0) + 1;
+        }
+      });
+    }
+    return open;
+  }
+
+  /// Returns a copy of the hits map for the given player, or an empty map.
+  Map<int, int> _playerHits(List<Score>? scoreBoard, int playerId) {
+    if (scoreBoard != null && playerId != -1) {
+      for (var s in scoreBoard) {
+        if (s.playerId == playerId && s.hits != null) {
+          return Map<int, int>.from(s.hits!);
+        }
+      }
+    }
+    return <int, int>{};
+  }
+
+  /// Applies a single throw to the player's hits and open targets, returning points scored.
+  int _applyThrow({
+    required Thrw thrw,
+    required Map<int, int> hits,
+    required Map<int, int> openTargets,
+    required int totalPlayers,
+  }) {
+    final section = thrw.section.value;
+    if (!engineSettings.targets.contains(section)) {
+      return 0;
+    }
+
+    final mult = thrw.multiplicity.value;
+    final beforeHits = hits[section] ?? 0;
+    final newHits = beforeHits + mult;
+    hits[section] = newHits;
+
+    if (newHits >= engineSettings.neededToOpen && beforeHits < engineSettings.neededToOpen) {
+      openTargets[section] = (openTargets[section] ?? 0) + 1;
+    }
+
+    if (newHits > engineSettings.neededToOpen) {
+      final scoringMult = beforeHits < engineSettings.neededToOpen
+          ? newHits - engineSettings.neededToOpen
+          : mult;
+
+      if ((openTargets[section] ?? 0) < totalPlayers) {
+        return section * scoringMult;
+      } else {
+        hits[section] = beforeHits > engineSettings.neededToOpen
+            ? beforeHits
+            : engineSettings.neededToOpen;
+      }
+    }
     return 0;
   }
 
   @override
-  int gameType() {
-    return 2;
+  bool isBust(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) => false;
+
+  @override
+  List<int> calculateThrowScores(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) {
+    if (thrws.isEmpty) return [];
+
+    final currP = playerId ?? (scoreBoard != null ? currentPlayer(match, scoreBoard) : -1);
+    final open = scoreBoard != null ? _computeOpenTargets(scoreBoard) : <int, int>{};
+    final currentHits = _playerHits(scoreBoard, currP);
+    final totalPlayers = playerIds_.isNotEmpty ? playerIds_.length : (scoreBoard?.length ?? 1);
+
+    return thrws
+        .map((t) => _applyThrow(
+              thrw: t,
+              hits: currentHits,
+              openTargets: open,
+              totalPlayers: totalPlayers > 0 ? totalPlayers : 1,
+            ))
+        .toList();
   }
 
   @override
-  List<String> hints(Mtch m, List<Score> scoreBoard, List<Thrw> input) {
-    // TODO: implement hints
-    return ["", "", ""];
+  int calculateTurnScore(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) {
+    return calculateThrowScores(
+      thrws,
+      match: match,
+      scoreBoard: scoreBoard,
+      playerId: playerId,
+      remainingScore: remainingScore,
+    ).fold(0, (sum, score) => sum + score);
+  }
+
+  @override
+  bool isCheckout(
+    List<Thrw> thrws, {
+    Mtch? match,
+    List<Score>? scoreBoard,
+    int? playerId,
+    int? remainingScore,
+  }) {
+    if (thrws.isEmpty || scoreBoard == null || scoreBoard.isEmpty) return false;
+    final currP = playerId ?? currentPlayer(match, scoreBoard);
+    if (currP == -1) return false;
+
+    final open = _computeOpenTargets(scoreBoard);
+    final currentHits = _playerHits(scoreBoard, currP);
+    final totalPlayers = playerIds_.isNotEmpty ? playerIds_.length : scoreBoard.length;
+
+    int turnPoints = 0;
+    for (var t in thrws) {
+      turnPoints += _applyThrow(
+        thrw: t,
+        hits: currentHits,
+        openTargets: open,
+        totalPlayers: totalPlayers > 0 ? totalPlayers : 1,
+      );
+    }
+
+    if (!hitAllAtLeast(currentHits)) return false;
+
+    final pScore = scoreBoard.firstWhere(
+      (element) => element.playerId == currP,
+      orElse: () => Score(currP, 0, {}, 0),
+    );
+    final finalScore = pScore.score + turnPoints;
+
+    return !scoreBoard.any((sb) => sb.playerId != currP && sb.score > finalScore);
+  }
+
+  // --- Game State & Board Updaters ---
+
+  bool hitAllAtLeast(Map<int, int>? map) {
+    if (map == null) return false;
+    for (var target in engineSettings.targets) {
+      if ((map[target] ?? 0) < engineSettings.neededToOpen) return false;
+    }
+    return true;
   }
 
   @override
@@ -94,22 +241,8 @@ class CricketGameEngine extends GameLogicEngine {
     return sc + 1;
   }
 
-  bool hitAllAtLeast(Map<int, int>? map) {
-    if (map == null) {
-      return false;
-    }
-    for (var target in engineSettings.targets) {
-      if (map!.containsKey(target)) {
-        if ((map[target] ?? 0) < engineSettings.neededToOpen) return false;
-      } else
-        return false;
-    }
-    return true;
-  }
-
   @override
   onGoingState onGoing(Mtch? m, List<Score> boards) {
-    // TODO: implement onGoing
     if (m != null && m.games.isEmpty) {
       return onGoingState.beforeGame;
     }
@@ -129,7 +262,6 @@ class CricketGameEngine extends GameLogicEngine {
 
   @override
   Mtch orderGamesAtBeginOfGame(Mtch? m) {
-    // TODO: implement orderGamesAtBeginOfGame
     switch (engineSettings.startPlayer) {
       case BeginnerType.same:
         return m!;
@@ -141,7 +273,6 @@ class CricketGameEngine extends GameLogicEngine {
 
   @override
   Mtch orderGamesAtBeginOfLeg(Mtch m) {
-    // TODO: implement orderGamesAtBeginOfGame
     switch (engineSettings.startPlayer) {
       case BeginnerType.same:
         return m;
@@ -154,96 +285,46 @@ class CricketGameEngine extends GameLogicEngine {
   @override
   List<Score> scoreBoard(Mtch? m) {
     List<Score> sb = [];
-    if (m != null && m.games.isEmpty) {
+    if (m == null || m.games.isEmpty) {
       return sb;
     }
-    for (var g in m!.games) {
-      sb.add(Score(g.playerId.value ?? -1, 0, Map(), 0));
+    for (var g in m.games) {
+      sb.add(Score(g.playerId.value ?? -1, 0, {}, 0)..hits = {});
     }
-    var legsCount = m.games.first.legs.length;
+    final int totalPlayers = playerIds_.isNotEmpty ? playerIds_.length : m.games.length;
+    final int legsCount = m.games.first.legs.length;
     for (int l = 0; l < legsCount; l++) {
-      Map<int, int> open = Map(); //how  many are open at a given position
-      var turnL = m.games.first.legs[l].turns.length;
+      final Map<int, int> open = {};
+      final int turnL = m.games.first.legs[l].turns.length;
       for (int turnId = 0; turnId < turnL; turnId++) {
-        //iterate over each turn
         for (int gId = 0; gId < m.games.length; gId++) {
           if (m.games[gId].legs[l].turns.length <= turnId) {
             break;
           }
           var turn = m.games[gId].legs[l].turns[turnId];
-          turn = turn.copy(score: drift.Value(0));
+          int turnPoints = 0;
+          sb[gId].hits ??= {};
           for (var thrw in turn.thrws) {
-            if (engineSettings.targets.contains(thrw.section.value)) {
-              int before = 0;
-              if (sb[gId].hits != null &&
-                  sb[gId].hits!.containsKey(thrw.section.value))
-                before = sb[gId].hits![thrw.section.value]!;
-              int beforeHits = before;
-              sb[gId].hits![thrw.section.value] =
-                  before + thrw.multiplicity.value;
-              if ((sb[gId].hits![thrw.section.value] ?? 0) >=
-                      engineSettings.neededToOpen &&
-                  beforeHits != engineSettings.neededToOpen &&
-                  (sb[gId].hits![thrw.section.value] ?? 0) -
-                          thrw.multiplicity.value <
-                      engineSettings.neededToOpen) {
-                before = 0;
-                if (open.containsKey(thrw.section.value)) {
-                  before = open[thrw.section.value] ?? 0;
-                }
-                open[thrw.section.value] = before + 1;
-              }
-              if ((sb[gId].hits![thrw.section.value] ?? 0) >
-                  engineSettings.neededToOpen) {
-                var multi = thrw.multiplicity.value;
-                if ((sb[gId].hits![thrw.section.value] ?? 0) -
-                        thrw.multiplicity.value <
-                    engineSettings.neededToOpen) {
-                  multi -=
-                      engineSettings.neededToOpen -
-                      ((sb[gId].hits![thrw.section.value] ?? 0) -
-                          thrw.multiplicity.value);
-                }
-                if ((open[thrw.section.value] ?? 0) < playerIds_.length) {
-                  print(multi);
-                  print(thrw.multiplicity.value);
-                  turn = turn.copy(
-                    score: drift.Value(
-                      (turn.score.present ? turn.score.value ?? 0 : 0) +
-                          thrw.section.value * (multi),
-                    ),
-                  );
-                  sb[gId].score += thrw.section.value * (multi);
-                } else {
-                  sb[gId].hits![thrw.section.value] =
-                      beforeHits > engineSettings.neededToOpen
-                      ? beforeHits
-                      : engineSettings.neededToOpen;
-                }
-              }
-            }
+            final pts = _applyThrow(
+              thrw: thrw,
+              hits: sb[gId].hits!,
+              openTargets: open,
+              totalPlayers: totalPlayers > 0 ? totalPlayers : 1,
+            );
+            turnPoints += pts;
+            sb[gId].score += pts;
           }
+          turn = turn.copy(score: drift.Value(turnPoints));
           m.games[gId].legs[l].turns[turnId] = turn;
         }
       }
-      open.forEach((key, value) {
-        print("${key} opened by ${value} players");
-      });
     }
     for (int gId = 0; gId < m.games.length; gId++) {
-      sb[gId].statistics["avg_leg"] =
-          sb[gId].hits!.entries.fold(
-            0,
-            (previousValue, element) => (previousValue as int) + element.value,
-          ) /
-          m.games[gId].legs.first.turns.length;
+      final turnsCount = m.games[gId].legs.first.turns.length;
+      final totalHits = sb[gId].hits?.values.fold(0, (sum, val) => sum + val) ?? 0;
+      sb[gId].statistics["avg_leg"] = turnsCount > 0 ? totalHits / turnsCount : 0.0;
     }
     return sb;
-  }
-
-  @override
-  List<String> shortStatistics() {
-    return [];
   }
 
   @override
@@ -253,90 +334,41 @@ class CricketGameEngine extends GameLogicEngine {
     Turn turn,
     int currP,
   ) {
-    Map<int, int> open = Map();
-    for (var sb in previous) {
-      sb.hits!.forEach((key, value) {
-        if (value >= engineSettings.neededToOpen) {
-          open[key] = (open[key] ?? 0) + 1;
-        }
-      });
-    }
-    print("PREV,");
-    print(previous);
-    print(currP);
-    var values = [...previous];
+    final values = [...previous];
     if (values.isEmpty) {
-      print("Länge;");
-      print(m.games.length);
       for (var g in m.games) {
         values.add(
-          Score(g.playerId.value ?? -1, 0, Map<String, Object>(), 0)
-            ..hits = Map(),
+          Score(g.playerId.value ?? -1, 0, {}, 0)..hits = {},
         );
       }
     }
     if (currP == -1) {
-      print("early exit");
       return values;
     }
-    var currentPlayerScoreIdx = values.indexWhere(
+    final currentPlayerScoreIdx = values.indexWhere(
       (element) => element.playerId == currP,
     );
-    var currentPlayerScore = values[currentPlayerScoreIdx];
-    turn = turn.copy(score: drift.Value(0));
-    print(turn);
-    print("fflfff");
-    for (var thrw in turn.thrws) {
-      if (engineSettings.targets.contains(thrw.section.value)) {
-        int before = 0;
-        if (currentPlayerScore.hits != null &&
-            currentPlayerScore.hits!.containsKey(thrw.section.value))
-          before = currentPlayerScore.hits![thrw.section.value] ?? 0;
-        int beforeHits = before;
-        currentPlayerScore.hits![thrw.section.value] =
-            before + thrw.multiplicity.value;
-        if ((currentPlayerScore.hits![thrw.section.value] ?? 0) >=
-                engineSettings.neededToOpen &&
-            beforeHits != engineSettings.neededToOpen &&
-            currentPlayerScore.hits![thrw.section.value]! -
-                    thrw.multiplicity.value <
-                engineSettings.neededToOpen) {
-          before = 0;
-          if (open.containsKey(thrw.section.value)) {
-            before = open[thrw.section.value]!;
-          }
-          open[thrw.section.value] = before + 1;
-        }
-        print(open);
-        if ((currentPlayerScore.hits![thrw.section.value] ?? 0) >
-            engineSettings.neededToOpen) {
-          var multi = thrw.multiplicity.value;
-          if ((currentPlayerScore.hits![thrw.section.value] ?? 0) -
-                  thrw.multiplicity.value <
-              engineSettings.neededToOpen) {
-            multi -=
-                engineSettings.neededToOpen -
-                ((currentPlayerScore.hits![thrw.section.value] ?? 0) -
-                    thrw.multiplicity.value);
-          }
-          if ((open[thrw.section.value] ?? 0) < playerIds_.length) {
-            print(multi);
-            print(thrw.multiplicity.value);
-            turn = turn.copy(
-              score: drift.Value(
-                (turn.score.value ?? 0) + thrw.section.value * (multi),
-              ),
-            );
-            currentPlayerScore.score += thrw.section.value * (multi);
-          } else {
-            currentPlayerScore.hits![thrw.section.value] =
-                beforeHits > engineSettings.neededToOpen
-                ? beforeHits
-                : engineSettings.neededToOpen;
-          }
-        }
-      }
+    if (currentPlayerScoreIdx == -1) {
+      return values;
     }
+    final currentPlayerScore = values[currentPlayerScoreIdx];
+    currentPlayerScore.hits ??= {};
+
+    final open = _computeOpenTargets(values);
+    final totalPlayers = playerIds_.isNotEmpty ? playerIds_.length : values.length;
+
+    int turnPoints = 0;
+    for (var thrw in turn.thrws) {
+      final pts = _applyThrow(
+        thrw: thrw,
+        hits: currentPlayerScore.hits!,
+        openTargets: open,
+        totalPlayers: totalPlayers > 0 ? totalPlayers : 1,
+      );
+      turnPoints += pts;
+      currentPlayerScore.score += pts;
+    }
+    turn = turn.copy(score: drift.Value(turnPoints));
     values[currentPlayerScoreIdx] = currentPlayerScore;
     return values;
   }

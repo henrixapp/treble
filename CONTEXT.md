@@ -61,3 +61,61 @@ _Avoid_: Heavy pass, line detection stage
 The canonical operational state of the vision pipeline broadcast to clients, detailing current activity (Idle, Continuous Motion Tracking, Dart Detection Phase, Calibration, Overmotion, Error) and per-camera health metrics.
 _Avoid_: Board state, Server status, Device status
 
+## Dart Game & Scoring Domain
+
+### Turn
+A sequence of up to three throws made by a player during a single visit to the oche.
+_Avoid_: Round, Visit (in codebase), Inning
+
+### Throw
+A single dart delivered towards the dartboard, categorized by sector (1-20, 25, or Miss) and multiplicity (Single, Double, Treble, or Miss).
+_Avoid_: Shot, Thrw (in domain discussions)
+
+### Throw Slot
+One of the three ordered positions (Dart 1, Dart 2, Dart 3) within a Turn representing an individual Throw.
+_Avoid_: Slot index, Throw position
+
+### Visual Slot Card
+The interactive UI element representing an individual Throw Slot, presenting the resolved Throw (sector, multiplier, points), active focus highlight, and any situational checkout guidance.
+_Avoid_: Dart button, Slot tile
+
+### Dartboard Visualizer
+The responsive graphical canvas displaying the wire geometry and plotting physical 2D coordinates for camera-triangulated Throws during an active Turn.
+_Avoid_: Board canvas, LinePainter view
+
+### Slot Correction
+The targeted modification of an individual Throw Slot by selecting its Visual Slot Card and replacing its value via the Dart Keypad or clearing it via Backspace, without resetting preceding Throws.
+_Avoid_: Clear and re-enter, Slot wipe
+
+### Checkout
+A successful throw sequence that reduces the player's remaining leg score exactly to zero while meeting the required out-rule (Single, Double, or Master), securing the leg.
+_Avoid_: Win throw, Out-shot
+
+### Bust
+An invalid throw sequence that leaves a negative score, a remainder of one in double-out, or reaches zero without meeting the out-rule, voiding the turn's points and triggering Early Turn Termination.
+_Avoid_: Overthrow, Scratch
+
+### Early Turn Termination
+The immediate locking and conclusion of an active Turn before all three Throw Slots are consumed, triggered automatically upon a Checkout or Bust.
+_Avoid_: Short turn, Premature finish
+
+### Dart Keypad
+The persistent input matrix organized as a 5×4 grid of sector buttons (1–20), bottom Bull (25) and Double Bull (50) keys, and a right-flank column for Multiplier toggles (Double 'D', Treble 'T') and Miss ('0').
+_Avoid_: DartPhoneField, Phone keypad, Number pad
+
+### Auto-Ingestion
+The automatic placement and progression of camera-detected Throws directly into the active Throw Slots without requiring manual per-dart confirmation clicks.
+_Avoid_: Auto-commit, Dart auto-fill
+
+### Dart Retrieval
+The physical removal of thrown darts from the dartboard by a player, identified digitally by the vision pipeline transitioning into `OVERMOTION_DETECTED`.
+_Avoid_: Takeout, Hand pull, Clearing the board
+
+### Auto-Commit
+The automated submission and finalization of an active Turn upon detection of Dart Retrieval (or instant checkout), advancing the game state without explicit manual tap confirmation.
+_Avoid_: Auto-submit, Silent commit
+
+### Turn Input
+The unified user interface component that captures, presents, and stages the up to three Throws of an active Turn, populated interchangeably by automated camera detections or manual user inputs.
+_Avoid_: TurnDialogSelect, TurnDialog, PhoneField
+
