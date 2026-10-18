@@ -7,14 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_spinbox/material.dart';
 
+import '../components/glass_container.dart';
 import '../engines/checkout_practice.dart';
 import '../engines/game_logic_engine.dart';
 import '../engines/half_it.dart';
+import '../theme/app_theme.dart';
 
 class NewGameCreator extends StatefulWidget {
   @override
   State<NewGameCreator> createState() {
-    // TODO: implement createState
     return _NewGameCreatorState();
   }
 }
@@ -23,84 +24,179 @@ typedef SetEngine(GameLogicEngine e);
 
 class _NewGameCreatorState extends State<NewGameCreator> {
   GameLogicEngine? engine;
+
   @override
   Widget build(BuildContext context) {
-    // TODO: implement build
+    final canStart = engine != null && engine!.playerIds_.isNotEmpty;
+
     return DefaultTabController(
       length: 4,
       child: Scaffold(
-        floatingActionButton: FloatingActionButton(
-          tooltip: engine != null && engine!.playerIds_.length != 0
-              ? "You are good to go!"
-              : "Mindestens ein Spieler benötigt.",
-          onPressed: engine != null && engine!.playerIds_.length != 0
+        floatingActionButton: FloatingActionButton.extended(
+          tooltip: canStart
+              ? "Ready to start match"
+              : "Select at least one player to begin",
+          onPressed: canStart
               ? () {
-                  BlocProvider.of<ClassicalBloc>(context)
-                      .add(NewGameStarted(engine!));
+                  BlocProvider.of<ClassicalBloc>(
+                    context,
+                  ).add(NewGameStarted(engine!));
                   Navigator.pushNamed(context, "/");
                 }
               : null,
-          child: Icon(Icons.check),
-          backgroundColor: engine != null && engine!.playerIds_.length != 0
-              ? Colors.green
-              : Colors.grey,
+          backgroundColor: canStart
+              ? AppTheme.primaryCyan
+              : Colors.white.withValues(alpha: 0.12),
+          foregroundColor: canStart ? const Color(0xFF061018) : Colors.white38,
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: Text(
+            canStart
+                ? "Start Match (${engine!.playerIds_.length})"
+                : "Select Players",
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
         ),
         appBar: AppBar(
-          bottom: TabBar(
+          title: const Text('New Match Setup'),
+          bottom: const TabBar(
+            isScrollable: false,
             tabs: [
-              Tab(icon: Icon(Icons.directions_car), text: "Classical"),
-              Tab(icon: Icon(Icons.star_half), text: "HalfIt"),
-              Tab(icon: Icon(Icons.hourglass_bottom), text: "Cricket"),
-              Tab(icon: Icon(Icons.track_changes), text: "Checkout"),
+              Tab(icon: Icon(Icons.radar_rounded, size: 20), text: "X01"),
+              Tab(
+                icon: Icon(Icons.call_split_rounded, size: 20),
+                text: "Half-It",
+              ),
+              Tab(
+                icon: Icon(Icons.grid_on_rounded, size: 20),
+                text: "Cricket",
+              ),
+              Tab(
+                icon: Icon(Icons.track_changes_rounded, size: 20),
+                text: "Checkout",
+              ),
             ],
           ),
-          title: Text('Game Settings'),
         ),
-        body: TabBarView(
-          children: [
-            ClassicalGameSettingsWidget(
-              setEngine: (e) {
-                setState(() {
-                  engine = e;
-                });
-              },
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: TabBarView(
+              children: [
+                ClassicalGameSettingsWidget(
+                  setEngine: (e) {
+                    setState(() {
+                      engine = e;
+                    });
+                  },
+                ),
+                HalfItGameSettingsWidget(
+                  setEngine: (e) {
+                    setState(() {
+                      engine = e;
+                    });
+                  },
+                ),
+                CricketGameSettingsWidget(
+                  setEngine: (e) {
+                    setState(() {
+                      engine = e;
+                    });
+                  },
+                ),
+                CheckoutPracticeGameSettingsWidget(
+                  setEngine: (e) {
+                    setState(() {
+                      engine = e;
+                    });
+                  },
+                ),
+              ],
             ),
-            HalfItGameSettingsWidget(
-              setEngine: (e) {
-                setState(() {
-                  engine = e;
-                });
-              },
-            ),
-            CricketGameSettingsWidget(
-              setEngine: (e) {
-                setState(() {
-                  engine = e;
-                });
-              },
-            ),
-            CheckoutPracticeGameSettingsWidget(
-              setEngine: (e) {
-                setState(() {
-                  engine = e;
-                });
-              },
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
+Widget _buildPlayersSelectorSection({
+  required List<Player> selectedPlayers,
+  required ValueChanged<List<Player>> onChanged,
+}) {
+  return GlassContainer(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text("SELECT PLAYERS", style: AppTheme.sectionLabel()),
+            Text(
+              "${selectedPlayers.length} selected",
+              style: AppTheme.monoMetric(
+                fontSize: 12,
+                color: AppTheme.primaryCyan,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        BlocBuilder<PlayersBloc, PlayersState>(
+          builder: (context, state) {
+            if (state is PlayersLoaded) {
+              if (state.players.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        "No players registered yet.",
+                        style: TextStyle(color: Colors.white60),
+                      ),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.person_add_outlined, size: 16),
+                        label: const Text("Add Player"),
+                        onPressed: () {
+                          Navigator.pushNamed(context, '/addPlayer');
+                        },
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return ChipsChoice<Player>.multiple(
+                value: selectedPlayers,
+                wrapped: true,
+                padding: EdgeInsets.zero,
+                onChanged: onChanged,
+                choiceItems: C2Choice.listFrom<Player, Player>(
+                  source: state.players,
+                  value: (i, v) => v,
+                  label: (i, v) => v.displayName.value,
+                ),
+              );
+            }
+            return const Padding(
+              padding: EdgeInsets.all(12.0),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          },
+        ),
+      ],
+    ),
+  );
+}
+
 class ClassicalGameSettingsWidget extends StatefulWidget {
   final SetEngine setEngine;
 
   const ClassicalGameSettingsWidget({Key? key, required this.setEngine})
-      : super(key: key);
+    : super(key: key);
+
   @override
   State<ClassicalGameSettingsWidget> createState() {
-    // TODO: implement createState
     return _ClassicalGameSettingsWidgetState();
   }
 }
@@ -116,370 +212,414 @@ class _ClassicalGameSettingsWidgetState
     outType: InOutType.double,
   );
   List<Player> playerIds = [];
+
+  void _notifyEngine() {
+    widget.setEngine(
+      ClassicalGameEngine(
+        settings,
+        playerIds.map((e) => e.id.value).toList(),
+        playerIds,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-        child: Form(
-            child: Column(
-      children: [
-        Padding(
-            padding: EdgeInsets.all(8),
-            child: SpinBox(
-              decoration: InputDecoration(labelText: 'Points per Leg'),
-              step: 100,
-              min: 1,
-              max: 1001,
-              value: settings.legStart.toDouble(),
-              onChanged: (value) => setState(() {
-                settings.legStart = value.round();
-                widget.setEngine(ClassicalGameEngine(settings,
-                    playerIds.map((e) => e.id.value).toList(), playerIds));
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      child: Form(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildPlayersSelectorSection(
+              selectedPlayers: playerIds,
+              onChanged: (val) => setState(() {
+                playerIds = val;
+                _notifyEngine();
               }),
-            )),
-        Padding(
-            padding: EdgeInsets.all(8),
-            child: SpinBox(
-              decoration: InputDecoration(labelText: 'Legs'),
-              step: 1,
-              min: 1,
-              max: 1001,
-              value: settings.neededLegsToWin.toDouble(),
-              onChanged: (value) => setState(() {
-                settings.neededLegsToWin = value.round();
-                widget.setEngine(ClassicalGameEngine(settings,
-                    playerIds.map((e) => e.id.value).toList(), playerIds));
-              }),
-            )),
-        RadioListTile<InOutType>(
-          title: const Text('Single In'),
-          value: InOutType.single,
-          groupValue: settings.inType,
-          onChanged: (InOutType? value) {
-            setState(() {
-              settings.inType = value!;
-              widget.setEngine(ClassicalGameEngine(settings,
-                  playerIds.map((e) => e.id.value).toList(), playerIds));
-            });
-          },
+            ),
+            GlassContainer(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("STARTING SCORE & FORMAT", style: AppTheme.sectionLabel()),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [301, 501, 701, 1001].map((preset) {
+                      final isSelected = settings.legStart == preset;
+                      return ChoiceChip(
+                        label: Text(
+                          "$preset",
+                          style: AppTheme.monoMetric(
+                            fontSize: 14,
+                            color: isSelected
+                                ? AppTheme.primaryCyan
+                                : Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        selected: isSelected,
+                        onSelected: (sel) {
+                          if (sel) {
+                            setState(() {
+                              settings.legStart = preset;
+                              _notifyEngine();
+                            });
+                          }
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  SpinBox(
+                    decoration: const InputDecoration(
+                      labelText: 'Points per Leg',
+                    ),
+                    textStyle: AppTheme.monoMetric(fontSize: 16),
+                    step: 100,
+                    min: 1,
+                    max: 1001,
+                    value: settings.legStart.toDouble(),
+                    onChanged: (value) => setState(() {
+                      settings.legStart = value.round();
+                      _notifyEngine();
+                    }),
+                  ),
+                  const SizedBox(height: 14),
+                  SpinBox(
+                    decoration: const InputDecoration(
+                      labelText: 'Legs Required to Win',
+                    ),
+                    textStyle: AppTheme.monoMetric(fontSize: 16),
+                    step: 1,
+                    min: 1,
+                    max: 35,
+                    value: settings.neededLegsToWin.toDouble(),
+                    onChanged: (value) => setState(() {
+                      settings.neededLegsToWin = value.round();
+                      _notifyEngine();
+                    }),
+                  ),
+                ],
+              ),
+            ),
+            GlassContainer(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("CHECK-IN & CHECKOUT RULES", style: AppTheme.sectionLabel()),
+                  const SizedBox(height: 12),
+                  const Text(
+                    "Entry Rule (In)",
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<InOutType>(
+                    segments: const [
+                      ButtonSegment(
+                        value: InOutType.single,
+                        label: Text("Single In"),
+                      ),
+                      ButtonSegment(
+                        value: InOutType.double,
+                        label: Text("Double In"),
+                      ),
+                      ButtonSegment(
+                        value: InOutType.master,
+                        label: Text("Master In"),
+                      ),
+                    ],
+                    selected: {settings.inType},
+                    onSelectionChanged: (s) {
+                      setState(() {
+                        settings.inType = s.first;
+                        _notifyEngine();
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    "Finish Rule (Out)",
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<InOutType>(
+                    segments: const [
+                      ButtonSegment(
+                        value: InOutType.single,
+                        label: Text("Single Out"),
+                      ),
+                      ButtonSegment(
+                        value: InOutType.double,
+                        label: Text("Double Out"),
+                      ),
+                      ButtonSegment(
+                        value: InOutType.master,
+                        label: Text("Master Out"),
+                      ),
+                    ],
+                    selected: {settings.outType},
+                    onSelectionChanged: (s) {
+                      setState(() {
+                        settings.outType = s.first;
+                        _notifyEngine();
+                      });
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        RadioListTile<InOutType>(
-          title: const Text('Double In'),
-          value: InOutType.double,
-          groupValue: settings.inType,
-          onChanged: (InOutType? value) {
-            setState(() {
-              settings.inType = value!;
-              widget.setEngine(ClassicalGameEngine(settings,
-                  playerIds.map((e) => e.id.value).toList(), playerIds));
-            });
-          },
-        ),
-        RadioListTile<InOutType>(
-          title: const Text('Master In'),
-          value: InOutType.master,
-          groupValue: settings.inType,
-          onChanged: (InOutType? value) {
-            setState(() {
-              settings.inType = value!;
-              widget.setEngine(ClassicalGameEngine(settings,
-                  playerIds.map((e) => e.id.value).toList(), playerIds));
-            });
-          },
-        ),
-        RadioListTile<InOutType>(
-          title: const Text('Single Out'),
-          value: InOutType.single,
-          groupValue: settings.outType,
-          onChanged: (InOutType? value) {
-            setState(() {
-              settings.outType = value!;
-              widget.setEngine(ClassicalGameEngine(settings,
-                  playerIds.map((e) => e.id.value).toList(), playerIds));
-            });
-          },
-        ),
-        RadioListTile<InOutType>(
-          title: const Text('Double Out'),
-          value: InOutType.double,
-          groupValue: settings.outType,
-          onChanged: (InOutType? value) {
-            setState(() {
-              settings.outType = value!;
-              widget.setEngine(ClassicalGameEngine(settings,
-                  playerIds.map((e) => e.id.value).toList(), playerIds));
-            });
-          },
-        ),
-        RadioListTile<InOutType>(
-          title: const Text('Master Out'),
-          value: InOutType.master,
-          groupValue: settings.outType,
-          onChanged: (InOutType? value) {
-            setState(() {
-              settings.outType = value!;
-              widget.setEngine(ClassicalGameEngine(settings,
-                  playerIds.map((e) => e.id.value).toList(), playerIds));
-            });
-          },
-        ),
-        BlocBuilder<PlayersBloc, PlayersState>(
-          builder: (context, state) {
-            if (state is PlayersLoaded) {
-              if (state.players.isEmpty) {
-                return Text("No players in app.");
-              }
-              return ChipsChoice<Player>.multiple(
-                value: playerIds,
-                onChanged: (val) => setState(() {
-                  playerIds = val;
-                  widget.setEngine(ClassicalGameEngine(settings,
-                      playerIds.map((e) => e.id.value).toList(), playerIds));
-                }),
-                choiceItems: C2Choice.listFrom<Player, Player>(
-                  source: state.players,
-                  value: (i, v) => v,
-                  label: (i, v) => v.displayName.value,
-                ),
-              );
-            }
-            return Text("Loading");
-          },
-        ),
-      ],
-    )));
+      ),
+    );
   }
 }
 
-//Half It
+// Half-It
 class HalfItGameSettingsWidget extends StatefulWidget {
   final SetEngine setEngine;
 
   const HalfItGameSettingsWidget({Key? key, required this.setEngine})
-      : super(key: key);
+    : super(key: key);
+
   @override
   State<HalfItGameSettingsWidget> createState() {
-    // TODO: implement createState
     return _HalfItGameSettingsWidgetState();
   }
 }
 
 class _HalfItGameSettingsWidgetState extends State<HalfItGameSettingsWidget> {
   HalfGameEngineSettings settings = HalfGameEngineSettings(
-      startPlayer: BeginnerType.random,
-      neededLegsToWin: 1,
-      startPoints: 40,
-      targets: [
-        HalfChoice(point: 15, hitType: HitType.ThisNumber),
-        HalfChoice(point: 16, hitType: HitType.ThisNumber),
-        HalfChoice(point: 0, hitType: HitType.AnyTriple),
-        HalfChoice(point: 17, hitType: HitType.ThisNumber),
-        HalfChoice(point: 18, hitType: HitType.ThisNumber),
-        HalfChoice(point: 0, hitType: HitType.AnyDouble),
-        HalfChoice(point: 19, hitType: HitType.ThisNumber),
-        HalfChoice(point: 20, hitType: HitType.ThisNumber),
-        HalfChoice(point: 25, hitType: HitType.ThisNumber),
-      ]);
+    startPlayer: BeginnerType.random,
+    neededLegsToWin: 1,
+    startPoints: 40,
+    targets: [
+      HalfChoice(point: 15, hitType: HitType.ThisNumber),
+      HalfChoice(point: 16, hitType: HitType.ThisNumber),
+      HalfChoice(point: 0, hitType: HitType.AnyTriple),
+      HalfChoice(point: 17, hitType: HitType.ThisNumber),
+      HalfChoice(point: 18, hitType: HitType.ThisNumber),
+      HalfChoice(point: 0, hitType: HitType.AnyDouble),
+      HalfChoice(point: 19, hitType: HitType.ThisNumber),
+      HalfChoice(point: 20, hitType: HitType.ThisNumber),
+      HalfChoice(point: 25, hitType: HitType.ThisNumber),
+    ],
+  );
   List<Player> playerIds = [];
+
+  void _notifyEngine() {
+    widget.setEngine(
+      HalfGameEngine(
+        settings,
+        playerIds.map((e) => e.id.value).toList(),
+        playerIds,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Form(
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      child: Form(
         child: Column(
-      children: [
-        Padding(
-            padding: EdgeInsets.all(8),
-            child: SpinBox(
-              decoration: InputDecoration(labelText: 'Start Points'),
-              step: 100,
-              min: 1,
-              max: 1001,
-              value: settings.startPoints.toDouble(),
-              onChanged: (value) => setState(() {
-                settings.startPoints = value.round();
-                widget.setEngine(HalfGameEngine(settings,
-                    playerIds.map((e) => e.id.value).toList(), playerIds));
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildPlayersSelectorSection(
+              selectedPlayers: playerIds,
+              onChanged: (val) => setState(() {
+                playerIds = val;
+                _notifyEngine();
               }),
-            )),
-        Padding(
-            padding: EdgeInsets.all(8),
-            child: SpinBox(
-              decoration: InputDecoration(labelText: 'Legs'),
-              step: 1,
-              min: 1,
-              max: 1001,
-              value: settings.neededLegsToWin.toDouble(),
-              onChanged: (value) => setState(() {
-                settings.neededLegsToWin = value.round();
-                widget.setEngine(HalfGameEngine(settings,
-                    playerIds.map((e) => e.id.value).toList(), playerIds));
-              }),
-            )),
-        ChipsChoice<HalfChoice>.multiple(
-          value: settings.targets,
-          onChanged: (val) => setState(() {
-            settings.targets = val;
-            widget.setEngine(HalfGameEngine(settings,
-                playerIds.map((e) => e.id.value).toList(), playerIds));
-          }),
-          choiceItems: C2Choice.listFrom<HalfChoice, HalfChoice>(
-            source: [
-              HalfChoice(point: 1, hitType: HitType.ThisNumber),
-              HalfChoice(point: 2, hitType: HitType.ThisNumber),
-              HalfChoice(point: 3, hitType: HitType.ThisNumber),
-              HalfChoice(point: 4, hitType: HitType.ThisNumber),
-              HalfChoice(point: 5, hitType: HitType.ThisNumber),
-              HalfChoice(point: 6, hitType: HitType.ThisNumber),
-              HalfChoice(point: 7, hitType: HitType.ThisNumber),
-              HalfChoice(point: 8, hitType: HitType.ThisNumber),
-              HalfChoice(point: 9, hitType: HitType.ThisNumber),
-              HalfChoice(point: 10, hitType: HitType.ThisNumber),
-              HalfChoice(point: 11, hitType: HitType.ThisNumber),
-              HalfChoice(point: 12, hitType: HitType.ThisNumber),
-              HalfChoice(point: 13, hitType: HitType.ThisNumber),
-              HalfChoice(point: 14, hitType: HitType.ThisNumber),
-              HalfChoice(point: 15, hitType: HitType.ThisNumber),
-              HalfChoice(point: 16, hitType: HitType.ThisNumber),
-              HalfChoice(point: 17, hitType: HitType.ThisNumber),
-              HalfChoice(point: 18, hitType: HitType.ThisNumber),
-              HalfChoice(point: 19, hitType: HitType.ThisNumber),
-              HalfChoice(point: 20, hitType: HitType.ThisNumber),
-              HalfChoice(point: 25, hitType: HitType.ThisNumber),
-              HalfChoice(point: 0, hitType: HitType.AnyDouble),
-              HalfChoice(point: 0, hitType: HitType.AnyTriple),
-            ],
-            value: (i, v) => v,
-            label: (i, v) {
-              if (v.hitType == HitType.AnyDouble) {
-                return "D";
-              }
-              if (v.hitType == HitType.AnyTriple) {
-                return "T";
-              }
-              return "${v.point.toString()}";
-            },
-          ),
+            ),
+            GlassContainer(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("HALF-IT PARAMETERS", style: AppTheme.sectionLabel()),
+                  const SizedBox(height: 14),
+                  SpinBox(
+                    decoration: const InputDecoration(
+                      labelText: 'Starting Bank Points',
+                    ),
+                    textStyle: AppTheme.monoMetric(fontSize: 16),
+                    step: 10,
+                    min: 1,
+                    max: 1001,
+                    value: settings.startPoints.toDouble(),
+                    onChanged: (value) => setState(() {
+                      settings.startPoints = value.round();
+                      _notifyEngine();
+                    }),
+                  ),
+                  const SizedBox(height: 14),
+                  SpinBox(
+                    decoration: const InputDecoration(
+                      labelText: 'Legs Required to Win',
+                    ),
+                    textStyle: AppTheme.monoMetric(fontSize: 16),
+                    step: 1,
+                    min: 1,
+                    max: 25,
+                    value: settings.neededLegsToWin.toDouble(),
+                    onChanged: (value) => setState(() {
+                      settings.neededLegsToWin = value.round();
+                      _notifyEngine();
+                    }),
+                  ),
+                ],
+              ),
+            ),
+            GlassContainer(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("ROUND TARGET SEQUENCE", style: AppTheme.sectionLabel()),
+                  const SizedBox(height: 8),
+                  ChipsChoice<HalfChoice>.multiple(
+                    value: settings.targets,
+                    wrapped: true,
+                    padding: EdgeInsets.zero,
+                    onChanged: (val) => setState(() {
+                      settings.targets = val;
+                      _notifyEngine();
+                    }),
+                    choiceItems: C2Choice.listFrom<HalfChoice, HalfChoice>(
+                      source: [
+                        for (int p = 1; p <= 20; p++)
+                          HalfChoice(point: p, hitType: HitType.ThisNumber),
+                        HalfChoice(point: 25, hitType: HitType.ThisNumber),
+                        HalfChoice(point: 0, hitType: HitType.AnyDouble),
+                        HalfChoice(point: 0, hitType: HitType.AnyTriple),
+                      ],
+                      value: (i, v) => v,
+                      label: (i, v) {
+                        if (v.hitType == HitType.AnyDouble) return "Any D";
+                        if (v.hitType == HitType.AnyTriple) return "Any T";
+                        if (v.point == 25) return "Bull";
+                        return "${v.point}";
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        BlocBuilder<PlayersBloc, PlayersState>(
-          builder: (context, state) {
-            if (state is PlayersLoaded) {
-              return ChipsChoice<Player>.multiple(
-                value: playerIds,
-                onChanged: (val) => setState(() {
-                  playerIds = val;
-                  widget.setEngine(HalfGameEngine(settings,
-                      playerIds.map((e) => e.id.value).toList(), playerIds));
-                }),
-                choiceItems: C2Choice.listFrom<Player, Player>(
-                  source: state.players,
-                  value: (i, v) => v,
-                  label: (i, v) => v.displayName.value,
-                ),
-              );
-            }
-            return Text("Loading");
-          },
-        ),
-      ],
-    ));
+      ),
+    );
   }
 }
 
-//Cricket
+// Cricket
 class CricketGameSettingsWidget extends StatefulWidget {
   final SetEngine setEngine;
 
   const CricketGameSettingsWidget({Key? key, required this.setEngine})
-      : super(key: key);
+    : super(key: key);
+
   @override
   State<CricketGameSettingsWidget> createState() {
-    // TODO: implement createState
     return _CricketGameSettingsWidgetState();
   }
 }
 
 class _CricketGameSettingsWidgetState extends State<CricketGameSettingsWidget> {
   CricketGameEngineSettings settings = CricketGameEngineSettings(
-      startPlayer: BeginnerType.random,
-      neededToOpen: 3,
-      targets: [15, 16, 17, 18, 19, 20, 25]);
+    startPlayer: BeginnerType.random,
+    neededToOpen: 3,
+    targets: [15, 16, 17, 18, 19, 20, 25],
+  );
   List<Player> playerIds = [];
+
+  void _notifyEngine() {
+    widget.setEngine(
+      CricketGameEngine(
+        settings,
+        playerIds.map((e) => e.id.value).toList(),
+        playerIds,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Form(
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      child: Form(
         child: Column(
-      children: [
-        Padding(
-            padding: EdgeInsets.all(8),
-            child: SpinBox(
-              decoration: InputDecoration(labelText: 'neededToOpen'),
-              step: 1,
-              min: 1,
-              max: 1001,
-              value: settings.neededToOpen.toDouble(),
-              onChanged: (value) => setState(() {
-                settings.neededToOpen = value.round();
-                widget.setEngine(CricketGameEngine(settings,
-                    playerIds.map((e) => e.id.value).toList(), playerIds));
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildPlayersSelectorSection(
+              selectedPlayers: playerIds,
+              onChanged: (val) => setState(() {
+                playerIds = val;
+                _notifyEngine();
               }),
-            )),
-        ChipsChoice<int>.multiple(
-          value: settings.targets,
-          onChanged: (val) => setState(() {
-            settings.targets = val;
-            widget.setEngine(CricketGameEngine(settings,
-                playerIds.map((e) => e.id.value).toList(), playerIds));
-          }),
-          choiceItems: C2Choice.listFrom<int, int>(
-            source: [
-              1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              7,
-              8,
-              9,
-              10,
-              11,
-              12,
-              13,
-              14,
-              15,
-              16,
-              17,
-              18,
-              19,
-              20,
-              25
-            ],
-            value: (i, v) => v,
-            label: (i, v) {
-              return "${v.toString()}";
-            },
-          ),
+            ),
+            GlassContainer(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("CRICKET RULES", style: AppTheme.sectionLabel()),
+                  const SizedBox(height: 14),
+                  SpinBox(
+                    decoration: const InputDecoration(
+                      labelText: 'Hits Required to Open / Close Sector',
+                    ),
+                    textStyle: AppTheme.monoMetric(fontSize: 16),
+                    step: 1,
+                    min: 1,
+                    max: 10,
+                    value: settings.neededToOpen.toDouble(),
+                    onChanged: (value) => setState(() {
+                      settings.neededToOpen = value.round();
+                      _notifyEngine();
+                    }),
+                  ),
+                  const SizedBox(height: 18),
+                  Text("ACTIVE SECTORS", style: AppTheme.sectionLabel()),
+                  const SizedBox(height: 8),
+                  ChipsChoice<int>.multiple(
+                    value: settings.targets,
+                    wrapped: true,
+                    padding: EdgeInsets.zero,
+                    onChanged: (val) => setState(() {
+                      settings.targets = val;
+                      _notifyEngine();
+                    }),
+                    choiceItems: C2Choice.listFrom<int, int>(
+                      source: [
+                        for (int i = 1; i <= 20; i++) i,
+                        25,
+                      ],
+                      value: (i, v) => v,
+                      label: (i, v) => v == 25 ? "Bull" : "$v",
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        BlocBuilder<PlayersBloc, PlayersState>(
-          builder: (context, state) {
-            if (state is PlayersLoaded) {
-              return ChipsChoice<Player>.multiple(
-                value: playerIds,
-                onChanged: (val) => setState(() {
-                  playerIds = val;
-                  widget.setEngine(CricketGameEngine(settings,
-                      playerIds.map((e) => e.id.value).toList(), playerIds));
-                }),
-                choiceItems: C2Choice.listFrom<Player, Player>(
-                  source: state.players,
-                  value: (i, v) => v,
-                  label: (i, v) => v.displayName.value,
-                ),
-              );
-            }
-            return Text("Loading");
-          },
-        ),
-      ],
-    ));
+      ),
+    );
   }
 }
 
@@ -487,7 +627,7 @@ class CheckoutPracticeGameSettingsWidget extends StatefulWidget {
   final SetEngine setEngine;
 
   const CheckoutPracticeGameSettingsWidget({Key? key, required this.setEngine})
-      : super(key: key);
+    : super(key: key);
 
   @override
   State<CheckoutPracticeGameSettingsWidget> createState() =>
@@ -549,178 +689,193 @@ class _CheckoutPracticeGameSettingsWidgetState
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
       child: Form(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-              child: SwitchListTile(
-                title: const Text("Use Custom Target List"),
-                subtitle: const Text("Specify exact checkout targets manually"),
-                value: useCustomList,
-                onChanged: (val) {
-                  setState(() {
-                    useCustomList = val;
-                    _updateEngine();
-                  });
-                },
-              ),
+            _buildPlayersSelectorSection(
+              selectedPlayers: playerIds,
+              onChanged: (val) => setState(() {
+                playerIds = val;
+                _updateEngine();
+              }),
             ),
-            if (!useCustomList) ...[
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: SpinBox(
-                  decoration: const InputDecoration(labelText: 'Starting Score'),
-                  min: 2,
-                  max: 170,
-                  step: 1,
-                  value: startTarget.toDouble(),
-                  onChanged: (val) {
-                    setState(() {
-                      startTarget = val.round();
-                      _updateEngine();
-                    });
-                  },
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: SpinBox(
-                  decoration: const InputDecoration(labelText: 'Ending Score'),
-                  min: 2,
-                  max: 170,
-                  step: 1,
-                  value: endTarget.toDouble(),
-                  onChanged: (val) {
-                    setState(() {
-                      endTarget = val.round();
-                      _updateEngine();
-                    });
-                  },
-                ),
-              ),
-            ] else ...[
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: TextFormField(
-                  initialValue: customListText,
-                  decoration: const InputDecoration(
-                    labelText: 'Target Numbers (comma separated)',
-                    hintText: '60, 65, 70, 75, 80, 85, 90, 95, 100',
-                  ),
-                  onChanged: (val) {
-                    setState(() {
-                      customListText = val;
-                      _updateEngine();
-                    });
-                  },
-                ),
-              ),
-            ],
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-              child: SwitchListTile(
-                title: const Text("Limit Turns per Leg"),
-                subtitle: const Text("Limit players to k turns (e.g. 2 turns = 6 darts) to checkout"),
-                value: enableTurnLimit,
-                onChanged: (val) {
-                  setState(() {
-                    enableTurnLimit = val;
-                    _updateEngine();
-                  });
-                },
-              ),
-            ),
-            if (enableTurnLimit)
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: SpinBox(
-                  decoration: const InputDecoration(
-                    labelText: 'Max Turns per Leg (k visits)',
-                  ),
-                  min: 1,
-                  max: 20,
-                  step: 1,
-                  value: turnLimit.toDouble(),
-                  onChanged: (val) {
-                    setState(() {
-                      turnLimit = val.round();
-                      _updateEngine();
-                    });
-                  },
-                ),
-              ),
-            const Divider(),
-            const Padding(
-              padding: EdgeInsets.all(8.0),
-              child: Text(
-                "Starting Player per Leg",
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-            RadioListTile<BeginnerType>(
-              title: const Text("Winner starts (alternates if unawarded)"),
-              value: BeginnerType.winner,
-              groupValue: startPlayer,
-              onChanged: (val) {
-                setState(() {
-                  startPlayer = val!;
-                  _updateEngine();
-                });
-              },
-            ),
-            RadioListTile<BeginnerType>(
-              title: const Text("Alternating"),
-              value: BeginnerType.next,
-              groupValue: startPlayer,
-              onChanged: (val) {
-                setState(() {
-                  startPlayer = val!;
-                  _updateEngine();
-                });
-              },
-            ),
-            RadioListTile<BeginnerType>(
-              title: const Text("Random"),
-              value: BeginnerType.random,
-              groupValue: startPlayer,
-              onChanged: (val) {
-                setState(() {
-                  startPlayer = val!;
-                  _updateEngine();
-                });
-              },
-            ),
-            RadioListTile<BeginnerType>(
-              title: const Text("Same player"),
-              value: BeginnerType.same,
-              groupValue: startPlayer,
-              onChanged: (val) {
-                setState(() {
-                  startPlayer = val!;
-                  _updateEngine();
-                });
-              },
-            ),
-            const Divider(),
-            BlocBuilder<PlayersBloc, PlayersState>(
-              builder: (context, state) {
-                if (state is PlayersLoaded) {
-                  return ChipsChoice<Player>.multiple(
-                    value: playerIds,
-                    onChanged: (val) => setState(() {
-                      playerIds = val;
-                      _updateEngine();
-                    }),
-                    choiceItems: C2Choice.listFrom<Player, Player>(
-                      source: state.players,
-                      value: (i, v) => v,
-                      label: (i, v) => v.displayName.value,
+            GlassContainer(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("CHECKOUT PROGRESSION", style: AppTheme.sectionLabel()),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text("Use Custom Target List"),
+                    subtitle: const Text(
+                      "Specify exact checkout targets manually",
+                      style: TextStyle(fontSize: 12, color: Colors.white54),
                     ),
-                  );
-                }
-                return const Text("Loading");
-              },
+                    value: useCustomList,
+                    onChanged: (val) {
+                      setState(() {
+                        useCustomList = val;
+                        _updateEngine();
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  if (!useCustomList) ...[
+                    SpinBox(
+                      decoration: const InputDecoration(
+                        labelText: 'Starting Score',
+                      ),
+                      textStyle: AppTheme.monoMetric(fontSize: 16),
+                      min: 2,
+                      max: 170,
+                      step: 1,
+                      value: startTarget.toDouble(),
+                      onChanged: (val) {
+                        setState(() {
+                          startTarget = val.round();
+                          _updateEngine();
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    SpinBox(
+                      decoration: const InputDecoration(
+                        labelText: 'Ending Score',
+                      ),
+                      textStyle: AppTheme.monoMetric(fontSize: 16),
+                      min: 2,
+                      max: 170,
+                      step: 1,
+                      value: endTarget.toDouble(),
+                      onChanged: (val) {
+                        setState(() {
+                          endTarget = val.round();
+                          _updateEngine();
+                        });
+                      },
+                    ),
+                  ] else ...[
+                    TextFormField(
+                      initialValue: customListText,
+                      style: AppTheme.monoMetric(fontSize: 14),
+                      decoration: const InputDecoration(
+                        labelText: 'Target Numbers (comma separated)',
+                        hintText: '60, 65, 70, 75, 80, 85, 90, 95, 100',
+                      ),
+                      onChanged: (val) {
+                        setState(() {
+                          customListText = val;
+                          _updateEngine();
+                        });
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            GlassContainer(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("TURN LIMITS & ROTATION", style: AppTheme.sectionLabel()),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text("Limit Turns per Leg"),
+                    subtitle: const Text(
+                      "Limit players to k visits per target",
+                      style: TextStyle(fontSize: 12, color: Colors.white54),
+                    ),
+                    value: enableTurnLimit,
+                    onChanged: (val) {
+                      setState(() {
+                        enableTurnLimit = val;
+                        _updateEngine();
+                      });
+                    },
+                  ),
+                  if (enableTurnLimit) ...[
+                    const SizedBox(height: 8),
+                    SpinBox(
+                      decoration: const InputDecoration(
+                        labelText: 'Max Turns per Leg (k visits)',
+                      ),
+                      textStyle: AppTheme.monoMetric(fontSize: 16),
+                      min: 1,
+                      max: 20,
+                      step: 1,
+                      value: turnLimit.toDouble(),
+                      onChanged: (val) {
+                        setState(() {
+                          turnLimit = val.round();
+                          _updateEngine();
+                        });
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  const Text(
+                    "Starting Player per Leg",
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  RadioListTile<BeginnerType>(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text("Winner starts (alternates if unawarded)"),
+                    value: BeginnerType.winner,
+                    groupValue: startPlayer,
+                    onChanged: (val) {
+                      setState(() {
+                        startPlayer = val!;
+                        _updateEngine();
+                      });
+                    },
+                  ),
+                  RadioListTile<BeginnerType>(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text("Alternating"),
+                    value: BeginnerType.next,
+                    groupValue: startPlayer,
+                    onChanged: (val) {
+                      setState(() {
+                        startPlayer = val!;
+                        _updateEngine();
+                      });
+                    },
+                  ),
+                  RadioListTile<BeginnerType>(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text("Random"),
+                    value: BeginnerType.random,
+                    groupValue: startPlayer,
+                    onChanged: (val) {
+                      setState(() {
+                        startPlayer = val!;
+                        _updateEngine();
+                      });
+                    },
+                  ),
+                  RadioListTile<BeginnerType>(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text("Same player"),
+                    value: BeginnerType.same,
+                    groupValue: startPlayer,
+                    onChanged: (val) {
+                      setState(() {
+                        startPlayer = val!;
+                        _updateEngine();
+                      });
+                    },
+                  ),
+                ],
+              ),
             ),
           ],
         ),

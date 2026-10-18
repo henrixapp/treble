@@ -1,90 +1,91 @@
-import 'dart:math';
-
 import 'package:treble/model/db.dart';
 import 'package:treble/repository.dart';
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
 import 'dartboard.dart';
 
 class HeatMap extends StatefulWidget {
-  List<ThrwStats> thrwsStatistics;
-  List<Thrw> darts;
+  final List<ThrwStats> thrwsStatistics;
+  final List<Thrw> darts;
+
   HeatMap(this.thrwsStatistics, this.darts);
 
   @override
   State<StatefulWidget> createState() {
-    // TODO: implement createState
     return HeatMapState();
   }
 }
 
 class HeatMapState extends State<HeatMap> {
   @override
-  void initState() {
-    // TODO: implement initState
-  }
-
-  @override
   Widget build(BuildContext context) {
-    // TODO: implement build
-    if (this.widget.thrwsStatistics.length == 0) {
-      return Container(
-        child: Padding(
-          padding: EdgeInsets.all(10.0),
-          child: Center(child: Text("No Data")),
+    if (widget.thrwsStatistics.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.blur_circular_rounded,
+                size: 36,
+                color: Colors.white24,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                "No throw dispersion data yet",
+                style: AppTheme.sectionLabel(color: Colors.white38),
+              ),
+            ],
+          ),
         ),
       );
     }
-    var maxScore = this.widget.thrwsStatistics
+
+    final maxScore = widget.thrwsStatistics
         .reduce((curr, next) => curr.count > next.count ? curr : next)
         .count;
-    print(this.widget.thrwsStatistics);
-    Map<String, Color> mess = Map();
+
+    final Map<String, Color> mess = {};
 
     for (int i = 0; i < 20; i++) {
-      var j = order[i];
-      mess["${j}_1"] = Colors.blue.withAlpha(100);
-      mess["${j}_2"] = Colors.blue.withAlpha(100);
-      mess["${j}_3"] = Colors.blue.withAlpha(100);
+      final j = order[i];
+      mess["${j}_1"] = const Color(0xFF0EA5E9).withAlpha(40);
+      mess["${j}_2"] = const Color(0xFF0EA5E9).withAlpha(40);
+      mess["${j}_3"] = const Color(0xFF0EA5E9).withAlpha(40);
 
       if (i % 2 == 1) {
-        mess["${j}_1_b"] = Colors.black;
-        mess["${j}_2_b"] = Colors.red;
-        mess["${j}_3_b"] = Colors.red;
+        mess["${j}_1_b"] = AppTheme.boardBlack;
+        mess["${j}_2_b"] = AppTheme.boardRed.withValues(alpha: 0.7);
+        mess["${j}_3_b"] = AppTheme.boardRed.withValues(alpha: 0.7);
       } else {
-        mess["${j}_1_b"] = Colors.grey;
-        mess["${j}_2_b"] = Colors.green;
-        mess["${j}_3_b"] = Colors.green;
+        mess["${j}_1_b"] = const Color(0xFF283040);
+        mess["${j}_2_b"] = AppTheme.boardGreen.withValues(alpha: 0.7);
+        mess["${j}_3_b"] = AppTheme.boardGreen.withValues(alpha: 0.7);
       }
     }
-    // for (int i = 0; i < 21; i++) {
-    //   mess["${i}_1"] = Colors.blue;
-    //   mess["${i}_2"] = Colors.blue;
-    //   mess["${i}_3"] = Colors.blue;
-    // }
-    mess["25_1_b"] = Colors.green;
-    // mess["1_1"] = Colors.yellow;
-    mess["25_2_b"] = Colors.red;
-    mess["0_0"] = Colors.amber;
 
-    this.widget.thrwsStatistics.forEach((element) {
-      print("${element.thrw.section.value}_${element.thrw.multiplicity.value}");
+    mess["25_1_b"] = AppTheme.boardGreen;
+    mess["25_2_b"] = AppTheme.boardRed;
+    mess["0_0"] = AppTheme.accentAmber;
+
+    for (final element in widget.thrwsStatistics) {
+      final intensity = (element.count) / (maxScore + 0.1);
       mess["${element.thrw.section.value}_${element.thrw.multiplicity.value}"] =
           Color.lerp(
-            Colors.blue,
-            Colors.orange,
-            (element.count) / ((maxScore) + 0.1),
-          )!.withAlpha(100);
-    });
+            AppTheme.primaryCyan,
+            AppTheme.accentCoral,
+            intensity,
+          )!.withAlpha(170);
+    }
 
-    return Container(
-      child: Padding(
-        padding: EdgeInsets.all(10.0),
-        child: Center(
-          child: CustomPaint(
-            size: Size(300, 300),
-            foregroundPainter: LinePainter(mess, 200, this.widget.darts),
-          ),
+    return Padding(
+      padding: const EdgeInsets.all(10.0),
+      child: Center(
+        child: CustomPaint(
+          size: const Size(260, 260),
+          foregroundPainter: LinePainter(mess, 200, widget.darts),
         ),
       ),
     );

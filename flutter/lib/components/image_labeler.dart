@@ -6,11 +6,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/dartboard/dartboard_event.dart';
 import '../generated/service.pbgrpc.dart';
 import '../bloc/dartboard/dartboard_bloc.dart';
+import '../theme/app_theme.dart';
 
 class ClickableLabeler extends StatefulWidget {
   final Uint8List imageBytes;
   final CameraConfig camera_config;
   const ClickableLabeler(this.imageBytes, this.camera_config);
+
   @override
   _ClickableLabelerState createState() => _ClickableLabelerState();
 }
@@ -41,51 +43,55 @@ class _ClickableLabelerState extends State<ClickableLabeler> {
   ];
   List<Corner> _points = [];
   int? _selectedIndex;
+
   @override
   void initState() {
-    // TODO: implement initState
-    _points = this.widget.camera_config.corners;
-    print(_points);
+    super.initState();
+    _points = widget.camera_config.corners;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text("Selected Point: ${_selectedIndex ?? 'None'}"),
+        title: Text(
+          _selectedIndex != null
+              ? "Anchor #${_selectedIndex! + 1}: ${_points[_selectedIndex!].name}"
+              : "Tap board intersections (${_points.length}/${names.length})",
+        ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
-          final cameraConfig = CameraConfig(corners: this._points)
-            ..camId = this.widget.camera_config.camId;
+          final cameraConfig = CameraConfig(corners: _points)
+            ..camId = widget.camera_config.camId;
           BlocProvider.of<DartboardBloc>(
             context,
           ).add(CameraConfigured(cameraConfig));
         },
-        child: Icon(Icons.person_add),
-        backgroundColor: Colors.green,
+        icon: const Icon(Icons.save_outlined),
+        label: const Text(
+          "Save Calibration",
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        backgroundColor: AppTheme.primaryCyan,
+        foregroundColor: const Color(0xFF061018),
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final img = Image.memory(this.widget.imageBytes);
-          // 1. Determine how the image fits the screen (BoxFit.contain logic)
+          final img = Image.memory(widget.imageBytes);
           double widgetRatio = constraints.maxWidth / constraints.maxHeight;
           double imageRatio = 1280 / 720;
 
-          double drawWidth, drawHeight;
+          double drawWidth;
           if (widgetRatio > imageRatio) {
-            drawHeight = constraints.maxHeight;
+            double drawHeight = constraints.maxHeight;
             drawWidth = drawHeight * imageRatio;
           } else {
             drawWidth = constraints.maxWidth;
-            drawHeight = drawWidth / imageRatio;
           }
-          // Get the current zoom level (1.0 is no zoom, 5.0 is 5x zoom)
           double currentZoom = _controller.value.getMaxScaleOnAxis();
-          // 2. Calculate the 'File-to-Widget' scale factor
-          double fileToWidgetScale = drawWidth / (1280 ?? 1);
-          print(fileToWidgetScale);
-          print(drawWidth);
+          double fileToWidgetScale = drawWidth / 1280;
+
           return InteractiveViewer(
             transformationController: _controller,
             minScale: 0.1,
@@ -93,12 +99,9 @@ class _ClickableLabelerState extends State<ClickableLabeler> {
             child: GestureDetector(
               onTapUp: (details1) {
                 final details = _controller.toScene(details1.localPosition);
-                print(details);
-                // Convert screen tap to the coordinates of the zoomed image
                 final coord = Coordinate()
                   ..x = details.dx / fileToWidgetScale
                   ..y = details.dy / fileToWidgetScale;
-                print(coord);
                 if (_points.length >= names.length) {
                   return;
                 }
@@ -108,38 +111,26 @@ class _ClickableLabelerState extends State<ClickableLabeler> {
 
                 setState(() {
                   _points.add(corner);
-                  _selectedIndex = _points.length - 1; // Select the new point
+                  _selectedIndex = _points.length - 1;
                 });
               },
               child: Stack(
                 children: [
-                  // 1. The Base Image
                   img,
-
-                  // 2. Map through points to create clickable widgets
                   ..._points.asMap().entries.map((entry) {
                     int idx = entry.key;
-                    // We divide the delta by the scale so the point doesn't "fly away" when zoomed in
-                    double scale = _controller.value.getMaxScaleOnAxis();
-                    print("SCALE $scale");
+                    final isSelected = _selectedIndex == idx;
                     return Positioned(
                       left:
                           entry.value.imageCoord.x * fileToWidgetScale -
-                          20 / currentZoom, // Center the 40px hit area
+                          20 / currentZoom,
                       top:
                           entry.value.imageCoord.y * fileToWidgetScale -
                           20 / currentZoom,
                       child: GestureDetector(
-                        // Update position as the finger moves
                         onPanUpdate: (details) {
                           setState(() {
-                            // 1. Get the current scale of the InteractiveViewer
-                            // We divide the delta by the scale so the point doesn't "fly away" when zoomed in
-                            double scale =
-                                //_controller.value.getMaxScaleOnAxis() *
-                                fileToWidgetScale;
-
-                            // 2. Update the point by adding the relative movement (delta)
+                            double scale = fileToWidgetScale;
                             _points[idx].imageCoord.x +=
                                 (details.delta.dx / scale);
                             _points[idx].imageCoord.y +=
@@ -154,19 +145,25 @@ class _ClickableLabelerState extends State<ClickableLabeler> {
                           width: 40 / currentZoom,
                           height: 40 / currentZoom,
                           decoration: BoxDecoration(
-                            color: _selectedIndex == idx
-                                ? Colors.yellow
-                                : Colors.red,
+                            color: isSelected
+                                ? AppTheme.primaryCyan.withValues(alpha: 0.85)
+                                : AppTheme.accentCoral.withValues(alpha: 0.85),
                             shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                            boxShadow: [
-                              BoxShadow(blurRadius: 4, color: Colors.black26),
+                            border: Border.all(color: Colors.white, width: 1.5),
+                            boxShadow: const [
+                              BoxShadow(blurRadius: 6, color: Colors.black54),
                             ],
                           ),
                           child: Center(
                             child: Text(
-                              "${entry.value.name.split("side")[1]}",
-                              style: new TextStyle(fontSize: 8.0),
+                              entry.value.name.split("side").last,
+                              style: TextStyle(
+                                fontSize: 8.0,
+                                fontWeight: FontWeight.w800,
+                                color: isSelected
+                                    ? const Color(0xFF061018)
+                                    : Colors.white,
+                              ),
                             ),
                           ),
                         ),
@@ -185,24 +182,50 @@ class _ClickableLabelerState extends State<ClickableLabeler> {
   void _showLabelPicker(int index) {
     showModalBottomSheet(
       context: context,
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(title: Text("Label Point #$index")),
-          ListTile(
-            leading: Icon(Icons.label, color: Colors.blue),
-            title: Text("Assign 'Engine Part'"),
-            onTap: () => Navigator.pop(context),
+      backgroundColor: AppTheme.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: AppTheme.borderSubtle),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(
+                  "Calibration Anchor #${index + 1}",
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  _points[index].name,
+                  style: AppTheme.monoMetric(
+                    fontSize: 12,
+                    color: AppTheme.primaryCyan,
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppTheme.accentCoral,
+                ),
+                title: const Text(
+                  "Remove Anchor Point",
+                  style: TextStyle(color: AppTheme.accentCoral),
+                ),
+                onTap: () {
+                  setState(() {
+                    _points.removeAt(index);
+                    _selectedIndex = null;
+                  });
+                  Navigator.pop(context);
+                },
+              ),
+            ],
           ),
-          ListTile(
-            leading: Icon(Icons.delete, color: Colors.red),
-            title: Text("Remove Point"),
-            onTap: () {
-              setState(() => _points.removeAt(index));
-              Navigator.pop(context);
-            },
-          ),
-        ],
+        ),
       ),
     );
   }

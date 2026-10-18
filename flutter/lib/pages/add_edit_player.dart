@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:treble/components/glass_container.dart';
 import 'package:treble/model/db.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,9 +8,10 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../main.dart';
+import '../theme/app_theme.dart';
 
-typedef PlayerOnSaveCallback = Function(
-    int? playerId, String name, String avatarLink);
+typedef PlayerOnSaveCallback =
+    Function(int? playerId, String name, String avatarLink);
 
 class PlayerAddEditScreenArguments {
   final int playerId;
@@ -33,160 +35,195 @@ class PlayerAddEditScreen extends StatefulWidget {
 }
 
 class _PlayerAddEditScreenState extends State<PlayerAddEditScreen> {
-  String? _description;
   String? _name;
   static final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   String _avatarLink = "start";
 
-  bool? _isMe;
   bool get isEditing => widget.isEditing;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.player != null) {
+      _name = widget.player!.displayName.value;
+    }
+  }
+
+  Future<void> _pickAvatar() async {
+    final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (image == null) return;
+    final dir = await getApplicationDocumentsDirectory();
+    final filename = "player_${image.hashCode}";
+    await image.saveTo(p.join(dir.path, filename));
+    setState(() {
+      _avatarLink = filename;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final PlayerAddEditScreenArguments? args = ModalRoute.of(context)!
-        .settings
-        .arguments as PlayerAddEditScreenArguments?;
-    final textTheme = Theme.of(context).textTheme;
+    final PlayerAddEditScreenArguments? args =
+        ModalRoute.of(context)!.settings.arguments
+            as PlayerAddEditScreenArguments?;
     final String initial = initials();
     if (widget.player != null && _avatarLink == "start") {
-      print(widget.player!.avatarLink.value);
       _avatarLink = widget.player!.avatarLink.value;
     }
     if (_avatarLink == "start") {
       _avatarLink = "";
     }
-    //else _avatarLink ="";
+
+    final hasAvatar = _avatarLink.isNotEmpty && appDataPath != null;
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(isEditing ? 'Bearbeiten' : 'Hinzufügen'),
+        title: Text(isEditing ? 'Edit Player Profile' : 'New Player Profile'),
       ),
-      body: Padding(
-        padding: EdgeInsets.all(16.0),
-        child: Form(
-            key: _formKey,
-            child: ListView(
-              children: [
-                Align(
-                    alignment: Alignment.topCenter,
-                    child: _avatarLink == ""
-                        ? CircleAvatar(
-                            radius: 120,
-                            foregroundColor:
-                                Theme.of(context).colorScheme.onPrimary,
-                            backgroundColor:
-                                Theme.of(context).colorScheme.primary,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: <Widget>[
-                                Align(
-                                    child: Text(initial,
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 64,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onPrimary)),
-                                    alignment: Alignment.center),
-                                TextButton(
-                                    onPressed: () async {
-                                      var image = await ImagePicker().pickImage(
-                                          source: ImageSource.gallery);
-                                      if (image == null) return;
-                                      image.saveTo(p.join(
-                                          (await getApplicationDocumentsDirectory())
-                                              .path,
-                                          "player_" +
-                                              image.hashCode.toString()));
-                                      setState(() {
-                                        _avatarLink = "player_" +
-                                            image.hashCode.toString();
-                                      });
-                                    },
-                                    child: Text("Drücke um Photo auszuwählen",
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onPrimary)))
-                              ],
-                            ))
-                        : CircleAvatar(
-                            radius: 120,
-                            backgroundImage: FileImage(
-                                File(p.join(appDataPath, _avatarLink))),
-                            backgroundColor: Colors.transparent,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: <Widget>[
-                                TextButton(
-                                    onPressed: () async {
-                                      var image = await ImagePicker().pickImage(
-                                          source: ImageSource.gallery);
-                                      if (image == null) return;
-                                      image.saveTo(p.join(
-                                          (await getApplicationDocumentsDirectory())
-                                              .path,
-                                          "player_" +
-                                              image.hashCode.toString()));
-                                      setState(() {
-                                        _avatarLink = "player_" +
-                                            image.hashCode.toString();
-                                      });
-                                    },
-                                    child: Text("Drücke um Photo auszuwählen",
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onPrimary))),
-                                TextButton(
-                                    onPressed: () async {
-                                      setState(() {
-                                        _avatarLink =
-                                            ""; //BUG(henrik):deleteImage
-                                      });
-                                    },
-                                    child: Text("Drücke um Photo zu entfernen",
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onPrimary)))
-                              ],
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20.0),
+            child: GlassContainer(
+              padding: const EdgeInsets.all(24.0),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: GestureDetector(
+                        onTap: _pickAvatar,
+                        child: Container(
+                          width: 120,
+                          height: 120,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryCyan.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(32),
+                            border: Border.all(
+                              color: AppTheme.primaryCyan.withValues(
+                                alpha: 0.45,
+                              ),
+                              width: 2,
                             ),
-                          )),
-                TextFormField(
-                  initialValue:
-                      isEditing ? widget.player?.displayName.value : '',
-                  autofocus: !isEditing,
-                  style: textTheme.displayLarge,
-                  decoration: InputDecoration(
-                    hintText: 'Name',
-                  ),
-                  validator: (val) {
-                    return val!.trim().isEmpty ? 'Braucht einen Namen.' : null;
-                  },
-                  onChanged: (value) => setState(() => _name = value),
-                  onSaved: (value) => setState(() => _name = value),
+                            image: hasAvatar
+                                ? DecorationImage(
+                                    image: FileImage(
+                                      File(p.join(appDataPath, _avatarLink)),
+                                    ),
+                                    fit: BoxFit.cover,
+                                  )
+                                : null,
+                          ),
+                          child: !hasAvatar
+                              ? Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      initial.isEmpty ? "?" : initial,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 38,
+                                        color: AppTheme.primaryCyan,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    const Icon(
+                                      Icons.camera_alt_outlined,
+                                      size: 16,
+                                      color: Colors.white54,
+                                    ),
+                                  ],
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        TextButton.icon(
+                          onPressed: _pickAvatar,
+                          icon: const Icon(
+                            Icons.photo_library_outlined,
+                            size: 16,
+                          ),
+                          label: const Text("Choose Photo"),
+                        ),
+                        if (_avatarLink.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () {
+                              setState(() {
+                                _avatarLink = "";
+                              });
+                            },
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 16,
+                              color: AppTheme.accentCoral,
+                            ),
+                            label: const Text(
+                              "Remove",
+                              style: TextStyle(color: AppTheme.accentCoral),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    Text("PLAYER DETAILS", style: AppTheme.sectionLabel()),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      initialValue: isEditing
+                          ? widget.player?.displayName.value
+                          : '',
+                      autofocus: !isEditing,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Display Name',
+                        hintText: 'e.g., Player 1',
+                        prefixIcon: Icon(Icons.badge_outlined),
+                      ),
+                      validator: (val) {
+                        return val == null || val.trim().isEmpty
+                            ? 'Please enter a player name.'
+                            : null;
+                      },
+                      onChanged: (value) => setState(() => _name = value),
+                      onSaved: (value) => setState(() => _name = value),
+                    ),
+                    const SizedBox(height: 24),
+                    ElevatedButton.icon(
+                      icon: Icon(
+                        isEditing ? Icons.check_rounded : Icons.add_rounded,
+                      ),
+                      label: Text(
+                        isEditing ? 'Save Changes' : 'Create Player',
+                      ),
+                      onPressed: () {
+                        if (_formKey.currentState!.validate()) {
+                          _formKey.currentState!.save();
+                          widget.onSave(
+                            args?.playerId,
+                            _name ?? "",
+                            _avatarLink,
+                          );
+                          Navigator.pop(context);
+                        }
+                      },
+                    ),
+                  ],
                 ),
-              ],
-            )),
-      ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: isEditing ? 'Bearbeitung abschließen' : 'Hinzufügen',
-        child: Icon(isEditing ? Icons.check : Icons.add),
-        onPressed: () {
-          if (_formKey.currentState!.validate()) {
-            _formKey.currentState!.save();
-            widget.onSave(args?.playerId, _name ?? "", _avatarLink);
-            Navigator.pop(context);
-          }
-        },
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

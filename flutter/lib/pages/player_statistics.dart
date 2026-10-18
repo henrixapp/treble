@@ -4,6 +4,7 @@ import 'package:treble/model/db.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../components/glass_container.dart';
+import '../theme/app_theme.dart';
 
 typedef PlayerOnSaveCallback =
     Function(int playerId, String name, String avatarLink);
@@ -26,9 +27,6 @@ class PlayerStatistics extends StatefulWidget {
 }
 
 class _PlayerStatisticsState extends State<PlayerStatistics> {
-  String? _name;
-  static final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-
   int _selectedLimit = 0; // 0 means all time
   int? _selectedLegStart = 501;
   int? _selectedInType = 0;
@@ -37,27 +35,24 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
   String _avatarLink = "start";
 
   bool get isEditing => widget.isEditing;
-  @override
-  void initState() {
-    super.initState();
-  }
 
-  // Filter and compute stats
   Map<String, double> computeStats(List<dynamic> rawStats) {
     var matchStats = rawStats.cast<DMatchStatistic>();
     if (matchStats.isEmpty) return {};
 
     var filtered = matchStats.where((s) {
-      if (_selectedLegStart != null && s.legStart != _selectedLegStart)
+      if (_selectedLegStart != null && s.legStart != _selectedLegStart) {
         return false;
+      }
       if (_selectedInType != null && s.inType != _selectedInType) return false;
-      if (_selectedOutType != null && s.outType != _selectedOutType)
+      if (_selectedOutType != null && s.outType != _selectedOutType) {
         return false;
+      }
       return true;
     }).toList();
 
     if (_selectedLimit > 0) {
-      filtered = matchStats.take(_selectedLimit).toList();
+      filtered = filtered.take(_selectedLimit).toList();
     }
 
     if (filtered.isEmpty) return {};
@@ -90,41 +85,47 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
       "plus120": sum120.toDouble(),
       "plus140": sum140.toDouble(),
       "plus180": sum180.toDouble(),
+      "count": count.toDouble(),
     };
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.player != null && _avatarLink == "start")
+    if (widget.player != null && _avatarLink == "start") {
       _avatarLink = widget.player!.avatarLink.value;
+    }
     if (_avatarLink == "start") {
       _avatarLink = "";
     }
-    //else _avatarLink ="";
+
     return Scaffold(
-      appBar: AppBar(title: Text(widget.player!.displayName.value)),
-      body: BlocBuilder<PlayersStatBloc, PlayersStat>(
-        builder: (context, state) {
-          if (state is PlayersStatisticsState) {
-            var stats = computeStats(state.matchStats);
-            return ListView(
-              padding: const EdgeInsets.all(12.0),
-              children: [
-                ExpansionTile(
-                  title: Text(
-                    "Refine Statistics",
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+      appBar: AppBar(
+        title: Text(widget.player?.displayName.value ?? "Player Analytics"),
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 840),
+          child: BlocBuilder<PlayersStatBloc, PlayersStat>(
+            builder: (context, state) {
+              if (state is PlayersStatisticsState) {
+                var stats = computeStats(state.matchStats);
+                return ListView(
+                  padding: const EdgeInsets.all(14.0),
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    // Inline Filter Bar
+                    GlassContainer(
+                      padding: const EdgeInsets.all(16),
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          Text("FILTER TELEMETRY", style: AppTheme.sectionLabel()),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
                             children: [
-                              Text("Timeframe:"),
-                              DropdownButton<int>(
+                              _buildFilterDropdown<int>(
+                                label: "Sample",
                                 value: _selectedLimit,
                                 items: const [
                                   DropdownMenuItem(
@@ -133,31 +134,23 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
                                   ),
                                   DropdownMenuItem(
                                     value: 10,
-                                    child: Text("Last 10 Matches"),
+                                    child: Text("Last 10"),
                                   ),
                                   DropdownMenuItem(
                                     value: 5,
-                                    child: Text("Last 5 Matches"),
+                                    child: Text("Last 5"),
                                   ),
                                 ],
-                                onChanged: (val) {
-                                  setState(() {
-                                    _selectedLimit = val ?? 0;
-                                  });
-                                },
+                                onChanged: (v) =>
+                                    setState(() => _selectedLimit = v ?? 0),
                               ),
-                            ],
-                          ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text("Start Score:"),
-                              DropdownButton<int?>(
+                              _buildFilterDropdown<int?>(
+                                label: "Format",
                                 value: _selectedLegStart,
                                 items: const [
                                   DropdownMenuItem(
                                     value: null,
-                                    child: Text("Any"),
+                                    child: Text("All X01"),
                                   ),
                                   DropdownMenuItem(
                                     value: 301,
@@ -172,242 +165,319 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
                                     child: Text("701"),
                                   ),
                                 ],
-                                onChanged: (val) {
-                                  setState(() {
-                                    _selectedLegStart = val;
-                                  });
-                                },
+                                onChanged: (v) =>
+                                    setState(() => _selectedLegStart = v),
                               ),
-                            ],
-                          ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text("In Mode:"),
-                              DropdownButton<int?>(
+                              _buildFilterDropdown<int?>(
+                                label: "In",
                                 value: _selectedInType,
                                 items: const [
                                   DropdownMenuItem(
                                     value: null,
-                                    child: Text("Any"),
+                                    child: Text("Any In"),
                                   ),
                                   DropdownMenuItem(
                                     value: 0,
-                                    child: Text("Single"),
+                                    child: Text("Single In"),
                                   ),
                                   DropdownMenuItem(
                                     value: 1,
-                                    child: Text("Double"),
+                                    child: Text("Double In"),
                                   ),
                                   DropdownMenuItem(
                                     value: 2,
-                                    child: Text("Master"),
+                                    child: Text("Master In"),
                                   ),
                                 ],
-                                onChanged: (val) {
-                                  setState(() {
-                                    _selectedInType = val;
-                                  });
-                                },
+                                onChanged: (v) =>
+                                    setState(() => _selectedInType = v),
                               ),
-                            ],
-                          ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text("Out Mode:"),
-                              DropdownButton<int?>(
+                              _buildFilterDropdown<int?>(
+                                label: "Out",
                                 value: _selectedOutType,
                                 items: const [
                                   DropdownMenuItem(
                                     value: null,
-                                    child: Text("Any"),
+                                    child: Text("Any Out"),
                                   ),
                                   DropdownMenuItem(
                                     value: 0,
-                                    child: Text("Single"),
+                                    child: Text("Single Out"),
                                   ),
                                   DropdownMenuItem(
                                     value: 1,
-                                    child: Text("Double"),
+                                    child: Text("Double Out"),
                                   ),
                                   DropdownMenuItem(
                                     value: 2,
-                                    child: Text("Master"),
+                                    child: Text("Master Out"),
                                   ),
                                 ],
-                                onChanged: (val) {
-                                  setState(() {
-                                    _selectedOutType = val;
-                                  });
-                                },
+                                onChanged: (v) =>
+                                    setState(() => _selectedOutType = v),
                               ),
                             ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    if (stats.isNotEmpty)
+                      GlassContainer(
+                        padding: const EdgeInsets.all(20.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  "PERFORMANCE SUMMARY",
+                                  style: AppTheme.sectionLabel(),
+                                ),
+                                Text(
+                                  "${stats["count"]!.toInt()} matches analyzed",
+                                  style: AppTheme.monoMetric(
+                                    fontSize: 12,
+                                    color: AppTheme.primaryCyan,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                              children: [
+                                _buildStatItem(
+                                  "3-Dart Avg",
+                                  stats["average"]!.toStringAsFixed(2),
+                                  Icons.analytics_outlined,
+                                  AppTheme.primaryCyan,
+                                ),
+                                _buildStatItem(
+                                  "First 9 Avg",
+                                  stats["firstNine"]!.toStringAsFixed(2),
+                                  Icons.filter_9_rounded,
+                                  AppTheme.accentEmerald,
+                                ),
+                                _buildStatItem(
+                                  "Checkout",
+                                  "${stats["checkout"]!.toStringAsFixed(1)}%",
+                                  Icons.adjust_rounded,
+                                  AppTheme.accentAmber,
+                                ),
+                              ],
+                            ),
+                            const Divider(height: 36),
+                            Text(
+                              "HIGH-SCORING VISITS",
+                              style: AppTheme.sectionLabel(),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 10.0,
+                              runSpacing: 10.0,
+                              alignment: WrapAlignment.center,
+                              children: [
+                                _buildMiniStat("60+", stats["plus60"]!.toInt()),
+                                _buildMiniStat("80+", stats["plus80"]!.toInt()),
+                                _buildMiniStat(
+                                  "100+",
+                                  stats["plus100"]!.toInt(),
+                                  highlight: true,
+                                ),
+                                _buildMiniStat(
+                                  "120+",
+                                  stats["plus120"]!.toInt(),
+                                  highlight: true,
+                                ),
+                                _buildMiniStat(
+                                  "140+",
+                                  stats["plus140"]!.toInt(),
+                                  highlight: true,
+                                ),
+                                _buildMiniStat(
+                                  "180",
+                                  stats["plus180"]!.toInt(),
+                                  isGold: true,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      GlassContainer(
+                        padding: const EdgeInsets.all(28.0),
+                        child: Column(
+                          children: [
+                            const Icon(
+                              Icons.filter_alt_off_outlined,
+                              size: 36,
+                              color: Colors.white38,
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              "No records match these filters",
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              "Try selecting 'All X01' or 'Any Out' above to view all recorded matches.",
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Colors.white54,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                    GlassContainer(
+                      padding: const EdgeInsets.all(20.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "THROW DISPERSION HEATMAP",
+                            style: AppTheme.sectionLabel(),
+                          ),
+                          const SizedBox(height: 8),
+                          Center(
+                            child: HeatMap(
+                              state.thrwsStatistics,
+                              state.thrownDarts,
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ],
-                ),
-                SizedBox(height: 10),
-                if (stats.isNotEmpty)
-                  GlassContainer(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              _buildStatItem(
-                                "Average",
-                                stats["average"]!.toStringAsFixed(2),
-                                Icons.speed,
-                              ),
-                              _buildStatItem(
-                                "First 9",
-                                stats["firstNine"]!.toStringAsFixed(2),
-                                Icons.filter_9,
-                              ),
-                              _buildStatItem(
-                                "Checkout",
-                                "${stats["checkout"]!.toStringAsFixed(1)}%",
-                                Icons.point_of_sale,
-                              ),
-                            ],
-                          ),
-                          Divider(height: 32, color: Colors.white24),
-                          Wrap(
-                            spacing: 12.0,
-                            runSpacing: 12.0,
-                            alignment: WrapAlignment.center,
-                            children: [
-                              _buildMiniStat(
-                                "60+",
-                                stats["plus60"]!.toInt(),
-                                Icons.score,
-                              ),
-                              _buildMiniStat(
-                                "80+",
-                                stats["plus80"]!.toInt(),
-                                Icons.score,
-                              ),
-                              _buildMiniStat(
-                                "100+",
-                                stats["plus100"]!.toInt(),
-                                Icons.star_border,
-                              ),
-                              _buildMiniStat(
-                                "120+",
-                                stats["plus120"]!.toInt(),
-                                Icons.star_border,
-                              ),
-                              _buildMiniStat(
-                                "140+",
-                                stats["plus140"]!.toInt(),
-                                Icons.star_half,
-                              ),
-                              _buildMiniStat(
-                                "180",
-                                stats["plus180"]!.toInt(),
-                                Icons.star,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  const Padding(
-                    padding: EdgeInsets.all(16.0),
-                    child: Center(
-                      child: Text("No records match this timeframe."),
-                    ),
-                  ),
-                SizedBox(height: 16),
-                Text(
-                  state.player.displayName.value,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                SizedBox(height: 10),
-                GlassContainer(
-                  child: Padding(
-                    padding: EdgeInsets.all(10.0),
-                    child: Center(
-                      child: HeatMap(state.thrwsStatistics, state.thrownDarts),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          }
-          return Center(child: CircularProgressIndicator());
-        },
+                );
+              }
+              return const Center(child: CircularProgressIndicator());
+            },
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildStatItem(String title, String value, IconData icon) {
+  Widget _buildFilterDropdown<T>({
+    required String label,
+    required T value,
+    required List<DropdownMenuItem<T>> items,
+    required ValueChanged<T?> onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.borderSubtle),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          isDense: true,
+          dropdownColor: AppTheme.surfaceElevated,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+          items: items,
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatItem(
+    String title,
+    String value,
+    IconData icon,
+    Color accentColor,
+  ) {
     return Column(
       children: [
-        Icon(icon, color: Theme.of(context).colorScheme.primary, size: 28),
-        SizedBox(height: 8),
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: accentColor.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: accentColor, size: 20),
+        ),
+        const SizedBox(height: 10),
         Text(
           value,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
+          style: AppTheme.scoreDisplay(fontSize: 24, color: Colors.white),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 12,
+            color: Colors.white60,
+            fontWeight: FontWeight.w500,
           ),
         ),
-        Text(title, style: TextStyle(fontSize: 12, color: Colors.white70)),
       ],
     );
   }
 
-  Widget _buildMiniStat(String title, int count, IconData icon) {
+  Widget _buildMiniStat(
+    String title,
+    int count, {
+    bool highlight = false,
+    bool isGold = false,
+  }) {
+    final color = isGold
+        ? AppTheme.accentAmber
+        : (highlight ? AppTheme.primaryCyan : Colors.white70);
+
     return Container(
-      width: 80,
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      width: 92,
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
       decoration: BoxDecoration(
-        color: Colors.white10,
-        borderRadius: BorderRadius.circular(8),
+        color: isGold
+            ? AppTheme.accentAmber.withValues(alpha: 0.12)
+            : Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isGold
+              ? AppTheme.accentAmber.withValues(alpha: 0.4)
+              : AppTheme.borderSubtle,
+        ),
       ),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 14,
-                color: Theme.of(context).colorScheme.secondary,
-              ),
-              SizedBox(width: 4),
-              Text(
-                title,
-                style: TextStyle(fontSize: 12, color: Colors.white70),
-              ),
-            ],
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
           ),
-          SizedBox(height: 4),
+          const SizedBox(height: 4),
           Text(
             count.toString(),
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: AppTheme.monoMetric(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
           ),
         ],
       ),
     );
-  }
-
-  String initials() {
-    if (_name == null) return "";
-    return _name!.split(" ").map((p) {
-      if (p.isEmpty) {
-        return "";
-      }
-      return p[0].toUpperCase();
-    }).join();
   }
 }

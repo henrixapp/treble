@@ -6,8 +6,10 @@ import '../../bloc/remote/remote_auth_state.dart';
 import '../../bloc/remote/remote_lobby_bloc.dart';
 import '../../bloc/remote/remote_lobby_event.dart';
 import '../../bloc/remote/remote_lobby_state.dart';
-import '../../generated/remote_game.pb.dart';
+import '../../components/glass_container.dart';
 import '../../components/remote_server_settings_dialog.dart';
+import '../../generated/remote_game.pb.dart';
+import '../../theme/app_theme.dart';
 import 'remote_match_page.dart';
 
 class RemoteLobbyPage extends StatefulWidget {
@@ -17,7 +19,8 @@ class RemoteLobbyPage extends StatefulWidget {
   State<RemoteLobbyPage> createState() => _RemoteLobbyPageState();
 }
 
-class _RemoteLobbyPageState extends State<RemoteLobbyPage> with SingleTickerProviderStateMixin {
+class _RemoteLobbyPageState extends State<RemoteLobbyPage>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final _matchCodeController = TextEditingController();
 
@@ -26,16 +29,23 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage> with SingleTickerProv
   InOutRule _outRule = InOutRule.DOUBLE;
   int _legsToWin = 3;
 
-  // Dynamic Cricket config (full parity with Flutter cricket engine)
+  // Dynamic Cricket config
   GameType _gameType = GameType.GAME_TYPE_X01;
   List<int> _cricketTargets = [15, 16, 17, 18, 19, 20, 25];
   int _cricketNeededToOpen = 3;
-  StartPlayerRule _startPlayerRule = StartPlayerRule.RANDOM;
+  final StartPlayerRule _startPlayerRule = StartPlayerRule.RANDOM;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _matchCodeController.dispose();
+    super.dispose();
   }
 
   @override
@@ -45,7 +55,7 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage> with SingleTickerProv
         title: const Text('Remote Match Lobby'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.settings),
+            icon: const Icon(Icons.tune_rounded),
             tooltip: 'Server Settings',
             onPressed: () => RemoteServerSettingsDialog.show(context),
           ),
@@ -53,50 +63,56 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage> with SingleTickerProv
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
-            Tab(text: 'Create Match', icon: Icon(Icons.add_circle_outline)),
-            Tab(text: 'Join Match', icon: Icon(Icons.login)),
+            Tab(text: 'Host Room', icon: Icon(Icons.add_circle_outline)),
+            Tab(text: 'Join Room', icon: Icon(Icons.tag_rounded)),
           ],
         ),
       ),
-      body: BlocConsumer<RemoteLobbyBloc, RemoteLobbyState>(
-        listener: (context, state) {
-          if (state is RemoteLobbyError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(state.message), backgroundColor: Colors.red),
-            );
-          } else if (state is RemoteLobbyActive && state.lobby.gameStarted) {
-            final authState = context.read<RemoteAuthBloc>().state;
-            final myPlayerId = authState is RemoteAuthenticated
-                ? authState.profile.playerId
-                : '';
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => RemoteMatchPage(
-                  matchId: state.lobby.matchCode,
-                  myPlayerId: myPlayerId,
-                  config: state.lobby.config,
-                ),
-              ),
-            );
-          }
-        },
-        builder: (context, state) {
-          if (state is RemoteLobbyLoading) {
-            return const Center(child: CircularProgressIndicator());
-          }
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: BlocConsumer<RemoteLobbyBloc, RemoteLobbyState>(
+            listener: (context, state) {
+              if (state is RemoteLobbyError) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(state.message),
+                    backgroundColor: AppTheme.accentCoral,
+                  ),
+                );
+              } else if (state is RemoteLobbyActive &&
+                  state.lobby.gameStarted) {
+                final authState = context.read<RemoteAuthBloc>().state;
+                final myPlayerId = authState is RemoteAuthenticated
+                    ? authState.profile.playerId
+                    : '';
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => RemoteMatchPage(
+                      matchId: state.lobby.matchCode,
+                      myPlayerId: myPlayerId,
+                      config: state.lobby.config,
+                    ),
+                  ),
+                );
+              }
+            },
+            builder: (context, state) {
+              if (state is RemoteLobbyLoading) {
+                return const Center(child: CircularProgressIndicator());
+              }
 
-          if (state is RemoteLobbyActive) {
-            return _buildActiveLobbyView(state.lobby);
-          }
+              if (state is RemoteLobbyActive) {
+                return _buildActiveLobbyView(state.lobby);
+              }
 
-          return TabBarView(
-            controller: _tabController,
-            children: [
-              _buildCreateTab(),
-              _buildJoinTab(),
-            ],
-          );
-        },
+              return TabBarView(
+                controller: _tabController,
+                children: [_buildCreateTab(), _buildJoinTab()],
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -104,151 +120,218 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage> with SingleTickerProv
   Widget _buildCreateTab() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SegmentedButton<GameType>(
-            segments: const [
-              ButtonSegment(value: GameType.GAME_TYPE_X01, label: Text('X01 (501/301)')),
-              ButtonSegment(value: GameType.GAME_TYPE_CRICKET, label: Text('Cricket')),
-            ],
-            selected: {_gameType},
-            onSelectionChanged: (set) => setState(() => _gameType = set.first),
-          ),
-          const SizedBox(height: 16),
-          if (_gameType == GameType.GAME_TYPE_X01) ...[
-            DropdownButtonFormField<int>(
-              initialValue: _startingScore,
-              decoration: const InputDecoration(labelText: 'Starting Score', border: OutlineInputBorder()),
-              items: const [
-                DropdownMenuItem(value: 301, child: Text('301')),
-                DropdownMenuItem(value: 501, child: Text('501')),
-                DropdownMenuItem(value: 701, child: Text('701')),
-              ],
-              onChanged: (v) => setState(() => _startingScore = v ?? 501),
-            ),
+      child: GlassContainer(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text("GAME FORMAT", style: AppTheme.sectionLabel()),
             const SizedBox(height: 12),
-            DropdownButtonFormField<InOutRule>(
-              initialValue: _outRule,
-              decoration: const InputDecoration(labelText: 'Out Rule', border: OutlineInputBorder()),
-              items: const [
-                DropdownMenuItem(value: InOutRule.SINGLE, child: Text('Single Out')),
-                DropdownMenuItem(value: InOutRule.DOUBLE, child: Text('Double Out (Standard)')),
-                DropdownMenuItem(value: InOutRule.MASTER, child: Text('Master Out (Double/Treble)')),
+            SegmentedButton<GameType>(
+              segments: const [
+                ButtonSegment(
+                  value: GameType.GAME_TYPE_X01,
+                  label: Text('X01 (501 / 301)'),
+                ),
+                ButtonSegment(
+                  value: GameType.GAME_TYPE_CRICKET,
+                  label: Text('Cricket'),
+                ),
               ],
-              onChanged: (v) => setState(() => _outRule = v ?? InOutRule.DOUBLE),
+              selected: {_gameType},
+              onSelectionChanged: (set) =>
+                  setState(() => _gameType = set.first),
             ),
-          ] else ...[
-            Text('Target Sectors', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 4),
-            ChipsChoice<int>.multiple(
-              value: _cricketTargets,
-              onChanged: (val) => setState(() => _cricketTargets = val),
-              choiceItems: C2Choice.listFrom<int, int>(
-                source: [
-                  1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
-                  11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 25
+            const SizedBox(height: 20),
+            if (_gameType == GameType.GAME_TYPE_X01) ...[
+              DropdownButtonFormField<int>(
+                initialValue: _startingScore,
+                dropdownColor: AppTheme.surfaceElevated,
+                decoration: const InputDecoration(labelText: 'Starting Score'),
+                items: const [
+                  DropdownMenuItem(value: 301, child: Text('301')),
+                  DropdownMenuItem(value: 501, child: Text('501')),
+                  DropdownMenuItem(value: 701, child: Text('701')),
                 ],
-                value: (i, v) => v,
-                label: (i, v) => v == 25 ? 'Bull' : v.toString(),
+                onChanged: (v) => setState(() => _startingScore = v ?? 501),
               ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Hits needed to open/close: $_cricketNeededToOpen',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<InOutRule>(
+                initialValue: _outRule,
+                dropdownColor: AppTheme.surfaceElevated,
+                decoration: const InputDecoration(labelText: 'Checkout Rule'),
+                items: const [
+                  DropdownMenuItem(
+                    value: InOutRule.SINGLE,
+                    child: Text('Single Out'),
                   ),
+                  DropdownMenuItem(
+                    value: InOutRule.DOUBLE,
+                    child: Text('Double Out (Standard)'),
+                  ),
+                  DropdownMenuItem(
+                    value: InOutRule.MASTER,
+                    child: Text('Master Out (Double / Treble)'),
+                  ),
+                ],
+                onChanged: (v) =>
+                    setState(() => _outRule = v ?? InOutRule.DOUBLE),
+              ),
+            ] else ...[
+              Text('TARGET SECTORS', style: AppTheme.sectionLabel()),
+              const SizedBox(height: 8),
+              ChipsChoice<int>.multiple(
+                value: _cricketTargets,
+                wrapped: true,
+                padding: EdgeInsets.zero,
+                onChanged: (val) => setState(() => _cricketTargets = val),
+                choiceItems: C2Choice.listFrom<int, int>(
+                  source: [for (int i = 1; i <= 20; i++) i, 25],
+                  value: (i, v) => v,
+                  label: (i, v) => v == 25 ? 'Bull' : v.toString(),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.remove_circle_outline),
-                  onPressed: _cricketNeededToOpen > 1
-                      ? () => setState(() => _cricketNeededToOpen--)
-                      : null,
-                ),
-                Text('$_cricketNeededToOpen', style: const TextStyle(fontSize: 18)),
-                IconButton(
-                  icon: const Icon(Icons.add_circle_outline),
-                  onPressed: () => setState(() => _cricketNeededToOpen++),
-                ),
-              ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Hits required to open / close sector',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.remove_circle_outline),
+                    onPressed: _cricketNeededToOpen > 1
+                        ? () => setState(() => _cricketNeededToOpen--)
+                        : null,
+                  ),
+                  Text(
+                    '$_cricketNeededToOpen',
+                    style: AppTheme.monoMetric(fontSize: 18),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.add_circle_outline),
+                    onPressed: () => setState(() => _cricketNeededToOpen++),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 14),
+            DropdownButtonFormField<int>(
+              initialValue: _legsToWin,
+              dropdownColor: AppTheme.surfaceElevated,
+              decoration: const InputDecoration(
+                labelText: 'Legs Required to Win Match',
+              ),
+              items: [1, 2, 3, 5, 7]
+                  .map(
+                    (l) => DropdownMenuItem(value: l, child: Text('$l Legs')),
+                  )
+                  .toList(),
+              onChanged: (v) => setState(() => _legsToWin = v ?? 3),
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.bolt_rounded),
+              label: const Text('Create Match Room'),
+              onPressed: () {
+                final config = GameConfig(gameType: _gameType);
+                if (_gameType == GameType.GAME_TYPE_X01) {
+                  config.x01 = X01Config(
+                    startingScore: _startingScore,
+                    outRule: _outRule,
+                    legsToWin: _legsToWin,
+                  );
+                } else {
+                  config.cricket = CricketConfig(
+                    targets: _cricketTargets,
+                    neededToOpen: _cricketNeededToOpen,
+                    startPlayer: _startPlayerRule,
+                    legsToWin: _legsToWin,
+                  );
+                }
+                context.read<RemoteLobbyBloc>().add(
+                  CreateLobbyRequested(config),
+                );
+              },
             ),
           ],
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
-            initialValue: _legsToWin,
-            decoration: const InputDecoration(labelText: 'Legs to Win Match', border: OutlineInputBorder()),
-            items: [1, 2, 3, 5, 7].map((l) => DropdownMenuItem(value: l, child: Text('$l Legs'))).toList(),
-            onChanged: (v) => setState(() => _legsToWin = v ?? 3),
-          ),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.rocket_launch),
-            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-            label: const Text('Create Match Room'),
-            onPressed: () {
-              final config = GameConfig(gameType: _gameType);
-              if (_gameType == GameType.GAME_TYPE_X01) {
-                config.x01 = X01Config(
-                  startingScore: _startingScore,
-                  outRule: _outRule,
-                  legsToWin: _legsToWin,
-                );
-              } else {
-                config.cricket = CricketConfig(
-                  targets: _cricketTargets,
-                  neededToOpen: _cricketNeededToOpen,
-                  startPlayer: _startPlayerRule,
-                  legsToWin: _legsToWin,
-                );
-              }
-              context.read<RemoteLobbyBloc>().add(CreateLobbyRequested(config));
-            },
-          ),
-        ],
+        ),
       ),
     );
   }
 
   Widget _buildJoinTab() {
-    return Padding(
-      padding: const EdgeInsets.all(24.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Icon(Icons.tag, size: 64, color: Colors.blueAccent),
-          const SizedBox(height: 16),
-          Text(
-            'Enter 6-Character Match Code',
-            style: Theme.of(context).textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 20),
-          TextField(
-            controller: _matchCodeController,
-            textCapitalization: TextCapitalization.characters,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 24, letterSpacing: 4, fontWeight: FontWeight.bold),
-            decoration: const InputDecoration(
-              hintText: 'e.g. DRT-824',
-              border: OutlineInputBorder(),
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24.0),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: GlassContainer(
+            padding: const EdgeInsets.all(28.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryCyan.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Icon(
+                      Icons.tag_rounded,
+                      size: 30,
+                      color: AppTheme.primaryCyan,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Enter 6-Character Match Code',
+                  style: Theme.of(context).textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Ask the room host for their invite code to join.',
+                  style: TextStyle(color: Colors.white54, fontSize: 13),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                TextField(
+                  controller: _matchCodeController,
+                  textCapitalization: TextCapitalization.characters,
+                  textAlign: TextAlign.center,
+                  style: AppTheme.monoMetric(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.primaryCyan,
+                  ).copyWith(letterSpacing: 4),
+                  decoration: const InputDecoration(hintText: 'DRT-824'),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.login_rounded),
+                  label: const Text('Join Match Room'),
+                  onPressed: () {
+                    final code = _matchCodeController.text.trim().toUpperCase();
+                    if (code.isNotEmpty) {
+                      context.read<RemoteLobbyBloc>().add(
+                        JoinLobbyRequested(code),
+                      );
+                    }
+                  },
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.login),
-            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-            label: const Text('Join Room'),
-            onPressed: () {
-              final code = _matchCodeController.text.trim().toUpperCase();
-              if (code.isNotEmpty) {
-                context.read<RemoteLobbyBloc>().add(JoinLobbyRequested(code));
-              }
-            },
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -259,66 +342,143 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage> with SingleTickerProv
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Card(
-            color: Colors.blue.shade50,
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                children: [
-                  const Text('MATCH CODE', style: TextStyle(letterSpacing: 2, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  Text(
-                    lobby.matchCode,
-                    style: const TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: Colors.blueAccent),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text('Share this code with your opponent to play together'),
-                ],
-              ),
+          GlassContainer(
+            borderColor: AppTheme.primaryCyan.withValues(alpha: 0.45),
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              children: [
+                Text('ROOM INVITE CODE', style: AppTheme.sectionLabel()),
+                const SizedBox(height: 10),
+                Text(
+                  lobby.matchCode,
+                  style: AppTheme.scoreDisplay(
+                    fontSize: 40,
+                    color: AppTheme.primaryCyan,
+                  ).copyWith(letterSpacing: 3),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Share this code with your opponent to connect boards',
+                  style: TextStyle(color: Colors.white60, fontSize: 13),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
-          Text('Players in Lobby (${lobby.participants.length}/2):', style: Theme.of(context).textTheme.titleMedium),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              'PARTICIPANTS (${lobby.participants.length}/2)',
+              style: AppTheme.sectionLabel(),
+            ),
+          ),
           const SizedBox(height: 8),
           Expanded(
             child: ListView.builder(
               itemCount: lobby.participants.length,
               itemBuilder: (context, idx) {
                 final p = lobby.participants[idx];
-                return ListTile(
-                  leading: CircleAvatar(child: Text(p.displayName.isNotEmpty ? p.displayName[0] : '?')),
-                  title: Text(p.displayName),
-                  subtitle: Text(p.isHost ? 'Host' : 'Challenger'),
-                  trailing: p.isReady
-                      ? const Chip(label: Text('Ready'), backgroundColor: Colors.greenAccent)
-                      : const Chip(label: Text('Connecting')),
+                return GlassContainer(
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryCyan.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          p.displayName.isNotEmpty
+                              ? p.displayName[0].toUpperCase()
+                              : '?',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.primaryCyan,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              p.displayName,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                            Text(
+                              p.isHost ? 'Room Host' : 'Challenger',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.white54,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.isReady
+                              ? AppTheme.accentEmerald.withValues(alpha: 0.16)
+                              : AppTheme.accentAmber.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          p.isReady ? 'Ready' : 'Connecting',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: p.isReady
+                                ? AppTheme.accentEmerald
+                                : AppTheme.accentAmber,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 );
               },
             ),
           ),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.play_arrow),
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              backgroundColor: Colors.green,
-              foregroundColor: Colors.white,
-            ),
-            label: const Text('Start Remote Match', style: TextStyle(fontSize: 18)),
-            onPressed: () {
-              final authState = context.read<RemoteAuthBloc>().state;
-              final myPlayerId = authState is RemoteAuthenticated
-                  ? authState.profile.playerId
-                  : '';
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => RemoteMatchPage(
-                    matchId: lobby.matchCode,
-                    myPlayerId: myPlayerId,
-                    config: lobby.config,
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Start Remote Match'),
+              onPressed: () {
+                final authState = context.read<RemoteAuthBloc>().state;
+                final myPlayerId = authState is RemoteAuthenticated
+                    ? authState.profile.playerId
+                    : '';
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => RemoteMatchPage(
+                      matchId: lobby.matchCode,
+                      myPlayerId: myPlayerId,
+                      config: lobby.config,
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ],
       ),

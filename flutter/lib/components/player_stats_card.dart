@@ -5,10 +5,10 @@ import 'package:treble/engines/game_logic_engine.dart';
 import 'package:treble/model/db.dart';
 import 'package:treble/repository.dart';
 import 'package:flutter/material.dart';
-
 import 'package:path/path.dart' as p;
 
 import '../main.dart';
+import '../theme/app_theme.dart';
 import 'glass_container.dart';
 
 class PlayerStatsCard extends StatelessWidget {
@@ -18,6 +18,7 @@ class PlayerStatsCard extends StatelessWidget {
   final GameLogicEngine engine;
   final List<ThrwStats> stats;
   final List<Thrw> thrws;
+
   PlayerStatsCard(
     this.score,
     this.player,
@@ -26,74 +27,194 @@ class PlayerStatsCard extends StatelessWidget {
     this.stats,
     this.thrws,
   );
+
   @override
   Widget build(BuildContext context) {
-    // TODO: implement build
-    print(this.stats);
-    return Container(
+    final hasAvatar =
+        player.avatarLink.present &&
+        player.avatarLink.value.isNotEmpty &&
+        appDataPath != null;
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
       child: GlassContainer(
-        borderColor: this.isCurrent ? Colors.greenAccent : null,
+        borderColor: isCurrent
+            ? AppTheme.primaryCyan.withValues(alpha: 0.7)
+            : null,
+        padding: const EdgeInsets.all(16.0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              onTap: null,
-              leading:
-                  ((!player.avatarLink.present) ||
-                      player.avatarLink.value == "")
-                  ? CircleAvatar(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      child: Text(
-                        initials(),
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.onPrimary,
+            Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryCyan.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppTheme.primaryCyan.withValues(alpha: 0.4),
+                    ),
+                    image: hasAvatar
+                        ? DecorationImage(
+                            image: FileImage(
+                              File(p.join(appDataPath, player.avatarLink.value)),
+                            ),
+                            fit: BoxFit.cover,
+                          )
+                        : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: !hasAvatar
+                      ? Text(
+                          initials(),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            color: AppTheme.primaryCyan,
+                          ),
+                        )
+                      : null,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        player.displayName.value,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                          color: Colors.white,
                         ),
                       ),
-                    )
-                  : CircleAvatar(
-                      backgroundImage: FileImage(
-                        File(p.join(appDataPath, player.avatarLink.value)),
+                      Text(
+                        "Leg Performance",
+                        style: AppTheme.sectionLabel(fontSize: 10),
                       ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    "${score.wonLeg} Legs",
+                    style: AppTheme.monoMetric(
+                      fontSize: 13,
+                      color: AppTheme.accentEmerald,
+                      fontWeight: FontWeight.w700,
                     ),
-              title: Text(player.displayName.value),
+                  ),
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: //Add this CustomPaint widget to the Widget Tree
-              HeatMap(
-                this.stats,
-                this.thrws,
-              ),
-            ),
+            const SizedBox(height: 12),
+            HeatMap(stats, thrws),
+            const SizedBox(height: 12),
             Wrap(
               alignment: WrapAlignment.center,
               spacing: 8.0,
-              runSpacing: 4.0,
+              runSpacing: 8.0,
               children: [
-                _buildStatChip(context, Icons.speed, "${score.statistics["avg_leg"] == null ? "--" : (score.statistics["avg_leg"] as double).toStringAsFixed(2)} Avg"),
-                _buildStatChip(context, Icons.filter_9, "${score.statistics["firstNineAverage"] == null ? "--" : (score.statistics["firstNineAverage"] as double).toStringAsFixed(2)} F9"),
-                _buildStatChip(context, Icons.point_of_sale, "${score.statistics["checkout"] == null ? "--" : (score.statistics["checkout"] as double).toStringAsFixed(1)}% Out"),
-                _buildStatChip(context, Icons.score, "${(score.statistics["plus60"] as int?) ?? 0} x 60+"),
-                _buildStatChip(context, Icons.score, "${(score.statistics["plus80"] as int?) ?? 0} x 80+"),
-                _buildStatChip(context, Icons.star_border, "${(score.statistics["plus100"] as int?) ?? 0} x 100+"),
-                _buildStatChip(context, Icons.star_half, "${(score.statistics["plus140"] as int?) ?? 0} x 140+"),
-                _buildStatChip(context, Icons.star, "${(score.statistics["plus180"] as int?) ?? 0} x 180"),
+                _buildStatChip(
+                  context,
+                  Icons.analytics_outlined,
+                  "${score.statistics["avg_leg"] == null ? "--" : (score.statistics["avg_leg"] as double).toStringAsFixed(2)} Avg",
+                  highlight: true,
+                ),
+                _buildStatChip(
+                  context,
+                  Icons.filter_9_rounded,
+                  "${score.statistics["firstNineAverage"] == null ? "--" : (score.statistics["firstNineAverage"] as double).toStringAsFixed(2)} F9",
+                ),
+                _buildStatChip(
+                  context,
+                  Icons.adjust_rounded,
+                  "${score.statistics["checkout"] == null ? "--" : (score.statistics["checkout"] as double).toStringAsFixed(1)}% Out",
+                ),
+                _buildStatChip(
+                  context,
+                  Icons.bolt_rounded,
+                  "${(score.statistics["plus60"] as int?) ?? 0} × 60+",
+                ),
+                _buildStatChip(
+                  context,
+                  Icons.bolt_rounded,
+                  "${(score.statistics["plus80"] as int?) ?? 0} × 80+",
+                ),
+                _buildStatChip(
+                  context,
+                  Icons.auto_awesome_outlined,
+                  "${(score.statistics["plus100"] as int?) ?? 0} × 100+",
+                ),
+                _buildStatChip(
+                  context,
+                  Icons.auto_awesome_rounded,
+                  "${(score.statistics["plus140"] as int?) ?? 0} × 140+",
+                ),
+                _buildStatChip(
+                  context,
+                  Icons.workspace_premium_rounded,
+                  "${(score.statistics["plus180"] as int?) ?? 0} × 180",
+                  isGold: ((score.statistics["plus180"] as int?) ?? 0) > 0,
+                ),
               ],
             ),
           ],
         ),
       ),
-      //height: 460,
     );
   }
 
-  Widget _buildStatChip(BuildContext context, IconData icon, String label) {
-    return Chip(
-      backgroundColor: Colors.white10,
-      side: BorderSide(color: Colors.white24, width: 1),
-      avatar: Icon(icon, size: 16, color: Theme.of(context).colorScheme.primary),
-      label: Text(label, style: TextStyle(fontSize: 12)),
+  Widget _buildStatChip(
+    BuildContext context,
+    IconData icon,
+    String label, {
+    bool highlight = false,
+    bool isGold = false,
+  }) {
+    final accent = isGold
+        ? AppTheme.accentAmber
+        : (highlight ? AppTheme.primaryCyan : Colors.white70);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: highlight || isGold
+            ? accent.withValues(alpha: 0.12)
+            : Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: highlight || isGold
+              ? accent.withValues(alpha: 0.4)
+              : AppTheme.borderSubtle,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: accent),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: AppTheme.monoMetric(
+              fontSize: 12,
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -5,10 +5,10 @@ import 'package:treble/engines/cricket.dart';
 import 'package:treble/engines/game_logic_engine.dart';
 import 'package:treble/model/db.dart';
 import 'package:flutter/material.dart';
-
 import 'package:path/path.dart' as p;
 
 import '../main.dart';
+import '../theme/app_theme.dart';
 import 'glass_container.dart';
 
 class PlayerScoreCard extends StatelessWidget {
@@ -18,6 +18,7 @@ class PlayerScoreCard extends StatelessWidget {
   final Player player;
   final GameLogicEngine engine;
   final Mtch mtch;
+
   PlayerScoreCard(
     this.score,
     this.scores,
@@ -26,177 +27,308 @@ class PlayerScoreCard extends StatelessWidget {
     this.engine,
     this.mtch,
   );
+
   @override
   Widget build(BuildContext context) {
-    // TODO: implement build
+    final hasAvatar =
+        player.avatarLink.present &&
+        player.avatarLink.value.isNotEmpty &&
+        appDataPath != null;
+
+    final avgVal = score.statistics["avg_leg"] == null
+        ? "--"
+        : (score.statistics["avg_leg"] as double).toStringAsFixed(1);
+    final checkoutVal = score.statistics["checkout"] == null
+        ? "--"
+        : "${(score.statistics["checkout"] as double).toStringAsFixed(0)}%";
+
     return ConstrainedBox(
-      constraints: new BoxConstraints(
-        minHeight: 90.0,
-        maxHeight: 220.0,
-        minWidth: 180.0,
-        maxWidth: 360.0,
+      constraints: const BoxConstraints(
+        minHeight: 110.0,
+        maxHeight: 250.0,
+        minWidth: 200.0,
+        maxWidth: 400.0,
       ),
       child: GlassContainer(
-        borderColor: this.isCurrent ? Colors.greenAccent : null,
-        padding: EdgeInsets.all(0.0),
+        borderColor: isCurrent
+            ? AppTheme.primaryCyan.withValues(alpha: 0.7)
+            : null,
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              onTap: null,
-              leading:
-                  (!player.avatarLink.present || player.avatarLink.value == "")
-                  ? CircleAvatar(
-                      backgroundColor: Theme.of(context).colorScheme.secondary,
-                      child: Text(
-                        initials(),
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.onSecondary,
-                        ),
-                      ),
-                    )
-                  : CircleAvatar(
-                      backgroundImage: FileImage(
-                        File(p.join(appDataPath, player.avatarLink.value)),
-                      ),
+            // Player Header Row with Squircle Avatar & Active Badge
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: isCurrent
+                        ? AppTheme.primaryCyan.withValues(alpha: 0.18)
+                        : Colors.white.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: isCurrent
+                          ? AppTheme.primaryCyan.withValues(alpha: 0.5)
+                          : AppTheme.borderSubtle,
                     ),
-              title: Text(
-                player.displayName.value,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onPrimary,
-                ),
-              ),
-            ),
-            Wrap(
-              spacing: 2,
-              runSpacing: 0,
-              children: (score.hits != null)
-                  ? ((engine as CricketGameEngine).engineSettings.targets
-                        .map(
-                          (entry) => OutlinedButton(
-                            onPressed: () {},
-                            child: Column(
-                              children: [
-                                Text(
-                                  "${score.hits![entry] ?? 0}",
-                                  style: TextStyle(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onPrimary,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                Text(
-                                  "${entry}",
-                                  style: TextStyle(
-                                    fontSize: 8,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onPrimary,
-                                  ),
-                                ),
-                              ],
+                    image: hasAvatar
+                        ? DecorationImage(
+                            image: FileImage(
+                              File(p.join(appDataPath, player.avatarLink.value)),
                             ),
+                            fit: BoxFit.cover,
+                          )
+                        : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: !hasAvatar
+                      ? Text(
+                          initials(),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: isCurrent
+                                ? AppTheme.primaryCyan
+                                : Colors.white,
                           ),
                         )
-                        .toList()
-                      ..add(
-                        OutlinedButton(
-                          onPressed: () {},
-                          child: Column(
-                            children: [
-                              Text(
-                                "${score.score}",
-                                style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onPrimary,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              Text(
-                                "Points",
-                                style: TextStyle(
-                                  fontSize: 8,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onPrimary,
-                                ),
-                              ),
-                            ],
+                      : null,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        player.displayName.value,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                          letterSpacing: -0.3,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (isCurrent)
+                        Text(
+                          "Current thrower",
+                          style: TextStyle(
+                            color: AppTheme.primaryCyan.withValues(alpha: 0.85),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ))
-                  : [],
-            ),
-            Padding(
-              padding: const EdgeInsets.all(3.0),
-              child: (score.hits != null)
-                  ? null
-                  : Container(
-                      width: 90,
-                      height: 90,
-                      child: Ring(
-                        percent:
-                            100 *
-                            score.score.toDouble() /
-                            engine.maxScore(this.mtch, this.scores),
-                        color: RingColorScheme(
-                          ringColor: Theme.of(context).colorScheme.onPrimary,
-                          backgroundColor: this.isCurrent
-                              ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context).colorScheme.secondary,
-                        ),
-                        radius: 40,
-                        width: 15,
-                        child: Center(
-                          child: Text(
-                            "${score.score}",
-                            style: Theme.of(context).textTheme.bodyLarge!.apply(
-                              color: Theme.of(context).colorScheme.onPrimary,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
+                    ],
+                  ),
+                ),
+                if (score.wonLeg > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.accentEmerald.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppTheme.accentEmerald.withValues(alpha: 0.4),
                       ),
                     ),
+                    child: Text(
+                      "${score.wonLeg} L",
+                      style: AppTheme.monoMetric(
+                        fontSize: 12,
+                        color: AppTheme.accentEmerald,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+              ],
             ),
+            const SizedBox(height: 8),
+
+            // Cricket Targets or X01 Score Ring
+            if (score.hits != null)
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                alignment: WrapAlignment.center,
+                children: [
+                  ...(engine as CricketGameEngine).engineSettings.targets.map(
+                    (entry) {
+                      final hitCount = score.hits![entry] ?? 0;
+                      final isClosed =
+                          hitCount >=
+                          (engine as CricketGameEngine)
+                              .engineSettings
+                              .neededToOpen;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isClosed
+                              ? AppTheme.accentEmerald.withValues(alpha: 0.18)
+                              : Colors.white.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: isClosed
+                                ? AppTheme.accentEmerald.withValues(alpha: 0.5)
+                                : AppTheme.borderSubtle,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              "$hitCount",
+                              style: AppTheme.monoMetric(
+                                fontSize: 13,
+                                color: isClosed
+                                    ? AppTheme.accentEmerald
+                                    : Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              entry == 25 ? "B" : "$entry",
+                              style: const TextStyle(
+                                fontSize: 9,
+                                color: Colors.white54,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryCyan.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppTheme.primaryCyan.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          "${score.score}",
+                          style: AppTheme.monoMetric(
+                            fontSize: 13,
+                            color: AppTheme.primaryCyan,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const Text(
+                          "PTS",
+                          style: TextStyle(
+                            fontSize: 9,
+                            color: Colors.white70,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4.0),
+                child: SizedBox(
+                  width: 96,
+                  height: 96,
+                  child: Ring(
+                    percent:
+                        (100 *
+                                score.score.toDouble() /
+                                engine.maxScore(mtch, scores))
+                            .clamp(0.0, 100.0),
+                    color: RingColorScheme(
+                      ringColor: isCurrent
+                          ? AppTheme.primaryCyan
+                          : AppTheme.accentEmerald,
+                      backgroundColor: Colors.white.withValues(alpha: 0.08),
+                    ),
+                    radius: 40,
+                    width: 8,
+                    child: Center(
+                      child: Text(
+                        "${score.score}",
+                        style: AppTheme.scoreDisplay(
+                          fontSize: 28,
+                          color: Colors.white,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            const SizedBox(height: 6),
+            // Bottom Telemetry Metrics
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                TextButton.icon(
-                  onPressed: null,
-                  icon: Icon(
-                    Icons.speed,
-                    color: Theme.of(context).colorScheme.onPrimary,
-                  ),
-                  label: Text(
-                    "${score.statistics["avg_leg"] == null ? "--" : (score.statistics["avg_leg"] as double).toStringAsPrecision(4)}",
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onPrimary,
-                    ),
-                  ),
+                _buildMetricBadge(
+                  fallbackIcon: Icons.analytics_outlined,
+                  label: "3-Dart Avg",
+                  value: avgVal,
                 ),
-                TextButton.icon(
-                  onPressed: null,
-                  icon: Icon(
-                    Icons.point_of_sale,
-                    color: Theme.of(context).colorScheme.onPrimary,
-                  ),
-                  label: Text(
-                    "${score.statistics["checkout"] == null ? "--" : (score.statistics["checkout"] as double).toStringAsPrecision(3) ?? "--"}",
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onPrimary,
-                    ),
-                  ),
+                _buildMetricBadge(
+                  fallbackIcon: Icons.adjust_rounded,
+                  label: "Checkout",
+                  value: checkoutVal,
                 ),
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildMetricBadge({
+    required IconData fallbackIcon,
+    required String label,
+    required String value,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(fallbackIcon, size: 14, color: Colors.white54),
+          const SizedBox(width: 6),
+          Text(
+            "$label: ",
+            style: const TextStyle(color: Colors.white54, fontSize: 11),
+          ),
+          Text(
+            value,
+            style: AppTheme.monoMetric(
+              fontSize: 12,
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

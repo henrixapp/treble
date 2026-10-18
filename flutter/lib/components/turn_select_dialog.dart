@@ -9,6 +9,7 @@ import '../bloc/dartboard/dartboard_bloc.dart';
 import '../data/repositories/dartboard_repository.dart';
 import '../engines/game_logic_engine.dart';
 import '../generated/service.pb.dart';
+import '../theme/app_theme.dart';
 import 'dartboard.dart';
 import 'glass_container.dart';
 
@@ -256,7 +257,7 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
             : MediaQuery.of(context).size.width * 0.48);
     final boardSize = min(calcWidth - 32.0, 240.0).clamp(180.0, 240.0);
     final boardScale = 57800.0 / (boardSize * 0.95);
-    final boardContainerHeight = boardSize + 20.0;
+    final boardContainerHeight = boardSize + 24.0;
     final hintsList = widget.hints(widget.thrws);
     final throwScores = widget.engine != null
         ? widget.engine!.calculateThrowScores(
@@ -267,7 +268,7 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
           )
         : widget.thrws.map((t) => t.simpleScore()).toList();
 
-    return Container(
+    return SizedBox(
       width: calcWidth,
       child: SingleChildScrollView(
         child: Column(
@@ -276,59 +277,61 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
             // Header Status Badge: Turn Score, Bust, Checkout, and Visualizer Toggle
             Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: 16.0,
+                horizontal: 12.0,
                 vertical: 4.0,
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isBust
-                              ? Colors.redAccent.withValues(alpha: 0.25)
-                              : (isCheckout
-                                    ? Colors.greenAccent.withValues(alpha: 0.25)
-                                    : Colors.white10),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isBust
-                                ? Colors.redAccent
-                                : (isCheckout
-                                      ? Colors.greenAccent
-                                      : Colors.white24),
-                          ),
-                        ),
-                        child: Text(
-                          isBust
-                              ? "BUST (0 pts)"
-                              : (isCheckout
-                                    ? "CHECKOUT! ($turnScore pts)"
-                                    : "Turn Score: $turnScore"),
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            color: isBust
-                                ? Colors.redAccent
-                                : (isCheckout
-                                      ? Colors.greenAccent
-                                      : Colors.white),
-                          ),
-                        ),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isBust
+                          ? Colors.redAccent.withValues(alpha: 0.22)
+                          : (isCheckout
+                                ? Colors.greenAccent.withValues(alpha: 0.22)
+                                : Colors.white.withValues(alpha: 0.06)),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isBust
+                            ? Colors.redAccent
+                            : (isCheckout
+                                  ? Colors.greenAccent
+                                  : AppTheme.borderSubtle),
                       ),
-                    ],
+                    ),
+                    child: Text(
+                      isBust
+                          ? "BUST (0 pts)"
+                          : (isCheckout
+                                ? "CHECKOUT! ($turnScore pts)"
+                                : "Turn Score: $turnScore"),
+                      style: AppTheme.monoMetric(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: isBust
+                            ? Colors.redAccent
+                            : (isCheckout ? Colors.greenAccent : Colors.white),
+                      ),
+                    ),
                   ),
                   IconButton(
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.06),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: const BorderSide(color: AppTheme.borderSubtle),
+                      ),
+                    ),
                     icon: Icon(
                       isVisualizerActive
                           ? Icons.dialpad_rounded
-                          : Icons.scatter_plot_outlined,
-                      size: 20,
+                          : Icons.radar_rounded,
+                      size: 18,
                       color: Colors.cyanAccent,
                     ),
                     tooltip: isVisualizerActive
@@ -367,7 +370,7 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4.0),
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
                         onTap: () {
                           setState(() {
                             if (index < widget.thrws.length) {
@@ -378,28 +381,42 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                             _showBoardVisualizer = false;
                           });
                         },
-                        child: Container(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
                           padding: const EdgeInsets.symmetric(
-                            vertical: 8,
-                            horizontal: 4,
+                            vertical: 10,
+                            horizontal: 6,
                           ),
                           decoration: BoxDecoration(
                             color: isBustDart
-                                ? Colors.red.withValues(alpha: 0.25)
+                                ? Colors.red.withValues(alpha: 0.22)
                                 : (isCurrentFocus
-                                      ? Colors.cyan.withValues(alpha: 0.2)
-                                      : Colors.white.withValues(alpha: 0.05)),
-                            borderRadius: BorderRadius.circular(12),
+                                      ? Colors.cyan.withValues(alpha: 0.16)
+                                      : AppTheme.surfaceSlate.withValues(
+                                          alpha: 0.65,
+                                        )),
+                            borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: isBustDart
                                   ? Colors.redAccent
                                   : (isCurrentFocus
                                         ? Colors.cyanAccent
                                         : (isOccupied
-                                              ? Colors.white38
-                                              : Colors.white12)),
-                              width: (isCurrentFocus || isBustDart) ? 2.0 : 1.0,
+                                              ? Colors.white30
+                                              : AppTheme.borderSubtle)),
+                              width: (isCurrentFocus || isBustDart) ? 1.8 : 1.0,
                             ),
+                            boxShadow: isCurrentFocus
+                                ? [
+                                    BoxShadow(
+                                      color: Colors.cyanAccent.withValues(
+                                        alpha: 0.14,
+                                      ),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ]
+                                : null,
                           ),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -408,6 +425,7 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                                 "Dart ${index + 1}",
                                 style: TextStyle(
                                   fontSize: 11,
+                                  letterSpacing: 0.2,
                                   color: isBustDart
                                       ? Colors.redAccent
                                       : (isCurrentFocus
@@ -421,17 +439,18 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                               const SizedBox(height: 4),
                               Text(
                                 isOccupied ? _formatThrw(thrw!) : hintText,
-                                style: TextStyle(
+                                style: AppTheme.monoMetric(
                                   fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                  fontStyle: isOccupied
-                                      ? FontStyle.normal
-                                      : FontStyle.italic,
+                                  fontWeight: FontWeight.w800,
                                   color: isOccupied
                                       ? (isBust
                                             ? Colors.redAccent
                                             : Colors.white)
                                       : Colors.white38,
+                                ).copyWith(
+                                  fontStyle: isOccupied
+                                      ? FontStyle.normal
+                                      : FontStyle.italic,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -439,7 +458,7 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                                 isOccupied
                                     ? "${(index < throwScores.length) ? throwScores[index] : thrw!.simpleScore()} pts"
                                     : "hint",
-                                style: TextStyle(
+                                style: AppTheme.monoMetric(
                                   fontSize: 10,
                                   color: isOccupied
                                       ? Colors.white70
@@ -459,8 +478,8 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
             // Action Controls: Undo/Backspace, Clear All, and Submit
             Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: 12.0,
-                vertical: 4.0,
+                horizontal: 10.0,
+                vertical: 6.0,
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -475,10 +494,10 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                           ),
                         ),
                         onPressed: widget.thrws.isNotEmpty ? _onUndo : null,
-                        icon: const Icon(Icons.backspace_outlined, size: 16),
+                        icon: const Icon(Icons.backspace_outlined, size: 15),
                         label: const Text("Undo"),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(
@@ -494,9 +513,9 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.cyanAccent,
-                      foregroundColor: Colors.black,
+                      foregroundColor: const Color(0xFF061018),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
+                        horizontal: 16,
                         vertical: 10,
                       ),
                     ),
@@ -512,7 +531,7 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                     icon: const Icon(Icons.arrow_forward_rounded, size: 18),
                     label: const Text(
                       "Submit",
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      style: TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),
                 ],
@@ -523,7 +542,7 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
             if (isVisualizerActive)
               Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12.0,
+                  horizontal: 8.0,
                   vertical: 4.0,
                 ),
                 child: GlassContainer(

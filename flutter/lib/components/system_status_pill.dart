@@ -6,6 +6,7 @@ import '../bloc/dartboard/dartboard_state.dart';
 import '../data/repositories/dartboard_repository.dart';
 import '../generated/service.pbenum.dart';
 import '../generated/service.pb.dart';
+import '../theme/app_theme.dart';
 import 'domain_port_input.dart';
 
 class SystemStatusPill extends StatelessWidget {
@@ -18,48 +19,60 @@ class SystemStatusPill extends StatelessWidget {
         final info = _resolveStatus(state);
 
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: () => _showStatusDetails(context, state),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: info.color.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: info.color.withValues(alpha: 0.7),
-                  width: 1.2,
+          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => _showStatusDetails(context, state),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: info.color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: info.color.withValues(alpha: 0.45),
+                    width: 1.0,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: info.color.withValues(alpha: 0.12),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 9,
-                    height: 9,
-                    decoration: BoxDecoration(
-                      color: info.color,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: info.color.withValues(alpha: 0.6),
-                          blurRadius: 4,
-                          spreadRadius: 1,
-                        ),
-                      ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: info.color,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: info.color.withValues(alpha: 0.7),
+                            blurRadius: 6,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    info.label,
-                    style: TextStyle(
-                      color: info.color,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
+                    const SizedBox(width: 8),
+                    Text(
+                      info.label,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.95),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        letterSpacing: -0.2,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -75,61 +88,61 @@ class SystemStatusPill extends StatelessWidget {
     if (connState == BoardConnectionState.connecting) {
       return _StatusDisplayInfo(
         label: "Connecting...",
-        color: Colors.lightBlueAccent,
+        color: AppTheme.primaryCyan,
       );
     }
 
     if (connState == BoardConnectionState.disconnected ||
         connState == BoardConnectionState.error) {
-      return _StatusDisplayInfo(
+      return const _StatusDisplayInfo(
         label: "Offline",
-        color: Colors.redAccent,
+        color: AppTheme.accentCoral,
       );
     }
 
     if (status != null) {
       switch (status.state) {
         case SystemStatus_State.IDLE:
-          return _StatusDisplayInfo(
+          return const _StatusDisplayInfo(
             label: "Ready",
-            color: Colors.greenAccent,
+            color: AppTheme.accentEmerald,
           );
         case SystemStatus_State.MOTION_DETECTED:
-          return _StatusDisplayInfo(
+          return const _StatusDisplayInfo(
             label: "Motion",
-            color: Colors.amberAccent,
+            color: AppTheme.accentAmber,
           );
         case SystemStatus_State.PROCESSING_DART:
-          return _StatusDisplayInfo(
+          return const _StatusDisplayInfo(
             label: "Scoring...",
-            color: Colors.cyanAccent,
+            color: AppTheme.primaryCyan,
           );
         case SystemStatus_State.OVERMOTION_DETECTED:
-          return _StatusDisplayInfo(
+          return const _StatusDisplayInfo(
             label: "Movement",
             color: Colors.deepOrangeAccent,
           );
         case SystemStatus_State.CALIBRATING:
-          return _StatusDisplayInfo(
+          return const _StatusDisplayInfo(
             label: "Calibrating",
-            color: Colors.purpleAccent,
+            color: AppTheme.primaryCyan,
           );
         case SystemStatus_State.ERROR:
-          return _StatusDisplayInfo(
+          return const _StatusDisplayInfo(
             label: "Error",
-            color: Colors.redAccent,
+            color: AppTheme.accentCoral,
           );
         default:
-          return _StatusDisplayInfo(
+          return const _StatusDisplayInfo(
             label: "Connected",
-            color: Colors.greenAccent,
+            color: AppTheme.accentEmerald,
           );
       }
     }
 
-    return _StatusDisplayInfo(
+    return const _StatusDisplayInfo(
       label: "Connected",
-      color: Colors.greenAccent,
+      color: AppTheme.accentEmerald,
     );
   }
 
@@ -140,166 +153,226 @@ class SystemStatusPill extends StatelessWidget {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF1E1E24),
+      backgroundColor: AppTheme.surfaceElevated,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: AppTheme.borderSubtle, width: 1),
       ),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setModalState) {
             return Padding(
-              padding: const EdgeInsets.all(20.0),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 20),
+                        decoration: BoxDecoration(
+                          color: Colors.white24,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          "Board Status",
+                          "Board Telemetry",
                           style: TextStyle(
                             fontSize: 20,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.5,
                             color: Colors.white,
                           ),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
-                            vertical: 4,
+                            vertical: 5,
                           ),
                           decoration: BoxDecoration(
                             color: repo.isConnected
-                                ? Colors.green.withValues(alpha: 0.2)
-                                : Colors.red.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(12),
+                                ? AppTheme.accentEmerald.withValues(alpha: 0.16)
+                                : AppTheme.accentCoral.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: repo.isConnected
+                                  ? AppTheme.accentEmerald.withValues(alpha: 0.4)
+                                  : AppTheme.accentCoral.withValues(alpha: 0.4),
+                            ),
                           ),
                           child: Text(
-                            repo.isConnected ? "CONNECTED" : "DISCONNECTED",
+                            repo.isConnected ? "Connected" : "Disconnected",
                             style: TextStyle(
                               color: repo.isConnected
-                                  ? Colors.greenAccent
-                                  : Colors.redAccent,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
+                                  ? AppTheme.accentEmerald
+                                  : AppTheme.accentCoral,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      "Server: ${repo.host.isEmpty ? 'Not set' : repo.host}:${repo.port}",
-                      style: const TextStyle(color: Colors.white70, fontSize: 13),
-                    ),
-                    if (status != null && status.message.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        status.message,
-                        style: const TextStyle(
-                          color: Colors.amberAccent,
-                          fontStyle: FontStyle.italic,
-                          fontSize: 13,
-                        ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppTheme.borderSubtle),
                       ),
-                    ],
-                    if (status != null) ...[
-                      const SizedBox(height: 12),
-                      Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.speed, size: 18, color: Colors.white70),
-                          const SizedBox(width: 6),
-                          Text(
-                            "System FPS: ${status.systemFps.toStringAsFixed(1)}",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w500,
-                            ),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.dns_outlined,
+                                size: 16,
+                                color: Colors.white54,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                "Endpoint: ${repo.host.isEmpty ? 'Auto-discovery' : repo.host}:${repo.port}",
+                                style: AppTheme.monoMetric(
+                                  fontSize: 13,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      if (status.cameraStatuses.isNotEmpty) ...[
-                        const Text(
-                          "Cameras:",
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ...status.cameraStatuses.map((cam) {
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 6),
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.black26,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
+                          if (status != null) ...[
+                            const SizedBox(height: 10),
+                            Row(
                               children: [
-                                Icon(
-                                  cam.connected
-                                      ? Icons.videocam
-                                      : Icons.videocam_off,
-                                  color: cam.connected
-                                      ? Colors.greenAccent
-                                      : Colors.redAccent,
-                                  size: 20,
+                                const Icon(
+                                  Icons.speed_rounded,
+                                  size: 16,
+                                  color: AppTheme.primaryCyan,
                                 ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    cam.camId,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
+                                const SizedBox(width: 8),
                                 Text(
-                                  "${cam.fps.toStringAsFixed(1)} FPS",
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 12,
+                                  "Pipeline throughput: ${status.systemFps.toStringAsFixed(1)} FPS",
+                                  style: AppTheme.monoMetric(
+                                    fontSize: 13,
+                                    color: Colors.white,
                                   ),
                                 ),
-                                if (cam.droppedFrames > 0) ...[
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    "Drop: ${cam.droppedFrames}",
-                                    style: const TextStyle(
-                                      color: Colors.orangeAccent,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
-                          );
-                        }).toList(),
-                      ],
+                          ],
+                          if (status != null && status.message.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              status.message,
+                              style: const TextStyle(
+                                color: AppTheme.accentAmber,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (status != null && status.cameraStatuses.isNotEmpty) ...[
+                      const SizedBox(height: 18),
+                      Text(
+                        "Optical sensors",
+                        style: AppTheme.sectionLabel(),
+                      ),
+                      const SizedBox(height: 8),
+                      ...status.cameraStatuses.map((cam) {
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.04),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppTheme.borderSubtle),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                cam.connected
+                                    ? Icons.videocam_rounded
+                                    : Icons.videocam_off_rounded,
+                                color: cam.connected
+                                    ? AppTheme.accentEmerald
+                                    : AppTheme.accentCoral,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  "Camera ${cam.camId}",
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                "${cam.fps.toStringAsFixed(1)} FPS",
+                                style: AppTheme.monoMetric(
+                                  fontSize: 12,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                              if (cam.droppedFrames > 0) ...[
+                                const SizedBox(width: 10),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.accentAmber.withValues(
+                                      alpha: 0.15,
+                                    ),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    "Drop ${cam.droppedFrames}",
+                                    style: AppTheme.monoMetric(
+                                      fontSize: 11,
+                                      color: AppTheme.accentAmber,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        );
+                      }).toList(),
                     ],
                     const SizedBox(height: 20),
                     Row(
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
-                            icon: const Icon(Icons.refresh, size: 18),
-                            label: const Text("Scan (mDNS)"),
+                            icon: const Icon(Icons.radar_rounded, size: 18),
+                            label: const Text("Scan mDNS"),
                             onPressed: () {
                               bloc.add(const TriggerAutoReconnect());
                               Navigator.pop(sheetContext);
                             },
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: OutlinedButton.icon(
-                            icon: const Icon(Icons.settings_ethernet, size: 18),
-                            label: const Text("Set IP"),
+                            icon: const Icon(Icons.lan_outlined, size: 18),
+                            label: const Text("Manual IP"),
                             onPressed: () {
                               Navigator.pop(sheetContext);
                               _showIpDialog(context, bloc);
@@ -308,10 +381,10 @@ class SystemStatusPill extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     ElevatedButton.icon(
-                      icon: const Icon(Icons.camera_alt, size: 18),
-                      label: const Text("Board Calibration & Cameras"),
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      label: const Text("Camera Calibration"),
                       onPressed: () {
                         Navigator.pop(sheetContext);
                         Navigator.pushNamed(context, '/boardManagement');

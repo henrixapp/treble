@@ -1,11 +1,8 @@
-import 'dart:io';
-
 import 'package:treble/bloc/players_bloc.dart';
 import 'package:treble/bloc/players_stat_bloc.dart';
 import 'package:treble/components/player_score_card.dart';
 import 'package:treble/components/turn_select_dialog.dart';
 import 'package:treble/data/repositories/settings_repository.dart';
-import 'package:intl/intl.dart';
 
 import 'package:treble/engines/game_logic_engine.dart';
 import 'package:treble/pages/add_edit_player.dart';
@@ -21,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'bloc/classical_bloc.dart';
 import 'bloc/dartboard/dartboard_event.dart';
+import 'components/glass_container.dart';
 import 'components/player_score_mini_card.dart';
 import 'components/player_stats_card.dart';
 import 'model/db.dart';
@@ -28,7 +26,6 @@ import 'pages/new_game_creator.dart';
 import 'pages/player_managment.dart';
 import 'package:drift/drift.dart' as db;
 
-import 'package:grpc/grpc.dart';
 import './data/repositories/dartboard_repository.dart';
 import './generated/service.pbgrpc.dart';
 import './bloc/dartboard/dartboard_bloc.dart';
@@ -44,6 +41,7 @@ import 'bloc/remote/remote_auth_event.dart';
 import 'bloc/remote/remote_lobby_bloc.dart';
 import 'pages/remote/remote_lobby_page.dart';
 import 'pages/remote/remote_login_page.dart';
+import 'theme/app_theme.dart';
 
 var appDataPath;
 
@@ -85,22 +83,12 @@ void main() async {
 }
 
 class MyApp extends StatelessWidget {
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Treble',
-      theme:
-          ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.dark,
-            colorSchemeSeed: Colors.white,
-          ).copyWith(
-            scaffoldBackgroundColor: Colors.transparent,
-            outlinedButtonTheme: OutlinedButtonThemeData(
-              style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
-            ),
-          ),
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.darkTheme,
       builder: (context, child) {
         return AnimatedMorphBackground(child: child!);
       },
@@ -120,7 +108,7 @@ class MyApp extends StatelessWidget {
         },
         '/boardManagement': (context) {
           BlocProvider.of<DartboardBloc>(context).add(LoadBoardConfig());
-          return BoardManagment();
+          return const BoardManagment();
         },
         '/addPlayer': (context) {
           return PlayerAddEditScreen(
@@ -151,107 +139,148 @@ class MyApp extends StatelessWidget {
 }
 
 class MainPage extends StatelessWidget {
-  // final GlobalKey<_ExpendableFabState> fabKey = GlobalKey();
   @override
   Widget build(BuildContext context) {
-    // TODO: implement build
     return BlocBuilder<ClassicalBloc, ClassicalState>(
       builder: (context, state) {
+        final isMatchActive = state is ClassicalInProgress;
+
         return Scaffold(
           floatingActionButtonLocation: ExpandableFab.location,
           floatingActionButton: ExpandableFab(
-            //key: fabKey,
+            backgroundColor: AppTheme.primaryCyan,
+            foregroundColor: const Color(0xFF061018),
+            closeButtonStyle: const ExpandableFabCloseButtonStyle(
+              backgroundColor: AppTheme.surfaceElevated,
+              foregroundColor: Colors.white,
+            ),
             children: <Widget>[
               FloatingActionButton.small(
                 heroTag: "btn1",
-                child: const Icon(Icons.add),
+                tooltip: "New Match",
+                backgroundColor: AppTheme.primaryCyan,
+                foregroundColor: const Color(0xFF061018),
+                child: const Icon(Icons.add_rounded),
                 onPressed: () {
                   Navigator.pushNamed(context, '/newGame');
-                  //fabKey.currentState.close();
                 },
               ),
               FloatingActionButton.small(
                 heroTag: "btn_remote",
-                child: const Icon(Icons.public),
                 tooltip: "Remote Matches",
+                backgroundColor: AppTheme.surfaceElevated,
+                foregroundColor: Colors.white,
+                child: const Icon(Icons.public_rounded),
                 onPressed: () {
                   Navigator.pushNamed(context, '/remoteLogin');
                 },
               ),
               FloatingActionButton.small(
                 heroTag: "btn2",
-                child: const Icon(Icons.group),
+                tooltip: "Players",
+                backgroundColor: AppTheme.surfaceElevated,
+                foregroundColor: Colors.white,
+                child: const Icon(Icons.group_rounded),
                 onPressed: () {
                   Navigator.pushNamed(context, '/playerManagement');
-                  // fabKey.currentState.close();
                 },
               ),
               FloatingActionButton.small(
                 heroTag: "btn2a",
-                child: const Icon(Icons.dashboard),
+                tooltip: "Board Calibration",
+                backgroundColor: AppTheme.surfaceElevated,
+                foregroundColor: Colors.white,
+                child: const Icon(Icons.tune_rounded),
                 onPressed: () {
                   Navigator.pushNamed(context, '/boardManagement');
-                  // fabKey.currentState.close();
                 },
               ),
-              FloatingActionButton.small(
-                heroTag: "btn3",
-                child: const Icon(Icons.exit_to_app),
-                onPressed: () async {
-                  //fabKey.currentState.close();
-                  await showDialog<void>(
-                    context: context,
-                    barrierDismissible: false, // user must tap button!
-                    builder: (BuildContext context) {
-                      return AlertDialog(
-                        title: Text('Beenden?'),
-                        content: SingleChildScrollView(
-                          child: ListBody(
-                            children: <Widget>[
-                              Text('Möchtest du das Spiel beenden?'),
-                              Text(
-                                'Dieser Vorgang kann nicht rückgängig gemacht werden.',
-                              ),
-                            ],
+              if (isMatchActive)
+                FloatingActionButton.small(
+                  heroTag: "btn3",
+                  tooltip: "End Match",
+                  backgroundColor: AppTheme.accentCoral.withValues(alpha: 0.2),
+                  foregroundColor: AppTheme.accentCoral,
+                  child: const Icon(Icons.stop_circle_outlined),
+                  onPressed: () async {
+                    await showDialog<void>(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (BuildContext context) {
+                        return AlertDialog(
+                          title: const Text('End current match?'),
+                          content: const Text(
+                            'Ending this match early will discard uncompleted leg progress. This action cannot be undone.',
                           ),
-                        ),
-                        actions: <Widget>[
-                          TextButton(
-                            child: Text('Abbrechen'),
-                            onPressed: () {
-                              Navigator.pop(context);
-                            },
-                          ),
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.red,
+                          actions: <Widget>[
+                            TextButton(
+                              child: const Text('Cancel'),
+                              onPressed: () {
+                                Navigator.pop(context);
+                              },
                             ),
-                            child: Text('Beenden'),
-                            onPressed: () {
-                              BlocProvider.of<ClassicalBloc>(
-                                context,
-                              ).add(GameAborted());
-                              Navigator.pop(context);
-                            },
-                          ),
-                        ],
-                      );
-                    },
-                  );
-                },
-              ),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.accentCoral,
+                                foregroundColor: Colors.white,
+                              ),
+                              child: const Text('End Match'),
+                              onPressed: () {
+                                BlocProvider.of<ClassicalBloc>(
+                                  context,
+                                ).add(GameAborted());
+                                Navigator.pop(context);
+                              },
+                            ),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                ),
             ],
           ),
           appBar: AppBar(
-            title: Text(
-              state.engine == null
-                  ? "Treble"
-                  : 'Treble ${state.engine?.appBarAd()}',
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryCyan.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: AppTheme.primaryCyan.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.radar_rounded,
+                    size: 17,
+                    color: AppTheme.primaryCyan,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    state.engine == null
+                        ? "Treble"
+                        : 'Treble · ${state.engine?.appBarAd()}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
             actions: <Widget>[
               const SystemStatusPill(),
               if (state is ClassicalInProgress)
                 PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert_rounded),
+                  color: AppTheme.surfaceElevated,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: const BorderSide(color: AppTheme.borderSubtle),
+                  ),
                   onSelected: (String i) async {
                     if (i == 'Sync') {
                       BlocProvider.of<ClassicalBloc>(context).add(SyncAll());
@@ -288,15 +317,10 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   late ClassicalBloc _classicalBloc;
 
-  final scoreChannel = MethodChannel('app.henrix.treble/score');
+  final scoreChannel = const MethodChannel('app.henrix.treble/score');
 
   Future<void> _didRecieveTranscript(MethodCall call) async {
-    // type inference will work here avoiding an explicit cast
     final List<dynamic> points = call.arguments;
-    print("ex");
-    print(points.first.runtimeType);
-    print(points);
-    print(call);
     switch (call.method) {
       case "didScore":
         List<Thrw> thrws = [];
@@ -309,7 +333,6 @@ class _HomePageState extends State<HomePage> {
             ),
           );
         }
-        print("score");
         _classicalBloc.add(ScoreCommited(thrws));
         break;
       case "didSync":
@@ -323,26 +346,23 @@ class _HomePageState extends State<HomePage> {
             ),
           );
         }
-        print("score");
         _classicalBloc.add(ScoreSync(thrws));
         break;
       case "queryPictures":
-        print("Players sync");
         _classicalBloc.add(SyncAll());
         break;
     }
   }
 
-  bool syncs = false;
-
   @override
   void initState() {
     super.initState();
-    scoreChannel.setMethodCallHandler(this._didRecieveTranscript);
+    scoreChannel.setMethodCallHandler(_didRecieveTranscript);
     _classicalBloc = BlocProvider.of<ClassicalBloc>(context);
   }
 
-  ScrollController _scrollController = ScrollController();
+  final ScrollController _scrollController = ScrollController();
+
   @override
   Widget build(BuildContext context) {
     return BlocListener<ClassicalBloc, ClassicalState>(
@@ -391,29 +411,44 @@ class _HomePageState extends State<HomePage> {
                 state.scoreBoard,
               );
               return SingleChildScrollView(
-                scrollDirection: Axis.vertical,
-                child: Row(
-                  children: [
-                    ...sb.map((score) {
-                      return PlayerStatsCard(
-                        score,
-                        state.engine!.player(score.playerId),
-                        score.playerId == currPlayer,
-                        state.engine!,
-                        state.engine!.playerThrowStats(
-                          state.mtch_!,
-                          score.playerId,
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1100),
+                    child: Column(
+                      children: [
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          alignment: WrapAlignment.center,
+                          children: sb.map((score) {
+                            return PlayerStatsCard(
+                              score,
+                              state.engine!.player(score.playerId),
+                              score.playerId == currPlayer,
+                              state.engine!,
+                              state.engine!.playerThrowStats(
+                                state.mtch_!,
+                                score.playerId,
+                              ),
+                              state.engine!.thrownDarts(
+                                state.mtch_!,
+                                score.playerId,
+                              ),
+                            );
+                          }).toList(),
                         ),
-                        state.engine!.thrownDarts(state.mtch_!, score.playerId),
-                      );
-                    }).toList(),
-                    ElevatedButton(
-                      onPressed: () {
-                        _classicalBloc.add(NewLegStarted());
-                      },
-                      child: Text("Start next Leg"),
+                        const SizedBox(height: 20),
+                        ElevatedButton.icon(
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          onPressed: () {
+                            _classicalBloc.add(NewLegStarted());
+                          },
+                          label: const Text("Start next Leg"),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               );
             }
@@ -513,86 +548,259 @@ class _HomePageState extends State<HomePage> {
                 },
               );
             }
-            return Center(child: Text("invalid state"));
+            return const Center(child: Text("Ready for next throw"));
           }
-          if (state is ClassicalInitial) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
-                  child: Text(
-                    "Recent Matches",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                Expanded(child: RecentMatchesList()),
-              ],
-            );
-          }
+
           if (state is ClassicalEnded) {
             List<Score> sb = state.scoreBoard;
-            return Container(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.vertical,
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1100),
+                  child: Column(
+                    children: [
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        alignment: WrapAlignment.center,
+                        children: sb.map((score) {
+                          return PlayerStatsCard(
+                            score,
+                            state.engine!.player(score.playerId),
+                            false,
+                            state.engine!,
+                            state.engine!.playerThrowStats(
+                              state.mtch,
+                              score.playerId,
+                            ),
+                            state.engine!.thrownDarts(
+                              state.mtch,
+                              score.playerId,
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 20),
+                      ElevatedButton.icon(
+                        icon: const Icon(Icons.replay_rounded),
+                        onPressed: () {
+                          Navigator.pushNamed(context, '/newGame');
+                        },
+                        label: const Text("Start new Game"),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+
+          if (state is ClassicalLeg) {
+            return Center(
+              child: GlassContainer(
+                width: 300,
+                height: 150,
+                padding: const EdgeInsets.all(24),
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    ...sb.map((score) {
-                      return PlayerStatsCard(
-                        score,
-                        state.engine!.player(score.playerId),
-                        false,
-                        state.engine!,
-                        state.engine!.playerThrowStats(
-                          state.mtch,
-                          score.playerId,
-                        ),
-                        state.engine!.thrownDarts(state.mtch, score.playerId),
-                      );
-                    }).toList(),
-                    ElevatedButton(
+                    const Text(
+                      "Ready for next leg",
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      icon: const Icon(Icons.play_arrow_rounded),
                       onPressed: () {
-                        Navigator.pushNamed(context, '/newGame');
+                        _classicalBloc.add(NewLegStarted());
                       },
-                      child: Text("Start new Game"),
+                      label: const Text("Start Leg"),
                     ),
                   ],
                 ),
               ),
             );
           }
-          if (state is ClassicalLeg) {
-            return Center(
-              child: ElevatedButton(
-                onPressed: () {
-                  _classicalBloc.add(NewLegStarted());
-                },
-                child: Text("Start Leg"),
+
+          // Home Dashboard (ClassicalInitial / Default)
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildQuickLaunchBanner(context),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          "Recent Matches",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.4,
+                          ),
+                        ),
+                        Text(
+                          "MATCH LOG",
+                          style: AppTheme.sectionLabel(fontSize: 10),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(child: RecentMatchesList()),
+                ],
               ),
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Text(
-                  "Recent Matches",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildQuickLaunchBanner(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 5,
+            child: GlassContainer(
+              margin: EdgeInsets.zero,
+              padding: EdgeInsets.zero,
+              borderColor: AppTheme.primaryCyan.withValues(alpha: 0.4),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () => Navigator.pushNamed(context, '/newGame'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryCyan,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.play_arrow_rounded,
+                            color: Color(0xFF061018),
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                "Local Match",
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                "X01 · Cricket · Half-It · Practice",
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white60,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-              Expanded(child: RecentMatchesList()),
-            ],
-          );
-        },
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 4,
+            child: GlassContainer(
+              margin: EdgeInsets.zero,
+              padding: EdgeInsets.zero,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () => Navigator.pushNamed(context, '/remoteLobby'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: AppTheme.accentEmerald.withValues(
+                              alpha: 0.16,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppTheme.accentEmerald.withValues(
+                                alpha: 0.4,
+                              ),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.public_rounded,
+                            color: AppTheme.accentEmerald,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                "Online Lobby",
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  letterSpacing: -0.2,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                "Remote WebRTC",
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white60,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
