@@ -22,12 +22,27 @@ type X01Engine struct {
 	winnerID      string
 
 	// Per-player state
-	scores        map[string]int32
-	legsWon       map[string]int32
-	setsWon       map[string]int32
-	isStarted     map[string]bool // in-rule satisfied for current leg
+	scores         map[string]int32
+	legsWon        map[string]int32
+	setsWon        map[string]int32
+	isStarted      map[string]bool // in-rule satisfied for current leg
 	lastTurnThrows map[string][]*remotegame.DartThrow
-	legStarterIdx int
+	legStarterIdx  int
+
+	// Statistics
+	displayNames   map[string]string
+	totalPoints    map[string]int32
+	totalDarts     map[string]int32
+	firstNinePts   map[string]int32
+	firstNineDarts map[string]int32
+	legDartCount   map[string]int32
+	checkoutAtts   map[string]int32
+	plus60         map[string]int32
+	plus80         map[string]int32
+	plus100        map[string]int32
+	plus140        map[string]int32
+	plus180        map[string]int32
+	allThrows      map[string][]*remotegame.DartThrow
 }
 
 // NewX01Engine creates a new X01 game engine instance.
@@ -70,6 +85,19 @@ func NewX01Engine(matchID, matchCode string, config *remotegame.GameConfig, play
 		setsWon:        make(map[string]int32),
 		isStarted:      make(map[string]bool),
 		lastTurnThrows: make(map[string][]*remotegame.DartThrow),
+		displayNames:   make(map[string]string),
+		totalPoints:    make(map[string]int32),
+		totalDarts:     make(map[string]int32),
+		firstNinePts:   make(map[string]int32),
+		firstNineDarts: make(map[string]int32),
+		legDartCount:   make(map[string]int32),
+		checkoutAtts:   make(map[string]int32),
+		plus60:         make(map[string]int32),
+		plus80:         make(map[string]int32),
+		plus100:        make(map[string]int32),
+		plus140:        make(map[string]int32),
+		plus180:        make(map[string]int32),
+		allThrows:      make(map[string][]*remotegame.DartThrow),
 	}
 
 	for _, pid := range playerIDs {
@@ -78,9 +106,16 @@ func NewX01Engine(matchID, matchCode string, config *remotegame.GameConfig, play
 		e.setsWon[pid] = 0
 		e.isStarted[pid] = (x01Cfg.InRule == remotegame.InOutRule_SINGLE)
 		e.lastTurnThrows[pid] = []*remotegame.DartThrow{}
+		e.allThrows[pid] = []*remotegame.DartThrow{}
 	}
 
 	return e, nil
+}
+
+func (e *X01Engine) SetPlayerDisplayName(playerID, displayName string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.displayNames[playerID] = displayName
 }
 
 func (e *X01Engine) GetGameType() remotegame.GameType {
@@ -127,6 +162,11 @@ func (e *X01Engine) ProcessTurn(playerID string, throws []*remotegame.DartThrow)
 	isCheckout := false
 	tempRemaining := currentRemaining
 
+	// Track checkout territory attempt
+	if currentRemaining <= 170 {
+		e.checkoutAtts[playerID]++
+	}
+
 	for _, t := range throws {
 		points := calculateThrowPoints(t)
 
@@ -136,7 +176,6 @@ func (e *X01Engine) ProcessTurn(playerID string, throws []*remotegame.DartThrow)
 			} else if e.x01Config.InRule == remotegame.InOutRule_MASTER && (t.Multiplier == 2 || t.Multiplier == 3) {
 				started = true
 			} else {
-				// Has not satisfied in-rule yet; throw points don't deduct
 				continue
 			}
 		}
@@ -171,17 +210,33 @@ func (e *X01Engine) ProcessTurn(playerID string, throws []*remotegame.DartThrow)
 	}
 
 	e.lastTurnThrows[playerID] = throws
+	for _, t := range throws {
+		e.allThrows[playerID] = append(e.allThrows[playerID], t)
+	}
+
+	numDarts := int32(len(throws))
+	e.totalDarts[playerID] += numDarts
 
 	if isBust {
 		res.IsBust = true
 		res.TurnScore = 0
-		// Score remains unchanged; started state preserved
+		e.legDartCount[playerID] += numDarts
 	} else if isCheckout {
 		res.IsCheckoutValid(playerID)
 		res.IsLegWon = true
-		res.TurnScore = currentRemaining // all remaining points scored
+		turnScore = currentRemaining
+		res.TurnScore = turnScore
 		e.scores[playerID] = 0
 		e.legsWon[playerID]++
+		e.totalPoints[playerID] += turnScore
+
+		if e.legDartCount[playerID] < 9 {
+			e.firstNinePts[playerID] += turnScore
+			e.firstNineDarts[playerID] += numDarts
+		}
+		e.legDartCount[playerID] += numDarts
+
+		e.recordTurnBucket(playerID, turnScore)
 
 		// Check if match won
 		legsToWin := e.x01Config.LegsToWin
@@ -227,6 +282,14 @@ func (e *X01Engine) ProcessTurn(playerID string, throws []*remotegame.DartThrow)
 		e.scores[playerID] = tempRemaining
 		e.isStarted[playerID] = started
 		res.TurnScore = turnScore
+		e.totalPoints[playerID] += turnScore
+
+		if e.legDartCount[playerID] < 9 {
+			e.firstNinePts[playerID] += turnScore
+			e.firstNineDarts[playerID] += numDarts
+		}
+		e.legDartCount[playerID] += numDarts
+		e.recordTurnBucket(playerID, turnScore)
 	}
 
 	// Advance turn if game not finished and not won
@@ -236,6 +299,20 @@ func (e *X01Engine) ProcessTurn(playerID string, throws []*remotegame.DartThrow)
 
 	res.Snapshot = e.buildSnapshotLocked()
 	return res, nil
+}
+
+func (e *X01Engine) recordTurnBucket(playerID string, score int32) {
+	if score >= 180 {
+		e.plus180[playerID]++
+	} else if score >= 140 {
+		e.plus140[playerID]++
+	} else if score >= 100 {
+		e.plus100[playerID]++
+	} else if score >= 80 {
+		e.plus80[playerID]++
+	} else if score >= 60 {
+		e.plus60[playerID]++
+	}
 }
 
 // Forfeit forfeits the match for the specified player, awarding win to opponent.
@@ -286,6 +363,7 @@ func (e *X01Engine) resetLegScores() {
 		e.scores[pid] = startingScore
 		e.isStarted[pid] = (e.x01Config.InRule == remotegame.InOutRule_SINGLE)
 		e.lastTurnThrows[pid] = []*remotegame.DartThrow{}
+		e.legDartCount[pid] = 0
 	}
 }
 
@@ -297,13 +375,46 @@ func (e *X01Engine) advanceLegStarter() {
 func (e *X01Engine) buildSnapshotLocked() *remotegame.MatchSnapshot {
 	players := make([]*remotegame.PlayerScoreState, len(e.playerIDs))
 	for i, pid := range e.playerIDs {
+		avg := float32(0)
+		if e.totalDarts[pid] > 0 {
+			avg = (float32(e.totalPoints[pid]) / float32(e.totalDarts[pid])) * 3.0
+		}
+
+		f9Avg := float32(0)
+		if e.firstNineDarts[pid] > 0 {
+			f9Avg = (float32(e.firstNinePts[pid]) / float32(e.firstNineDarts[pid])) * 3.0
+		}
+
+		checkoutPct := float32(0)
+		if e.checkoutAtts[pid] > 0 {
+			checkoutPct = (float32(e.legsWon[pid]) / float32(e.checkoutAtts[pid])) * 100.0
+		}
+
+		throwsCopy := make([]*remotegame.DartThrow, len(e.allThrows[pid]))
+		copy(throwsCopy, e.allThrows[pid])
+
+		name := e.displayNames[pid]
+		if name == "" {
+			name = pid
+		}
+
 		players[i] = &remotegame.PlayerScoreState{
-			PlayerId:          pid,
-			CurrentScore:      e.scores[pid],
-			LegsWon:           e.legsWon[pid],
-			SetsWon:           e.setsWon[pid],
-			CurrentTurnThrows: e.lastTurnThrows[pid],
-			IsTurn:            (!e.isFinished && i == e.activeIdx),
+			PlayerId:           pid,
+			DisplayName:        name,
+			CurrentScore:       e.scores[pid],
+			LegsWon:            e.legsWon[pid],
+			SetsWon:            e.setsWon[pid],
+			CurrentTurnThrows:  e.lastTurnThrows[pid],
+			IsTurn:             (!e.isFinished && i == e.activeIdx),
+			Average:            avg,
+			FirstNineAverage:   f9Avg,
+			CheckoutPercentage: checkoutPct,
+			Plus_60:            e.plus60[pid],
+			Plus_80:            e.plus80[pid],
+			Plus_100:           e.plus100[pid],
+			Plus_140:           e.plus140[pid],
+			Plus_180:           e.plus180[pid],
+			MatchThrows:        throwsCopy,
 		}
 	}
 

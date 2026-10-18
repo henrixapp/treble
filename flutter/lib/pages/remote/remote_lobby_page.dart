@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:chips_choice/chips_choice.dart';
 import '../../bloc/remote/remote_auth_bloc.dart';
+import '../../bloc/remote/remote_auth_event.dart';
 import '../../bloc/remote/remote_auth_state.dart';
 import '../../bloc/remote/remote_lobby_bloc.dart';
 import '../../bloc/remote/remote_lobby_event.dart';
@@ -39,6 +40,13 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final authState = context.read<RemoteAuthBloc>().state;
+      if (authState is RemoteUnauthenticated) {
+        Navigator.of(context).pushReplacementNamed('/remoteLogin');
+      }
+    });
   }
 
   @override
@@ -50,67 +58,104 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Remote Match Lobby'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.tune_rounded),
-            tooltip: 'Server Settings',
-            onPressed: () => RemoteServerSettingsDialog.show(context),
+    final authState = context.watch<RemoteAuthBloc>().state;
+    final displayName = authState is RemoteAuthenticated
+        ? authState.profile.displayName
+        : '';
+    final myPlayerId = authState is RemoteAuthenticated
+        ? authState.profile.playerId
+        : '';
+
+    return BlocListener<RemoteAuthBloc, RemoteAuthState>(
+      listener: (context, state) {
+        if (state is RemoteUnauthenticated) {
+          Navigator.of(context).pushReplacementNamed('/remoteLogin');
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Remote Match Lobby'),
+              if (displayName.isNotEmpty)
+                Text(
+                  'Signed in as $displayName',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.primaryCyan,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+            ],
           ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(text: 'Host Room', icon: Icon(Icons.add_circle_outline)),
-            Tab(text: 'Join Room', icon: Icon(Icons.tag_rounded)),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.tune_rounded),
+              tooltip: 'Server Settings',
+              onPressed: () => RemoteServerSettingsDialog.show(context),
+            ),
+            IconButton(
+              icon: const Icon(Icons.logout_rounded),
+              tooltip: 'Sign Out',
+              onPressed: () {
+                context.read<RemoteLobbyBloc>().add(const LeaveLobbyRequested());
+                context.read<RemoteAuthBloc>().add(const RemoteLogoutRequested());
+              },
+            ),
           ],
+          bottom: TabBar(
+            controller: _tabController,
+            tabs: const [
+              Tab(text: 'Host Room', icon: Icon(Icons.add_circle_outline)),
+              Tab(text: 'Join Room', icon: Icon(Icons.tag_rounded)),
+            ],
+          ),
         ),
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: BlocConsumer<RemoteLobbyBloc, RemoteLobbyState>(
-            listener: (context, state) {
-              if (state is RemoteLobbyError) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(state.message),
-                    backgroundColor: AppTheme.accentCoral,
-                  ),
-                );
-              } else if (state is RemoteLobbyActive &&
-                  state.lobby.gameStarted) {
-                final authState = context.read<RemoteAuthBloc>().state;
-                final myPlayerId = authState is RemoteAuthenticated
-                    ? authState.profile.playerId
-                    : '';
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => RemoteMatchPage(
-                      matchId: state.lobby.matchCode,
-                      myPlayerId: myPlayerId,
-                      config: state.lobby.config,
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: BlocConsumer<RemoteLobbyBloc, RemoteLobbyState>(
+              listener: (context, state) {
+                if (state is RemoteLobbyError) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(state.message),
+                      backgroundColor: AppTheme.accentCoral,
                     ),
-                  ),
+                  );
+                } else if (state is RemoteLobbyActive && state.lobby.gameStarted) {
+                  final activeMatchId = state.lobby.matchId.isNotEmpty
+                      ? state.lobby.matchId
+                      : state.lobby.matchCode;
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => RemoteMatchPage(
+                        matchId: activeMatchId,
+                        matchCode: state.lobby.matchCode,
+                        myPlayerId: myPlayerId,
+                        config: state.lobby.config,
+                      ),
+                    ),
+                  );
+                }
+              },
+              builder: (context, state) {
+                if (state is RemoteLobbyLoading) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                if (state is RemoteLobbyActive) {
+                  return _buildActiveLobbyView(state.lobby, myPlayerId);
+                }
+
+                return TabBarView(
+                  controller: _tabController,
+                  children: [_buildCreateTab(), _buildJoinTab()],
                 );
-              }
-            },
-            builder: (context, state) {
-              if (state is RemoteLobbyLoading) {
-                return const Center(child: CircularProgressIndicator());
-              }
-
-              if (state is RemoteLobbyActive) {
-                return _buildActiveLobbyView(state.lobby);
-              }
-
-              return TabBarView(
-                controller: _tabController,
-                children: [_buildCreateTab(), _buildJoinTab()],
-              );
-            },
+              },
+            ),
           ),
         ),
       ),
@@ -336,7 +381,11 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
     );
   }
 
-  Widget _buildActiveLobbyView(LobbyState lobby) {
+  Widget _buildActiveLobbyView(LobbyState lobby, String myPlayerId) {
+    final isHost = lobby.participants.isNotEmpty &&
+        lobby.participants.first.playerId == myPlayerId;
+    final canStart = isHost && lobby.participants.length >= 2;
+
     return Padding(
       padding: const EdgeInsets.all(20.0),
       child: Column(
@@ -358,7 +407,7 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Share this code with your opponent to connect boards',
+                  'Share this code with other players to connect boards',
                   style: TextStyle(color: Colors.white60, fontSize: 13),
                 ),
               ],
@@ -367,9 +416,24 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Text(
-              'PARTICIPANTS (${lobby.participants.length}/2)',
-              style: AppTheme.sectionLabel(),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'PARTICIPANTS (${lobby.participants.length}/8)',
+                  style: AppTheme.sectionLabel(),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.exit_to_app_rounded, size: 16),
+                  label: const Text('Leave Room'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.accentCoral,
+                  ),
+                  onPressed: () {
+                    context.read<RemoteLobbyBloc>().add(const LeaveLobbyRequested());
+                  },
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 8),
@@ -378,6 +442,8 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
               itemCount: lobby.participants.length,
               itemBuilder: (context, idx) {
                 final p = lobby.participants[idx];
+                final isMe = p.playerId == myPlayerId;
+
                 return GlassContainer(
                   margin: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -413,7 +479,7 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              p.displayName,
+                              p.displayName + (isMe ? ' (You)' : ''),
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -460,25 +526,51 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
           ),
           Padding(
             padding: const EdgeInsets.all(8.0),
-            child: ElevatedButton.icon(
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Start Remote Match'),
-              onPressed: () {
-                final authState = context.read<RemoteAuthBloc>().state;
-                final myPlayerId = authState is RemoteAuthenticated
-                    ? authState.profile.playerId
-                    : '';
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => RemoteMatchPage(
-                      matchId: lobby.matchCode,
-                      myPlayerId: myPlayerId,
-                      config: lobby.config,
+            child: isHost
+                ? ElevatedButton.icon(
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: Text(
+                      lobby.participants.length < 2
+                          ? 'Waiting for Players (min 2)...'
+                          : 'Start Remote Match (${lobby.participants.length} Players)',
+                    ),
+                    onPressed: canStart
+                        ? () {
+                            context.read<RemoteLobbyBloc>().add(
+                              const StartMatchRequested(),
+                            );
+                          }
+                        : null,
+                  )
+                : Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surfaceElevated,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.borderSubtle),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppTheme.primaryCyan,
+                          ),
+                        ),
+                        SizedBox(width: 12),
+                        Text(
+                          'Waiting for Host to start match...',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                );
-              },
-            ),
           ),
         ],
       ),

@@ -15,6 +15,8 @@ Accepted
 
 ## Consequences
 - A new, lightweight protobuf definition (`proto/remote_game.proto`) is established for the game server, leaving `service/service.proto` intact as the single source of truth for board computer vision.
-- The Go game server in `game_server/` implements the authoritative rules engine for X01 and dynamic Cricket (custom targets and configurable `needed_to_open` hit thresholds), match lobby management with 6-character Match Codes, and a 60-second disconnect Grace Window with full `MatchSnapshot` recovery.
-- The Flutter client integrates WebRTC (`flutter_webrtc`) with dual independent tracks: one for the device camera (Player Stream) and one for the LAN-ingested board feed (Board Stream), presenting them via an Active Focus View that automatically enlarges the board upon throw detection.
+- The Go game server in `game_server/` implements the authoritative rules engine for X01 and dynamic Cricket (custom targets and configurable `needed_to_open` hit thresholds), match lobby management with 6-character Match Codes supporting 2–8 players, live bidirectional lobby streaming via `WatchLobby`, host-controlled launch, same-lobby rematches, and a 60-second disconnect Grace Window with full `MatchSnapshot` recovery.
+- Live statistical aggregations (3-dart average, first 9 average, checkout percentage, scoring milestones 60+/80+/100+/140+/180, and all coordinate-recorded throws for heatmaps) are continuously computed server-side and distributed in player snapshots.
+- The Flutter companion app guards remote routes with authentication verification, integrates multi-peer WebRTC mesh streaming, unifies local Dart detection and turn input (`TurnDialogSelect`), auto-commits turns upon dart retrieval (`OVERMOTION_DETECTED`), and provides an interactive in-match statistics sheet and post-match rematch workflows.
 - The Raspberry Pi board server exposes continuous video streaming and event-driven Hit Zoom Snapshots over local LAN to the companion Flutter app.
+

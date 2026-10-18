@@ -168,6 +168,34 @@ class RemoteGameRepository {
     );
   }
 
+  Stream<LobbyState> watchLobby(String matchCode) {
+    return client.watchLobby(
+      JoinLobbyRequest(matchCode: matchCode),
+      options: _authCallOptions,
+    );
+  }
+
+  Future<LobbyState> startLobbyMatch(String matchCode) async {
+    return await client.startLobbyMatch(
+      JoinLobbyRequest(matchCode: matchCode),
+      options: _authCallOptions,
+    );
+  }
+
+  Future<LobbyState> leaveLobby(String matchCode) async {
+    return await client.leaveLobby(
+      JoinLobbyRequest(matchCode: matchCode),
+      options: _authCallOptions,
+    );
+  }
+
+  Future<LobbyState> rematchLobby(String matchCode) async {
+    return await client.rematchLobby(
+      JoinLobbyRequest(matchCode: matchCode),
+      options: _authCallOptions,
+    );
+  }
+
   Stream<ServerMatchEvent> streamMatch(Stream<ClientMatchEvent> clientStream) {
     return client.streamMatch(clientStream, options: _authCallOptions);
   }

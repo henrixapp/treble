@@ -119,6 +119,10 @@ func (s *MatchSession) RegisterConnection(playerID, displayName string, sender S
 		part.displayName = displayName
 	}
 
+	if displayName != "" {
+		s.engine.SetPlayerDisplayName(playerID, displayName)
+	}
+
 	isReconnect := part.hasConnected && !part.isConnected
 	if part.disconnectTimer != nil {
 		part.disconnectTimer.Stop()

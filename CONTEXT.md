@@ -162,7 +162,7 @@ The real-time peer-to-peer video feed capturing the player at the oche.
 _Avoid_: Face cam, User stream, Oche cam
 
 ### Peer Session
-The direct peer-to-peer media and data connection established between two Flutter clients during a Remote Match.
+A direct peer-to-peer media and data connection established between Flutter clients within the participant mesh of a Remote Match.
 _Avoid_: WebRTC link, Direct pipe, P2P channel
 
 ### Local Stream Ingestion
@@ -182,7 +182,7 @@ A Peer Session concurrently transmitting distinct video tracks for both the Play
 _Avoid_: Multi-cam link, Split stream
 
 ### Active Focus View
-A dynamic UI presentation mode in the Flutter match screen that automatically prioritizes and enlarges the Board Stream during dart impacts and scoring events, reverting to the Player Stream between turns.
+A dynamic UI presentation mode in the Flutter match screen that automatically displays the currently throwing participant's feed and prioritizes the Board Stream during dart impacts and scoring events.
 _Avoid_: Auto-zoom, Smart switch
 
 ### Continuous Board Feed

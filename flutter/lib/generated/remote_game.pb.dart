@@ -1015,12 +1015,16 @@ class LobbyState extends $pb.GeneratedMessage {
     GameConfig? config,
     $core.Iterable<LobbyParticipant>? participants,
     $core.bool? gameStarted,
+    $core.String? matchId,
+    $core.bool? isClosed,
   }) {
     final result = create();
     if (matchCode != null) result.matchCode = matchCode;
     if (config != null) result.config = config;
     if (participants != null) result.participants.addAll(participants);
     if (gameStarted != null) result.gameStarted = gameStarted;
+    if (matchId != null) result.matchId = matchId;
+    if (isClosed != null) result.isClosed = isClosed;
     return result;
   }
 
@@ -1044,6 +1048,8 @@ class LobbyState extends $pb.GeneratedMessage {
     ..pPM<LobbyParticipant>(3, _omitFieldNames ? '' : 'participants',
         subBuilder: LobbyParticipant.create)
     ..aOB(4, _omitFieldNames ? '' : 'gameStarted')
+    ..aOS(5, _omitFieldNames ? '' : 'matchId')
+    ..aOB(6, _omitFieldNames ? '' : 'isClosed')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1095,6 +1101,24 @@ class LobbyState extends $pb.GeneratedMessage {
   $core.bool hasGameStarted() => $_has(3);
   @$pb.TagNumber(4)
   void clearGameStarted() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get matchId => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set matchId($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasMatchId() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearMatchId() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get isClosed => $_getBF(5);
+  @$pb.TagNumber(6)
+  set isClosed($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasIsClosed() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearIsClosed() => $_clearField(6);
 }
 
 class DartThrow extends $pb.GeneratedMessage {
@@ -1208,6 +1232,16 @@ class PlayerScoreState extends $pb.GeneratedMessage {
     $core.Iterable<$core.MapEntry<$core.int, $core.int>>? cricketHits,
     $core.Iterable<DartThrow>? currentTurnThrows,
     $core.bool? isTurn,
+    $core.String? displayName,
+    $core.double? average,
+    $core.double? firstNineAverage,
+    $core.double? checkoutPercentage,
+    $core.int? plus60,
+    $core.int? plus80,
+    $core.int? plus100,
+    $core.int? plus140,
+    $core.int? plus180,
+    $core.Iterable<DartThrow>? matchThrows,
   }) {
     final result = create();
     if (playerId != null) result.playerId = playerId;
@@ -1218,6 +1252,17 @@ class PlayerScoreState extends $pb.GeneratedMessage {
     if (currentTurnThrows != null)
       result.currentTurnThrows.addAll(currentTurnThrows);
     if (isTurn != null) result.isTurn = isTurn;
+    if (displayName != null) result.displayName = displayName;
+    if (average != null) result.average = average;
+    if (firstNineAverage != null) result.firstNineAverage = firstNineAverage;
+    if (checkoutPercentage != null)
+      result.checkoutPercentage = checkoutPercentage;
+    if (plus60 != null) result.plus60 = plus60;
+    if (plus80 != null) result.plus80 = plus80;
+    if (plus100 != null) result.plus100 = plus100;
+    if (plus140 != null) result.plus140 = plus140;
+    if (plus180 != null) result.plus180 = plus180;
+    if (matchThrows != null) result.matchThrows.addAll(matchThrows);
     return result;
   }
 
@@ -1247,6 +1292,19 @@ class PlayerScoreState extends $pb.GeneratedMessage {
     ..pPM<DartThrow>(6, _omitFieldNames ? '' : 'currentTurnThrows',
         subBuilder: DartThrow.create)
     ..aOB(7, _omitFieldNames ? '' : 'isTurn')
+    ..aOS(8, _omitFieldNames ? '' : 'displayName')
+    ..aD(9, _omitFieldNames ? '' : 'average', fieldType: $pb.PbFieldType.OF)
+    ..aD(10, _omitFieldNames ? '' : 'firstNineAverage',
+        fieldType: $pb.PbFieldType.OF)
+    ..aD(11, _omitFieldNames ? '' : 'checkoutPercentage',
+        fieldType: $pb.PbFieldType.OF)
+    ..aI(12, _omitFieldNames ? '' : 'plus60', protoName: 'plus_60')
+    ..aI(13, _omitFieldNames ? '' : 'plus80', protoName: 'plus_80')
+    ..aI(14, _omitFieldNames ? '' : 'plus100', protoName: 'plus_100')
+    ..aI(15, _omitFieldNames ? '' : 'plus140', protoName: 'plus_140')
+    ..aI(16, _omitFieldNames ? '' : 'plus180', protoName: 'plus_180')
+    ..pPM<DartThrow>(17, _omitFieldNames ? '' : 'matchThrows',
+        subBuilder: DartThrow.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1318,6 +1376,90 @@ class PlayerScoreState extends $pb.GeneratedMessage {
   $core.bool hasIsTurn() => $_has(6);
   @$pb.TagNumber(7)
   void clearIsTurn() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get displayName => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set displayName($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasDisplayName() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearDisplayName() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.double get average => $_getN(8);
+  @$pb.TagNumber(9)
+  set average($core.double value) => $_setFloat(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasAverage() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearAverage() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.double get firstNineAverage => $_getN(9);
+  @$pb.TagNumber(10)
+  set firstNineAverage($core.double value) => $_setFloat(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasFirstNineAverage() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearFirstNineAverage() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.double get checkoutPercentage => $_getN(10);
+  @$pb.TagNumber(11)
+  set checkoutPercentage($core.double value) => $_setFloat(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasCheckoutPercentage() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearCheckoutPercentage() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.int get plus60 => $_getIZ(11);
+  @$pb.TagNumber(12)
+  set plus60($core.int value) => $_setSignedInt32(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasPlus60() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearPlus60() => $_clearField(12);
+
+  @$pb.TagNumber(13)
+  $core.int get plus80 => $_getIZ(12);
+  @$pb.TagNumber(13)
+  set plus80($core.int value) => $_setSignedInt32(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasPlus80() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearPlus80() => $_clearField(13);
+
+  @$pb.TagNumber(14)
+  $core.int get plus100 => $_getIZ(13);
+  @$pb.TagNumber(14)
+  set plus100($core.int value) => $_setSignedInt32(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasPlus100() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearPlus100() => $_clearField(14);
+
+  @$pb.TagNumber(15)
+  $core.int get plus140 => $_getIZ(14);
+  @$pb.TagNumber(15)
+  set plus140($core.int value) => $_setSignedInt32(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasPlus140() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearPlus140() => $_clearField(15);
+
+  @$pb.TagNumber(16)
+  $core.int get plus180 => $_getIZ(15);
+  @$pb.TagNumber(16)
+  set plus180($core.int value) => $_setSignedInt32(15, value);
+  @$pb.TagNumber(16)
+  $core.bool hasPlus180() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearPlus180() => $_clearField(16);
+
+  @$pb.TagNumber(17)
+  $pb.PbList<DartThrow> get matchThrows => $_getList(16);
 }
 
 class MatchSnapshot extends $pb.GeneratedMessage {

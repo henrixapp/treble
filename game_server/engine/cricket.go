@@ -31,6 +31,15 @@ type CricketEngine struct {
 	legsWon        map[string]int32
 	lastTurnThrows map[string][]*remotegame.DartThrow
 	legStarterIdx  int
+
+	// Statistics
+	displayNames   map[string]string
+	totalPoints    map[string]int32
+	totalDarts     map[string]int32
+	plus60         map[string]int32
+	plus80         map[string]int32
+	plus100        map[string]int32
+	allThrows      map[string][]*remotegame.DartThrow
 }
 
 // NewCricketEngine initializes Cricket game engine.
@@ -80,6 +89,13 @@ func NewCricketEngine(matchID, matchCode string, config *remotegame.GameConfig, 
 		hits:           make(map[string]map[int32]int32),
 		legsWon:        make(map[string]int32),
 		lastTurnThrows: make(map[string][]*remotegame.DartThrow),
+		displayNames:   make(map[string]string),
+		totalPoints:    make(map[string]int32),
+		totalDarts:     make(map[string]int32),
+		plus60:         make(map[string]int32),
+		plus80:         make(map[string]int32),
+		plus100:        make(map[string]int32),
+		allThrows:      make(map[string][]*remotegame.DartThrow),
 	}
 
 	for _, pid := range playerIDs {
@@ -87,9 +103,16 @@ func NewCricketEngine(matchID, matchCode string, config *remotegame.GameConfig, 
 		e.hits[pid] = make(map[int32]int32)
 		e.legsWon[pid] = 0
 		e.lastTurnThrows[pid] = []*remotegame.DartThrow{}
+		e.allThrows[pid] = []*remotegame.DartThrow{}
 	}
 
 	return e, nil
+}
+
+func (e *CricketEngine) SetPlayerDisplayName(playerID, displayName string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.displayNames[playerID] = displayName
 }
 
 func (e *CricketEngine) GetGameType() remotegame.GameType {
@@ -129,7 +152,6 @@ func (e *CricketEngine) ProcessTurn(playerID string, throws []*remotegame.DartTh
 		return nil, ErrNotPlayerTurn
 	}
 
-	// Compute open targets across all players
 	openTargets := e.computeOpenTargets()
 	totalPlayers := len(e.playerIDs)
 	currentHits := e.hits[playerID]
@@ -138,10 +160,21 @@ func (e *CricketEngine) ProcessTurn(playerID string, throws []*remotegame.DartTh
 	for _, t := range throws {
 		pts := e.applyThrow(t, currentHits, openTargets, totalPlayers)
 		turnPoints += pts
+		e.allThrows[playerID] = append(e.allThrows[playerID], t)
 	}
 
 	e.scores[playerID] += turnPoints
+	e.totalPoints[playerID] += turnPoints
+	e.totalDarts[playerID] += int32(len(throws))
 	e.lastTurnThrows[playerID] = throws
+
+	if turnPoints >= 100 {
+		e.plus100[playerID]++
+	} else if turnPoints >= 80 {
+		e.plus80[playerID]++
+	} else if turnPoints >= 60 {
+		e.plus60[playerID]++
+	}
 
 	res := &TurnResult{
 		PlayerID:   playerID,
@@ -167,7 +200,6 @@ func (e *CricketEngine) ProcessTurn(playerID string, throws []*remotegame.DartTh
 			e.advanceLegStarter(playerID)
 		}
 	} else {
-		// Advance active player
 		e.activeIdx = (e.activeIdx + 1) % len(e.playerIDs)
 	}
 
@@ -206,7 +238,6 @@ func (e *CricketEngine) applyThrow(
 	}
 
 	mult := t.Multiplier
-	// For sector 25 (Bull), max multiplier is typically 2 (Double Bull)
 	if sector == 25 && mult > 2 {
 		mult = 2
 	}
@@ -228,7 +259,6 @@ func (e *CricketEngine) applyThrow(
 		if openTargets[sector] < totalPlayers {
 			return sector * scoringMult
 		} else {
-			// All players have opened it, target is closed. Cap hits.
 			if beforeHits > e.neededToOpen {
 				playerHits[sector] = beforeHits
 			} else {
@@ -281,7 +311,6 @@ func (e *CricketEngine) advanceLegStarter(lastWinnerID string) {
 	case remotegame.StartPlayerRule_RANDOM:
 		e.activeIdx = rand.Intn(len(e.playerIDs))
 	case remotegame.StartPlayerRule_LOSER_STARTS:
-		// In 2-player game, the other player starts
 		for i, pid := range e.playerIDs {
 			if pid != lastWinnerID {
 				e.activeIdx = i
@@ -344,14 +373,33 @@ func (e *CricketEngine) buildSnapshotLocked() *remotegame.MatchSnapshot {
 			hitsCopy[k] = v
 		}
 
+		avg := float32(0)
+		if e.totalDarts[pid] > 0 {
+			avg = (float32(e.totalPoints[pid]) / float32(e.totalDarts[pid])) * 3.0
+		}
+
+		throwsCopy := make([]*remotegame.DartThrow, len(e.allThrows[pid]))
+		copy(throwsCopy, e.allThrows[pid])
+
+		name := e.displayNames[pid]
+		if name == "" {
+			name = pid
+		}
+
 		players[i] = &remotegame.PlayerScoreState{
 			PlayerId:          pid,
+			DisplayName:       name,
 			CurrentScore:      e.scores[pid],
 			LegsWon:           e.legsWon[pid],
 			SetsWon:           0,
 			CricketHits:       hitsCopy,
 			CurrentTurnThrows: e.lastTurnThrows[pid],
 			IsTurn:            (!e.isFinished && i == e.activeIdx),
+			Average:           avg,
+			Plus_60:           e.plus60[pid],
+			Plus_80:           e.plus80[pid],
+			Plus_100:          e.plus100[pid],
+			MatchThrows:       throwsCopy,
 		}
 	}
 

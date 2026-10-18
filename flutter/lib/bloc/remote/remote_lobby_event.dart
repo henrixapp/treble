@@ -28,6 +28,14 @@ class LobbyUpdated extends RemoteLobbyEvent {
   List<Object?> get props => [lobby];
 }
 
+class StartMatchRequested extends RemoteLobbyEvent {
+  const StartMatchRequested();
+}
+
 class LeaveLobbyRequested extends RemoteLobbyEvent {
   const LeaveLobbyRequested();
+}
+
+class RematchRequested extends RemoteLobbyEvent {
+  const RematchRequested();
 }

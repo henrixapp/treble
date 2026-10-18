@@ -191,7 +191,7 @@ func (s *Server) JoinLobby(ctx context.Context, req *remotegame.JoinLobbyRequest
 		return nil, status.Error(codes.InvalidArgument, "match_code is required")
 	}
 
-	lobbyState, matchID, err := s.lobbyManager.JoinLobby(req.MatchCode, claims.UserID, claims.DisplayName)
+	lobbyState, _, err := s.lobbyManager.JoinLobby(req.MatchCode, claims.UserID, claims.DisplayName)
 	if err != nil {
 		if errors.Is(err, ErrLobbyNotFound) {
 			return nil, status.Error(codes.NotFound, "lobby not found")
@@ -202,14 +202,135 @@ func (s *Server) JoinLobby(ctx context.Context, req *remotegame.JoinLobbyRequest
 		return nil, status.Errorf(codes.Internal, "failed to join lobby: %v", err)
 	}
 
-	// If game started, pre-initialize the MatchSession
-	if lobbyState.GameStarted {
-		playerIDs := make([]string, len(lobbyState.Participants))
-		for i, p := range lobbyState.Participants {
-			playerIDs[i] = p.PlayerId
-		}
-		s.sessionManager.GetOrCreateSession(matchID, lobbyState.MatchCode, lobbyState.Config, playerIDs)
+	return lobbyState, nil
+}
+
+// WatchLobby streams real-time lobby state updates.
+func (s *Server) WatchLobby(req *remotegame.JoinLobbyRequest, stream remotegame.RemoteGameService_WatchLobbyServer) error {
+	claims, ok := auth.PlayerFromContext(stream.Context())
+	if !ok {
+		return status.Error(codes.Unauthenticated, "authentication required")
 	}
+
+	if req.MatchCode == "" {
+		return status.Error(codes.InvalidArgument, "match_code is required")
+	}
+
+	ch, unsubscribe, initial, err := s.lobbyManager.WatchLobby(req.MatchCode, claims.UserID)
+	if err != nil {
+		return status.Error(codes.NotFound, "lobby not found")
+	}
+	defer unsubscribe()
+
+	// Send initial state immediately
+	if err := stream.Send(initial); err != nil {
+		return err
+	}
+
+	ctx := stream.Context()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case state, ok := <-ch:
+			if !ok {
+				return nil
+			}
+			if err := stream.Send(state); err != nil {
+				return err
+			}
+			if state.IsClosed {
+				return nil
+			}
+		}
+	}
+}
+
+// StartLobbyMatch transitions the lobby to started. Only host can invoke.
+func (s *Server) StartLobbyMatch(ctx context.Context, req *remotegame.JoinLobbyRequest) (*remotegame.LobbyState, error) {
+	claims, ok := auth.PlayerFromContext(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "authentication required")
+	}
+
+	if req.MatchCode == "" {
+		return nil, status.Error(codes.InvalidArgument, "match_code is required")
+	}
+
+	lobbyState, matchID, err := s.lobbyManager.StartLobbyMatch(req.MatchCode, claims.UserID)
+	if err != nil {
+		if errors.Is(err, ErrLobbyNotFound) {
+			return nil, status.Error(codes.NotFound, "lobby not found")
+		}
+		if errors.Is(err, ErrNotLobbyHost) {
+			return nil, status.Error(codes.PermissionDenied, "only the room host can start the match")
+		}
+		if errors.Is(err, ErrNotEnoughPlayers) {
+			return nil, status.Error(codes.FailedPrecondition, "at least 2 players required to start match")
+		}
+		return nil, status.Errorf(codes.Internal, "failed to start match: %v", err)
+	}
+
+	// Pre-initialize MatchSession
+	playerIDs := make([]string, len(lobbyState.Participants))
+	for i, p := range lobbyState.Participants {
+		playerIDs[i] = p.PlayerId
+	}
+	s.sessionManager.GetOrCreateSession(matchID, lobbyState.MatchCode, lobbyState.Config, playerIDs)
+
+	return lobbyState, nil
+}
+
+// LeaveLobby handles departing a lobby.
+func (s *Server) LeaveLobby(ctx context.Context, req *remotegame.JoinLobbyRequest) (*remotegame.LobbyState, error) {
+	claims, ok := auth.PlayerFromContext(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "authentication required")
+	}
+
+	if req.MatchCode == "" {
+		return nil, status.Error(codes.InvalidArgument, "match_code is required")
+	}
+
+	lobbyState, err := s.lobbyManager.LeaveLobby(req.MatchCode, claims.UserID)
+	if err != nil {
+		if errors.Is(err, ErrLobbyNotFound) {
+			return nil, status.Error(codes.NotFound, "lobby not found")
+		}
+		return nil, status.Errorf(codes.Internal, "failed to leave lobby: %v", err)
+	}
+
+	return lobbyState, nil
+}
+
+// RematchLobby prepares the lobby for a rematch with the same match code.
+func (s *Server) RematchLobby(ctx context.Context, req *remotegame.JoinLobbyRequest) (*remotegame.LobbyState, error) {
+	claims, ok := auth.PlayerFromContext(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "authentication required")
+	}
+
+	if req.MatchCode == "" {
+		return nil, status.Error(codes.InvalidArgument, "match_code is required")
+	}
+
+	lobbyState, matchID, err := s.lobbyManager.RematchLobby(req.MatchCode, claims.UserID)
+	if err != nil {
+		if errors.Is(err, ErrLobbyNotFound) {
+			return nil, status.Error(codes.NotFound, "lobby not found")
+		}
+		if errors.Is(err, ErrNotLobbyHost) {
+			return nil, status.Error(codes.PermissionDenied, "only the room host can initiate a rematch")
+		}
+		return nil, status.Errorf(codes.Internal, "failed to initiate rematch: %v", err)
+	}
+
+	// Pre-initialize new MatchSession
+	playerIDs := make([]string, len(lobbyState.Participants))
+	for i, p := range lobbyState.Participants {
+		playerIDs[i] = p.PlayerId
+	}
+	s.sessionManager.GetOrCreateSession(matchID, lobbyState.MatchCode, lobbyState.Config, playerIDs)
 
 	return lobbyState, nil
 }
@@ -325,8 +446,12 @@ func (s *Server) resolveSession(matchID, playerID, displayName string) (*MatchSe
 		return sess, nil
 	}
 
-	// Try from lobby
+	// Try from lobby by ID or MatchCode
 	lobby, err := s.lobbyManager.GetLobbyByID(matchID)
+	if err != nil {
+		lobby, err = s.lobbyManager.GetLobbyByCode(matchID)
+	}
+
 	if err != nil {
 		// Fallback: create ad-hoc 501 session with this player
 		cfg := &remotegame.GameConfig{
@@ -343,10 +468,21 @@ func (s *Server) resolveSession(matchID, playerID, displayName string) (*MatchSe
 		return s.sessionManager.GetOrCreateSession(matchID, "DRT-100", cfg, []string{playerID})
 	}
 
+	// Check if session exists under lobby's actual MatchID
+	if sess, err := s.sessionManager.GetSession(lobby.MatchID); err == nil {
+		return sess, nil
+	}
+
 	playerIDs := make([]string, len(lobby.Participants))
 	for i, p := range lobby.Participants {
 		playerIDs[i] = p.PlayerId
 	}
 
-	return s.sessionManager.GetOrCreateSession(matchID, lobby.MatchCode, lobby.Config, playerIDs)
+	sess, err := s.sessionManager.GetOrCreateSession(lobby.MatchID, lobby.MatchCode, lobby.Config, playerIDs)
+	if err == nil {
+		for _, p := range lobby.Participants {
+			sess.engine.SetPlayerDisplayName(p.PlayerId, p.DisplayName)
+		}
+	}
+	return sess, err
 }

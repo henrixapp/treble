@@ -11,6 +11,8 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
   StreamSubscription<ServerMatchEvent>? _serverEventSub;
   String? _currentMatchId;
   String? _myPlayerId;
+  bool _isReconnecting = false;
+  Timer? _reconnectTimer;
 
   RemoteMatchBloc({required this.repository}) : super(const RemoteMatchInitial()) {
     on<StartRemoteMatch>(_onStartRemoteMatch);
@@ -31,24 +33,49 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
     _currentMatchId = event.matchId;
     _myPlayerId = event.myPlayerId;
 
+    await _initStream();
+  }
+
+  Future<void> _initStream() async {
     await _cleanupStream();
     _clientEventController = StreamController<ClientMatchEvent>.broadcast();
 
     try {
       final serverStream = repository.streamMatch(_clientEventController!.stream);
       _serverEventSub = serverStream.listen(
-        (serverEvent) => add(ServerEventReceived(serverEvent)),
-        onError: (e) => add(DisconnectMatchEvent()),
-        onDone: () => add(DisconnectMatchEvent()),
+        (serverEvent) {
+          _isReconnecting = false;
+          add(ServerEventReceived(serverEvent));
+        },
+        onError: (e) => _handleStreamDisconnect(),
+        onDone: () => _handleStreamDisconnect(),
       );
 
       // Send join event
       _clientEventController!.add(ClientMatchEvent(
-        matchId: event.matchId,
+        matchId: _currentMatchId ?? '',
         joinToken: repository.currentToken ?? '',
       ));
     } catch (e) {
-      emit(RemoteMatchError(e.toString()));
+      if (!_isReconnecting) {
+        add(DisconnectMatchEvent());
+      }
+    }
+  }
+
+  void _handleStreamDisconnect() {
+    if (state is RemoteMatchInProgress && !_isReconnecting) {
+      _isReconnecting = true;
+      add(ServerEventReceived(ServerMatchEvent()..errorMessage = "Connection lost. Reconnecting..."));
+
+      _reconnectTimer?.cancel();
+      _reconnectTimer = Timer(const Duration(seconds: 2), () {
+        if (_isReconnecting && _currentMatchId != null) {
+          _initStream();
+        }
+      });
+    } else if (state is! RemoteMatchInProgress) {
+      add(const DisconnectMatchEvent());
     }
   }
 
@@ -68,13 +95,11 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
       coordY: event.coordY,
     );
 
-    // Send to Go server immediately so remote player sees it live
     _clientEventController?.add(ClientMatchEvent(
       matchId: _currentMatchId ?? '',
       stageThrow: dartThrow,
     ));
 
-    // Update local staged throws
     final updatedStaged = List<DartThrow>.from(curr.myStagedThrows);
     final existingIdx = updatedStaged.indexWhere((t) => t.slotIndex == event.slotIndex);
     if (existingIdx >= 0) {
@@ -158,6 +183,7 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
           myPlayerId: _myPlayerId ?? '',
           myStagedThrows: const [],
           opponentStagedThrows: const [],
+          isReconnecting: false,
         ));
       }
       return;
@@ -197,6 +223,8 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
           opponentStagedThrows: const [],
         ));
       }
+    } else if (se.hasLegWon()) {
+      emit(curr.copyWith(lastLegWonPlayerId: se.legWon));
     } else if (se.hasMatchWon()) {
       emit(RemoteMatchFinished(
         finalSnapshot: curr.snapshot,
@@ -225,6 +253,8 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
   }
 
   Future<void> _cleanupStream() async {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     await _serverEventSub?.cancel();
     _serverEventSub = null;
     await _clientEventController?.close();

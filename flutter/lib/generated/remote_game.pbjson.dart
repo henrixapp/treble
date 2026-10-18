@@ -357,6 +357,8 @@ const LobbyState$json = {
       '10': 'participants'
     },
     {'1': 'game_started', '3': 4, '4': 1, '5': 8, '10': 'gameStarted'},
+    {'1': 'match_id', '3': 5, '4': 1, '5': 9, '10': 'matchId'},
+    {'1': 'is_closed', '3': 6, '4': 1, '5': 8, '10': 'isClosed'},
   ],
 };
 
@@ -365,7 +367,8 @@ final $typed_data.Uint8List lobbyStateDescriptor = $convert.base64Decode(
     'CgpMb2JieVN0YXRlEh0KCm1hdGNoX2NvZGUYASABKAlSCW1hdGNoQ29kZRI8CgZjb25maWcYAi'
     'ABKAsyJC5hcHAuaGVucml4LmRhcnRvbi5yZW1vdGUuR2FtZUNvbmZpZ1IGY29uZmlnEk4KDHBh'
     'cnRpY2lwYW50cxgDIAMoCzIqLmFwcC5oZW5yaXguZGFydG9uLnJlbW90ZS5Mb2JieVBhcnRpY2'
-    'lwYW50UgxwYXJ0aWNpcGFudHMSIQoMZ2FtZV9zdGFydGVkGAQgASgIUgtnYW1lU3RhcnRlZA==');
+    'lwYW50UgxwYXJ0aWNpcGFudHMSIQoMZ2FtZV9zdGFydGVkGAQgASgIUgtnYW1lU3RhcnRlZBIZ'
+    'CghtYXRjaF9pZBgFIAEoCVIHbWF0Y2hJZBIbCglpc19jbG9zZWQYBiABKAhSCGlzQ2xvc2Vk');
 
 @$core.Deprecated('Use dartThrowDescriptor instead')
 const DartThrow$json = {
@@ -410,6 +413,35 @@ const PlayerScoreState$json = {
       '10': 'currentTurnThrows'
     },
     {'1': 'is_turn', '3': 7, '4': 1, '5': 8, '10': 'isTurn'},
+    {'1': 'display_name', '3': 8, '4': 1, '5': 9, '10': 'displayName'},
+    {'1': 'average', '3': 9, '4': 1, '5': 2, '10': 'average'},
+    {
+      '1': 'first_nine_average',
+      '3': 10,
+      '4': 1,
+      '5': 2,
+      '10': 'firstNineAverage'
+    },
+    {
+      '1': 'checkout_percentage',
+      '3': 11,
+      '4': 1,
+      '5': 2,
+      '10': 'checkoutPercentage'
+    },
+    {'1': 'plus_60', '3': 12, '4': 1, '5': 5, '10': 'plus60'},
+    {'1': 'plus_80', '3': 13, '4': 1, '5': 5, '10': 'plus80'},
+    {'1': 'plus_100', '3': 14, '4': 1, '5': 5, '10': 'plus100'},
+    {'1': 'plus_140', '3': 15, '4': 1, '5': 5, '10': 'plus140'},
+    {'1': 'plus_180', '3': 16, '4': 1, '5': 5, '10': 'plus180'},
+    {
+      '1': 'match_throws',
+      '3': 17,
+      '4': 3,
+      '5': 11,
+      '6': '.app.henrix.treble.remote.DartThrow',
+      '10': 'matchThrows'
+    },
   ],
   '3': [PlayerScoreState_CricketHitsEntry$json],
 };
@@ -432,8 +464,14 @@ final $typed_data.Uint8List playerScoreStateDescriptor = $convert.base64Decode(
     '5oZW5yaXguZGFydG9uLnJlbW90ZS5QbGF5ZXJTY29yZVN0YXRlLkNyaWNrZXRIaXRzRW50cnlS'
     'C2NyaWNrZXRIaXRzElMKE2N1cnJlbnRfdHVybl90aHJvd3MYBiADKAsyIy5hcHAuaGVucml4Lm'
     'RhcnRvbi5yZW1vdGUuRGFydFRocm93UhFjdXJyZW50VHVyblRocm93cxIXCgdpc190dXJuGAcg'
-    'ASgIUgZpc1R1cm4aPgoQQ3JpY2tldEhpdHNFbnRyeRIQCgNrZXkYASABKAVSA2tleRIUCgV2YW'
-    'x1ZRgCIAEoBVIFdmFsdWU6AjgB');
+    'ASgIUgZpc1R1cm4SIQoMZGlzcGxheV9uYW1lGAggASgJUgtkaXNwbGF5TmFtZRIYCgdhdmVyYW'
+    'dlGAkgASgCUgdhdmVyYWdlEiwKEmZpcnN0X25pbmVfYXZlcmFnZRgKIAEoAlIQZmlyc3ROaW5l'
+    'QXZlcmFnZRIvChNjaGVja291dF9wZXJjZW50YWdlGAsgASgCUhJjaGVja291dFBlcmNlbnRhZ2'
+    'USFwoHcGx1c182MBgMIAEoBVIGcGx1czYwEhcKB3BsdXNfODAYDSABKAVSBnBsdXM4MBIZCghw'
+    'bHVzXzEwMBgOIAEoBVIHcGx1czEwMBIZCghwbHVzXzE0MBgPIAEoBVIHcGx1czE0MBIZCghwbH'
+    'VzXzE4MBgQIAEoBVIHcGx1czE4MBJGCgxtYXRjaF90aHJvd3MYESADKAsyIy5hcHAuaGVucml4'
+    'LmRhcnRvbi5yZW1vdGUuRGFydFRocm93UgttYXRjaFRocm93cxo+ChBDcmlja2V0SGl0c0VudH'
+    'J5EhAKA2tleRgBIAEoBVIDa2V5EhQKBXZhbHVlGAIgASgFUgV2YWx1ZToCOAE=');
 
 @$core.Deprecated('Use matchSnapshotDescriptor instead')
 const MatchSnapshot$json = {

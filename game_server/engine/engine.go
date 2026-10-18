@@ -35,4 +35,5 @@ type GameEngine interface {
 	IsFinished() bool
 	GetWinnerID() string
 	Forfeit(forfeitingPlayerID string) (*TurnResult, error)
+	SetPlayerDisplayName(playerID, displayName string)
 }

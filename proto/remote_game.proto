@@ -112,6 +112,8 @@ message LobbyState {
   GameConfig config = 2;
   repeated LobbyParticipant participants = 3;
   bool game_started = 4;
+  string match_id = 5;
+  bool is_closed = 6;
 }
 
 // --- Live Match Gameplay & Real-Time Sync ---
@@ -132,6 +134,16 @@ message PlayerScoreState {
   map<int32, int32> cricket_hits = 5; // target_sector -> hits count (for Cricket)
   repeated DartThrow current_turn_throws = 6;
   bool is_turn = 7;
+  string display_name = 8;
+  float average = 9;
+  float first_nine_average = 10;
+  float checkout_percentage = 11;
+  int32 plus_60 = 12;
+  int32 plus_80 = 13;
+  int32 plus_100 = 14;
+  int32 plus_140 = 15;
+  int32 plus_180 = 16;
+  repeated DartThrow match_throws = 17;
 }
 
 message MatchSnapshot {
@@ -215,9 +227,13 @@ service RemoteGameService {
   rpc FederatedLogin(FederatedLoginRequest) returns (AuthResponse);
   rpc GetProfile(GetProfileRequest) returns (PlayerProfile);
 
-  // Lobby Management
+  // Lobby Management & Streaming
   rpc CreateLobby(CreateLobbyRequest) returns (LobbyState);
   rpc JoinLobby(JoinLobbyRequest) returns (LobbyState);
+  rpc WatchLobby(JoinLobbyRequest) returns (stream LobbyState);
+  rpc StartLobbyMatch(JoinLobbyRequest) returns (LobbyState);
+  rpc LeaveLobby(JoinLobbyRequest) returns (LobbyState);
+  rpc RematchLobby(JoinLobbyRequest) returns (LobbyState);
 
   // Real-time Match Stream (Bidirectional)
   rpc StreamMatch(stream ClientMatchEvent) returns (stream ServerMatchEvent);

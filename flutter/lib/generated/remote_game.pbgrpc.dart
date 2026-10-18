@@ -61,7 +61,7 @@ class RemoteGameServiceClient extends $grpc.Client {
     return $createUnaryCall(_$getProfile, request, options: options);
   }
 
-  /// Lobby Management
+  /// Lobby Management & Streaming
   $grpc.ResponseFuture<$0.LobbyState> createLobby(
     $0.CreateLobbyRequest request, {
     $grpc.CallOptions? options,
@@ -74,6 +74,36 @@ class RemoteGameServiceClient extends $grpc.Client {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$joinLobby, request, options: options);
+  }
+
+  $grpc.ResponseStream<$0.LobbyState> watchLobby(
+    $0.JoinLobbyRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(
+        _$watchLobby, $async.Stream.fromIterable([request]),
+        options: options);
+  }
+
+  $grpc.ResponseFuture<$0.LobbyState> startLobbyMatch(
+    $0.JoinLobbyRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$startLobbyMatch, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.LobbyState> leaveLobby(
+    $0.JoinLobbyRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$leaveLobby, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.LobbyState> rematchLobby(
+    $0.JoinLobbyRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$rematchLobby, request, options: options);
   }
 
   /// Real-time Match Stream (Bidirectional)
@@ -113,6 +143,26 @@ class RemoteGameServiceClient extends $grpc.Client {
   static final _$joinLobby =
       $grpc.ClientMethod<$0.JoinLobbyRequest, $0.LobbyState>(
           '/app.henrix.treble.remote.RemoteGameService/JoinLobby',
+          ($0.JoinLobbyRequest value) => value.writeToBuffer(),
+          $0.LobbyState.fromBuffer);
+  static final _$watchLobby =
+      $grpc.ClientMethod<$0.JoinLobbyRequest, $0.LobbyState>(
+          '/app.henrix.treble.remote.RemoteGameService/WatchLobby',
+          ($0.JoinLobbyRequest value) => value.writeToBuffer(),
+          $0.LobbyState.fromBuffer);
+  static final _$startLobbyMatch =
+      $grpc.ClientMethod<$0.JoinLobbyRequest, $0.LobbyState>(
+          '/app.henrix.treble.remote.RemoteGameService/StartLobbyMatch',
+          ($0.JoinLobbyRequest value) => value.writeToBuffer(),
+          $0.LobbyState.fromBuffer);
+  static final _$leaveLobby =
+      $grpc.ClientMethod<$0.JoinLobbyRequest, $0.LobbyState>(
+          '/app.henrix.treble.remote.RemoteGameService/LeaveLobby',
+          ($0.JoinLobbyRequest value) => value.writeToBuffer(),
+          $0.LobbyState.fromBuffer);
+  static final _$rematchLobby =
+      $grpc.ClientMethod<$0.JoinLobbyRequest, $0.LobbyState>(
+          '/app.henrix.treble.remote.RemoteGameService/RematchLobby',
           ($0.JoinLobbyRequest value) => value.writeToBuffer(),
           $0.LobbyState.fromBuffer);
   static final _$streamMatch =
@@ -167,6 +217,34 @@ abstract class RemoteGameServiceBase extends $grpc.Service {
     $addMethod($grpc.ServiceMethod<$0.JoinLobbyRequest, $0.LobbyState>(
         'JoinLobby',
         joinLobby_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.JoinLobbyRequest.fromBuffer(value),
+        ($0.LobbyState value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.JoinLobbyRequest, $0.LobbyState>(
+        'WatchLobby',
+        watchLobby_Pre,
+        false,
+        true,
+        ($core.List<$core.int> value) => $0.JoinLobbyRequest.fromBuffer(value),
+        ($0.LobbyState value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.JoinLobbyRequest, $0.LobbyState>(
+        'StartLobbyMatch',
+        startLobbyMatch_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.JoinLobbyRequest.fromBuffer(value),
+        ($0.LobbyState value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.JoinLobbyRequest, $0.LobbyState>(
+        'LeaveLobby',
+        leaveLobby_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.JoinLobbyRequest.fromBuffer(value),
+        ($0.LobbyState value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.JoinLobbyRequest, $0.LobbyState>(
+        'RematchLobby',
+        rematchLobby_Pre,
         false,
         false,
         ($core.List<$core.int> value) => $0.JoinLobbyRequest.fromBuffer(value),
@@ -226,6 +304,38 @@ abstract class RemoteGameServiceBase extends $grpc.Service {
   }
 
   $async.Future<$0.LobbyState> joinLobby(
+      $grpc.ServiceCall call, $0.JoinLobbyRequest request);
+
+  $async.Stream<$0.LobbyState> watchLobby_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.JoinLobbyRequest> $request) async* {
+    yield* watchLobby($call, await $request);
+  }
+
+  $async.Stream<$0.LobbyState> watchLobby(
+      $grpc.ServiceCall call, $0.JoinLobbyRequest request);
+
+  $async.Future<$0.LobbyState> startLobbyMatch_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.JoinLobbyRequest> $request) async {
+    return startLobbyMatch($call, await $request);
+  }
+
+  $async.Future<$0.LobbyState> startLobbyMatch(
+      $grpc.ServiceCall call, $0.JoinLobbyRequest request);
+
+  $async.Future<$0.LobbyState> leaveLobby_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.JoinLobbyRequest> $request) async {
+    return leaveLobby($call, await $request);
+  }
+
+  $async.Future<$0.LobbyState> leaveLobby(
+      $grpc.ServiceCall call, $0.JoinLobbyRequest request);
+
+  $async.Future<$0.LobbyState> rematchLobby_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.JoinLobbyRequest> $request) async {
+    return rematchLobby($call, await $request);
+  }
+
+  $async.Future<$0.LobbyState> rematchLobby(
       $grpc.ServiceCall call, $0.JoinLobbyRequest request);
 
   $async.Stream<$0.ServerMatchEvent> streamMatch(

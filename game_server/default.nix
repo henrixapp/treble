@@ -5,7 +5,7 @@ pkgs.buildGoModule {
   version = "0.1.0";
   src = ./.;
 
-  vendorHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  vendorHash = "sha256-DE2ApITNgd6pHtiurEF6DFW+Y3cq0vqzF60htLEj6Cw=";
 
   subPackages = [ "cmd/server" ];
 

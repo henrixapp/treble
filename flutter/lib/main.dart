@@ -172,7 +172,7 @@ class MainPage extends StatelessWidget {
                 foregroundColor: Colors.white,
                 child: const Icon(Icons.public_rounded),
                 onPressed: () {
-                  Navigator.pushNamed(context, '/remoteLogin');
+                  Navigator.pushNamed(context, '/remoteLobby');
                 },
               ),
               FloatingActionButton.small(

@@ -167,8 +167,33 @@ func TestServer_LobbyManagement(t *testing.T) {
 	if len(joinState.Participants) != 2 {
 		t.Errorf("expected 2 participants, got %d", len(joinState.Participants))
 	}
-	if !joinState.GameStarted {
-		t.Errorf("expected game to be marked started after second player joins")
+	if joinState.GameStarted {
+		t.Errorf("expected game NOT to be marked started before host starts it")
+	}
+
+	// Host starts the match
+	startedState, err := client.StartLobbyMatch(ctx1, &remotegame.JoinLobbyRequest{
+		MatchCode: lobbyState.MatchCode,
+	})
+	if err != nil {
+		t.Fatalf("start match failed: %v", err)
+	}
+	if !startedState.GameStarted {
+		t.Errorf("expected game to be marked started after host starts match")
+	}
+
+	// Host initiates rematch
+	rematchState, err := client.RematchLobby(ctx1, &remotegame.JoinLobbyRequest{
+		MatchCode: lobbyState.MatchCode,
+	})
+	if err != nil {
+		t.Fatalf("rematch failed: %v", err)
+	}
+	if rematchState.GameStarted {
+		t.Errorf("expected rematch game_started to be reset to false")
+	}
+	if rematchState.MatchCode != lobbyState.MatchCode {
+		t.Errorf("expected rematch match_code to be preserved")
 	}
 }
 

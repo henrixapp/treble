@@ -24,6 +24,8 @@ class RemoteMatchInProgress extends RemoteMatchState {
   final WebRtcSignal? latestWebRtcSignal;
   final String? lastBustPlayerId;
   final String? disconnectedPlayerId;
+  final String? lastLegWonPlayerId;
+  final bool isReconnecting;
 
   const RemoteMatchInProgress({
     required this.snapshot,
@@ -34,6 +36,8 @@ class RemoteMatchInProgress extends RemoteMatchState {
     this.latestWebRtcSignal,
     this.lastBustPlayerId,
     this.disconnectedPlayerId,
+    this.lastLegWonPlayerId,
+    this.isReconnecting = false,
   });
 
   bool get isMyTurn => snapshot.activePlayerId == myPlayerId;
@@ -45,12 +49,21 @@ class RemoteMatchInProgress extends RemoteMatchState {
     return null;
   }
 
+  PlayerScoreState? get activePlayerScoreState {
+    for (final p in snapshot.players) {
+      if (p.playerId == snapshot.activePlayerId) return p;
+    }
+    return null;
+  }
+
   PlayerScoreState? get opponentScoreState {
     for (final p in snapshot.players) {
       if (p.playerId != myPlayerId) return p;
     }
     return null;
   }
+
+  List<PlayerScoreState> get allPlayers => snapshot.players;
 
   RemoteMatchInProgress copyWith({
     MatchSnapshot? snapshot,
@@ -61,7 +74,10 @@ class RemoteMatchInProgress extends RemoteMatchState {
     WebRtcSignal? latestWebRtcSignal,
     String? lastBustPlayerId,
     String? disconnectedPlayerId,
+    String? lastLegWonPlayerId,
+    bool? isReconnecting,
     bool clearDisconnected = false,
+    bool clearLegWon = false,
   }) {
     return RemoteMatchInProgress(
       snapshot: snapshot ?? this.snapshot,
@@ -74,6 +90,10 @@ class RemoteMatchInProgress extends RemoteMatchState {
       disconnectedPlayerId: clearDisconnected
           ? null
           : (disconnectedPlayerId ?? this.disconnectedPlayerId),
+      lastLegWonPlayerId: clearLegWon
+          ? null
+          : (lastLegWonPlayerId ?? this.lastLegWonPlayerId),
+      isReconnecting: isReconnecting ?? this.isReconnecting,
     );
   }
 
@@ -87,6 +107,8 @@ class RemoteMatchInProgress extends RemoteMatchState {
         latestWebRtcSignal,
         lastBustPlayerId,
         disconnectedPlayerId,
+        lastLegWonPlayerId,
+        isReconnecting,
       ];
 }
 
