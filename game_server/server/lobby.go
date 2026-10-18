@@ -175,3 +175,10 @@ func (l *Lobby) ToProto() *remotegame.LobbyState {
 		GameStarted:  l.GameStarted,
 	}
 }
+
+// LobbyCount returns the number of active staging lobbies.
+func (m *LobbyManager) LobbyCount() int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return len(m.lobbiesByID)
+}

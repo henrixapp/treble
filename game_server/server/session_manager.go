@@ -62,3 +62,10 @@ func (sm *SessionManager) GetSession(matchID string) (*MatchSession, error) {
 	}
 	return sess, nil
 }
+
+// SessionCount returns the number of active match sessions.
+func (sm *SessionManager) SessionCount() int {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	return len(sm.sessions)
+}

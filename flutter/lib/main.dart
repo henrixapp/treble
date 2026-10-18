@@ -62,9 +62,7 @@ void main() async {
 
   runApp(
     MultiRepositoryProvider(
-      providers: [
-        RepositoryProvider.value(value: remoteRep),
-      ],
+      providers: [RepositoryProvider.value(value: remoteRep)],
       child: MultiBlocProvider(
         providers: [
           BlocProvider(create: (context) => ClassicalBloc(rep, dartRep)),
@@ -72,8 +70,9 @@ void main() async {
           BlocProvider(create: (context) => PlayersStatBloc(rep)),
           BlocProvider(create: (context) => DartboardBloc(dartRep)),
           BlocProvider(
-            create: (context) => RemoteAuthBloc(repository: remoteRep)
-              ..add(const RemoteAuthCheckRequested()),
+            create: (context) =>
+                RemoteAuthBloc(repository: remoteRep)
+                  ..add(const RemoteAuthCheckRequested()),
           ),
           BlocProvider(
             create: (context) => RemoteLobbyBloc(repository: remoteRep),
@@ -176,7 +175,7 @@ class MainPage extends StatelessWidget {
                 child: const Icon(Icons.public),
                 tooltip: "Remote Matches",
                 onPressed: () {
-                  Navigator.pushNamed(context, '/remoteLobby');
+                  Navigator.pushNamed(context, '/remoteLogin');
                 },
               ),
               FloatingActionButton.small(
@@ -405,10 +404,7 @@ class _HomePageState extends State<HomePage> {
                           state.mtch_!,
                           score.playerId,
                         ),
-                        state.engine!.thrownDarts(
-                          state.mtch_!,
-                          score.playerId,
-                        ),
+                        state.engine!.thrownDarts(state.mtch_!, score.playerId),
                       );
                     }).toList(),
                     ElevatedButton(
@@ -429,7 +425,9 @@ class _HomePageState extends State<HomePage> {
                 state.scoreBoard,
               );
               final scores = sb.where((s) => s.playerId == currPlayer);
-              final remainingScore = scores.isNotEmpty ? scores.first.score : null;
+              final remainingScore = scores.isNotEmpty
+                  ? scores.first.score
+                  : null;
               final outType = state.engine is ClassicalGameEngine
                   ? (state.engine as ClassicalGameEngine).engineSettings.outType
                   : InOutType.double;

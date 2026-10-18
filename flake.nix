@@ -12,7 +12,6 @@
         pkgs = import nixpkgs { inherit system; };
         treble = pkgs.callPackage ./default.nix {};
         treble-web = pkgs.callPackage ./web/default.nix {};
-        treble-game-server = pkgs.callPackage ./game_server/default.nix {};
   # 2. The Nginx Configuration
   nginxConf = pkgs.writeText "nginx.conf" ''
     error_log stderr info;
@@ -85,7 +84,6 @@
           treble-full = treble-full;
           treble = treble;
           treble-web = treble-web;
-          treble-game-server = treble-game-server;
         };
 
 
@@ -106,10 +104,6 @@
             drv = treble;
             name = "treble-client";
           };
-          treble-game-server = flake-utils.lib.mkApp {
-            drv = treble-game-server;
-            name = "treble-game-server";
-          };
         };
 
         devShells.default = import ./shell.nix { inherit pkgs; };
@@ -122,7 +116,6 @@
             (final: prev: {
               treble = final.callPackage ./default.nix { };
               treble-web = final.callPackage ./web/default.nix { };
-              treble-game-server = final.callPackage ./game_server/default.nix { };
             })
           ];
         };

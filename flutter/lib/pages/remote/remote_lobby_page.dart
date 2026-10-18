@@ -7,6 +7,7 @@ import '../../bloc/remote/remote_lobby_bloc.dart';
 import '../../bloc/remote/remote_lobby_event.dart';
 import '../../bloc/remote/remote_lobby_state.dart';
 import '../../generated/remote_game.pb.dart';
+import '../../components/remote_server_settings_dialog.dart';
 import 'remote_match_page.dart';
 
 class RemoteLobbyPage extends StatefulWidget {
@@ -42,6 +43,13 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage> with SingleTickerProv
     return Scaffold(
       appBar: AppBar(
         title: const Text('Remote Match Lobby'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: 'Server Settings',
+            onPressed: () => RemoteServerSettingsDialog.show(context),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           tabs: const [

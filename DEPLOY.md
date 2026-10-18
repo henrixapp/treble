@@ -1,6 +1,14 @@
-# Deploying Treble on Raspberry Pi
+# Deploying Treble
 
-This guide details how to deploy Treble to a Raspberry Pi with **automatic start on boot** and **automatic restart on failure** using systemd.
+This guide details deployment of Treble services:
+- **Raspberry Pi Vision Server**: CV camera capture and local board scoring (detailed below).
+- **Online Game Server**: For remote multiplayer, matchmaking, and WebRTC streaming, see the **[Treble Game Server Deployment Guide](game_server/DEPLOY.md)**.
+
+---
+
+## Raspberry Pi Vision Server Deployment
+
+This section details how to deploy the Treble CV Server to a Raspberry Pi with **automatic start on boot** and **automatic restart on failure** using systemd.
 
 It covers:
 1. **[Raspberry Pi OS (Debian) & Ubuntu](#part-1-raspberry-pi-os-debian--ubuntu-deployment)** (Standard setup with native systemd and Nix builds)

@@ -1,23 +1,80 @@
 {
-    # Global Caddy options
-    email {$ACME_EMAIL:admin@example.com}
-    admin off
+	# Global Caddy options
+	email {$ACME_EMAIL:admin@example.com}
+	admin off
+	default_sni {$GAME_SERVER_DOMAIN:localhost}
+
+	# Enable HTTP/2 Cleartext (H2C) on port 80 for cleartext gRPC testing without TLS
+	servers :80 {
+		protocols h1 h2c
+	}
 }
 
-# Standard HTTPS / HTTP2 gRPC endpoint (port 443)
+# Plain HTTP endpoint (port 80) - allows browser and cleartext gRPC testing on LAN without TLS warnings
+http://{$GAME_SERVER_DOMAIN:localhost} {
+	@grpc header Content-Type application/grpc*
+	handle @grpc {
+		reverse_proxy game-server:50052 {
+			transport http {
+				versions h2c 2
+				dial_timeout 2s
+			}
+			lb_try_duration 5s
+		}
+	}
+
+	handle {
+		reverse_proxy game-server:8080 {
+			transport http {
+				dial_timeout 2s
+			}
+			lb_try_duration 5s
+		}
+	}
+}
+
+# Standard HTTPS / HTTP2 endpoint (port 443)
 {$GAME_SERVER_DOMAIN:localhost} {
-    reverse_proxy game-server:50052 {
-        transport http {
-            versions h2c 2
-        }
-    }
+	@grpc header Content-Type application/grpc*
+	handle @grpc {
+		reverse_proxy game-server:50052 {
+			transport http {
+				versions h2c 2
+				dial_timeout 2s
+			}
+			lb_try_duration 5s
+		}
+	}
+
+	handle {
+		reverse_proxy game-server:8080 {
+			transport http {
+				dial_timeout 2s
+			}
+			lb_try_duration 5s
+		}
+	}
 }
 
 # Dedicated gRPC port with TLS (port 50052)
 {$GAME_SERVER_DOMAIN:localhost}:50052 {
-    reverse_proxy game-server:50052 {
-        transport http {
-            versions h2c 2
-        }
-    }
+	@grpc header Content-Type application/grpc*
+	handle @grpc {
+		reverse_proxy game-server:50052 {
+			transport http {
+				versions h2c 2
+				dial_timeout 2s
+			}
+			lb_try_duration 5s
+		}
+	}
+
+	handle {
+		reverse_proxy game-server:8080 {
+			transport http {
+				dial_timeout 2s
+			}
+			lb_try_duration 5s
+		}
+	}
 }

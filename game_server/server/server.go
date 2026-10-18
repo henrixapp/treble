@@ -50,6 +50,34 @@ func (s *Server) GetSessionManager() *SessionManager {
 	return s.sessionManager
 }
 
+// ActiveLobbyCount returns the number of active staging lobbies.
+func (s *Server) ActiveLobbyCount() int {
+	if s.lobbyManager == nil {
+		return 0
+	}
+	return s.lobbyManager.LobbyCount()
+}
+
+// ActiveSessionCount returns the number of active match sessions.
+func (s *Server) ActiveSessionCount() int {
+	if s.sessionManager == nil {
+		return 0
+	}
+	return s.sessionManager.SessionCount()
+}
+
+// CheckDatabase verifies that the SQLite database is responsive.
+func (s *Server) CheckDatabase(ctx context.Context) error {
+	if s.db == nil {
+		return errors.New("database not initialized")
+	}
+	sqlDB, err := s.db.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.PingContext(ctx)
+}
+
 // Register registers a new local player.
 func (s *Server) Register(ctx context.Context, req *remotegame.RegisterRequest) (*remotegame.AuthResponse, error) {
 	if req.Username == "" || req.Password == "" {

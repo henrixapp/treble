@@ -7,10 +7,13 @@ class RemoteGameRepository {
   static const String _tokenKey = 'remote_game_jwt_token';
   static const String _playerIdKey = 'remote_game_player_id';
   static const String _displayNameKey = 'remote_game_display_name';
+  static const String _serverHostKey = 'remote_game_server_host';
+  static const String _serverPortKey = 'remote_game_server_port';
+  static const String _serverSecureKey = 'remote_game_server_is_secure';
 
-  final String host;
-  final int port;
-  final bool isSecure;
+  String host;
+  int port;
+  bool isSecure;
 
   ClientChannel? _channel;
   RemoteGameServiceClient? _client;
@@ -18,10 +21,12 @@ class RemoteGameRepository {
   PlayerProfile? _cachedProfile;
 
   RemoteGameRepository({
-    this.host = '127.0.0.1',
-    this.port = 50052,
-    this.isSecure = false,
-  });
+    String? host,
+    int? port,
+    bool? isSecure,
+  })  : host = host ?? const String.fromEnvironment('GAME_SERVER_HOST', defaultValue: '127.0.0.1'),
+        port = port ?? const int.fromEnvironment('GAME_SERVER_PORT', defaultValue: 50052),
+        isSecure = isSecure ?? const bool.fromEnvironment('GAME_SERVER_SECURE', defaultValue: false);
 
   void _initChannel() {
     if (_channel == null) {
@@ -52,6 +57,14 @@ class RemoteGameRepository {
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
+    final savedHost = prefs.getString(_serverHostKey);
+    final savedPort = prefs.getInt(_serverPortKey);
+    final savedSecure = prefs.getBool(_serverSecureKey);
+
+    if (savedHost != null && savedHost.isNotEmpty) host = savedHost;
+    if (savedPort != null && savedPort > 0) port = savedPort;
+    if (savedSecure != null) isSecure = savedSecure;
+
     _jwtToken = prefs.getString(_tokenKey);
     final playerId = prefs.getString(_playerIdKey);
     final displayName = prefs.getString(_displayNameKey);
@@ -62,6 +75,26 @@ class RemoteGameRepository {
         displayName: displayName,
       );
     }
+  }
+
+  Future<void> updateEndpoint({
+    required String host,
+    required int port,
+    required bool isSecure,
+  }) async {
+    this.host = host.trim();
+    this.port = port;
+    this.isSecure = isSecure;
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_serverHostKey, this.host);
+    await prefs.setInt(_serverPortKey, this.port);
+    await prefs.setBool(_serverSecureKey, this.isSecure);
+
+    // Reset channel and client so subsequent RPCs connect to new target
+    await _channel?.shutdown();
+    _channel = null;
+    _client = null;
   }
 
   bool get isAuthenticated => _jwtToken != null && _jwtToken!.isNotEmpty;

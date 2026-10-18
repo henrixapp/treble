@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -22,10 +25,17 @@ import (
 	"treble-game-server/server"
 )
 
+// Version can be populated at build time using -ldflags="-X main.Version=...".
+var Version = "v0.1.0-dev"
+
 func main() {
 	defaultPort := os.Getenv("PORT")
 	if defaultPort == "" {
 		defaultPort = "50052"
+	}
+	defaultHTTPPort := os.Getenv("HTTP_PORT")
+	if defaultHTTPPort == "" {
+		defaultHTTPPort = "8080"
 	}
 	defaultDB := os.Getenv("DB_PATH")
 	if defaultDB == "" {
@@ -43,6 +53,7 @@ func main() {
 	}
 
 	port := flag.String("port", defaultPort, "gRPC server listening port")
+	httpPort := flag.String("http-port", defaultHTTPPort, "HTTP status server listening port")
 	dbPath := flag.String("db", defaultDB, "SQLite database file path")
 	secret := flag.String("secret", defaultSecret, "JWT signing secret")
 	graceSec := flag.Int("grace", defaultGrace, "Grace window duration in seconds for disconnects")
@@ -77,6 +88,10 @@ func main() {
 	healthServer.SetServingStatus("app.henrix.treble.remote.RemoteGameService", grpc_health_v1.HealthCheckResponse_SERVING)
 	grpc_health_v1.RegisterHealthServer(grpcServer, healthServer)
 
+	startTime := time.Now()
+	httpAddr := fmt.Sprintf(":%s", *httpPort)
+	httpServer := server.NewHTTPServer(httpAddr, gameServer, Version, startTime)
+
 	// Graceful shutdown handling
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
@@ -86,8 +101,22 @@ func main() {
 		log.Printf("[Treble Game Server] Received shutdown signal: %v. Gracefully stopping...", sig)
 		healthServer.SetServingStatus("", grpc_health_v1.HealthCheckResponse_NOT_SERVING)
 		healthServer.SetServingStatus("app.henrix.treble.remote.RemoteGameService", grpc_health_v1.HealthCheckResponse_NOT_SERVING)
+
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := httpServer.Shutdown(shutdownCtx); err != nil {
+			log.Printf("[Treble Game Server] HTTP server shutdown error: %v", err)
+		}
+
 		grpcServer.GracefulStop()
 		log.Printf("[Treble Game Server] Stopped.")
+	}()
+
+	go func() {
+		log.Printf("[Treble Game Server] Listening for HTTP requests on %s", httpAddr)
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("HTTP server error: %v", err)
+		}
 	}()
 
 	log.Printf("[Treble Game Server] Listening for gRPC connections on %s", addr)

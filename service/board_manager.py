@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime
 from concurrent import futures
 import numpy as np
+import cv2
 
 try:
     from .board_camera import DartCamera

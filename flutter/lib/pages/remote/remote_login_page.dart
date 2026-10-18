@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../bloc/remote/remote_auth_bloc.dart';
 import '../../bloc/remote/remote_auth_event.dart';
 import '../../bloc/remote/remote_auth_state.dart';
+import '../../components/remote_server_settings_dialog.dart';
 
 class RemoteLoginPage extends StatefulWidget {
   const RemoteLoginPage({Key? key}) : super(key: key);
@@ -23,6 +24,13 @@ class _RemoteLoginPageState extends State<RemoteLoginPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_isRegister ? 'Register Remote Account' : 'Remote Darts Login'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: 'Server Settings',
+            onPressed: () => RemoteServerSettingsDialog.show(context),
+          ),
+        ],
       ),
       body: BlocConsumer<RemoteAuthBloc, RemoteAuthState>(
         listener: (context, state) {

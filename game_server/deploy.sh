@@ -98,20 +98,26 @@ echo "Pulling base images and rebuilding stack..."
 
 echo "Waiting for services to report healthy..."
 for i in {1..20}; do
-  STATUS=\$(\${COMPOSE_CMD} ps --format '{{.Service}}: {{.Health}}' 2>/dev/null || true)
-  if echo "\${STATUS}" | grep -q "game-server: healthy"; then
-    echo "Treble Game Server is healthy!"
+  STATUS=$(${COMPOSE_CMD} ps --format '{{.Service}}: {{.Health}}' 2>/dev/null || true)
+  if echo "${STATUS}" | grep -q "game-server: healthy"; then
+    echo "Treble Game Server gRPC service is healthy!"
     break
   fi
   sleep 1
 done
 
+# Verify HTTP status & health endpoint inside container
+if ${COMPOSE_CMD} exec -T game-server wget -qO- http://127.0.0.1:8080/health &>/dev/null; then
+  echo "Treble Game Server HTTP status page and /health endpoint verified operational!"
+fi
+
 echo -e "\n--- Container Status ---"
-\${COMPOSE_CMD} ps
+${COMPOSE_CMD} ps
 
 echo -e "\n--- Recent Service Logs ---"
-\${COMPOSE_CMD} logs --tail=20
+${COMPOSE_CMD} logs --tail=20
 EOF
 
 echo -e "\n${GREEN}==> Deployment completed successfully!${NC}"
-echo -e "You can follow logs anytime with: ${BLUE}ssh ${TARGET_HOST} 'cd ${REMOTE_DIR} && docker compose logs -f'${NC}"
+echo -e "Web Status Dashboard: ${BLUE}https://\$(ssh ${TARGET_HOST} \"grep '^GAME_SERVER_DOMAIN=' ${REMOTE_DIR}/.env 2>/dev/null | cut -d= -f2 || echo '<your-domain>'\")${NC}"
+echo -e "Follow live logs with: ${BLUE}ssh ${TARGET_HOST} 'cd ${REMOTE_DIR} && docker compose logs -f'${NC}"
