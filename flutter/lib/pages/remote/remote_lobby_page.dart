@@ -9,6 +9,7 @@ import '../../bloc/remote/remote_lobby_event.dart';
 import '../../bloc/remote/remote_lobby_state.dart';
 import '../../components/glass_container.dart';
 import '../../components/remote_server_settings_dialog.dart';
+import '../../data/repositories/remote_game_repository.dart';
 import '../../generated/remote_game.pb.dart';
 import '../../theme/app_theme.dart';
 import 'remote_match_page.dart';
@@ -24,6 +25,7 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final _matchCodeController = TextEditingController();
+  String? _activeNavigatedMatchId;
 
   // X01 config
   int _startingScore = 501;
@@ -59,12 +61,13 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
   @override
   Widget build(BuildContext context) {
     final authState = context.watch<RemoteAuthBloc>().state;
+    final repoProfile = context.read<RemoteGameRepository>().currentProfile;
     final displayName = authState is RemoteAuthenticated
         ? authState.profile.displayName
-        : '';
+        : (repoProfile?.displayName ?? '');
     final myPlayerId = authState is RemoteAuthenticated
         ? authState.profile.playerId
-        : '';
+        : (repoProfile?.playerId ?? '');
 
     return BlocListener<RemoteAuthBloc, RemoteAuthState>(
       listener: (context, state) {
@@ -125,20 +128,35 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
                       backgroundColor: AppTheme.accentCoral,
                     ),
                   );
-                } else if (state is RemoteLobbyActive && state.lobby.gameStarted) {
-                  final activeMatchId = state.lobby.matchId.isNotEmpty
-                      ? state.lobby.matchId
-                      : state.lobby.matchCode;
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => RemoteMatchPage(
-                        matchId: activeMatchId,
-                        matchCode: state.lobby.matchCode,
-                        myPlayerId: myPlayerId,
-                        config: state.lobby.config,
-                      ),
-                    ),
-                  );
+                } else if (state is RemoteLobbyActive) {
+                  if (!state.lobby.gameStarted) {
+                    _activeNavigatedMatchId = null;
+                  } else {
+                    final activeMatchId = state.lobby.matchId.isNotEmpty
+                        ? state.lobby.matchId
+                        : state.lobby.matchCode;
+                    if (_activeNavigatedMatchId != activeMatchId) {
+                      _activeNavigatedMatchId = activeMatchId;
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (_) => RemoteMatchPage(
+                                matchId: activeMatchId,
+                                matchCode: state.lobby.matchCode,
+                                myPlayerId: myPlayerId,
+                                config: state.lobby.config,
+                              ),
+                            ),
+                          )
+                          .then((_) {
+                            if (mounted) {
+                              setState(() {
+                                _activeNavigatedMatchId = null;
+                              });
+                            }
+                          });
+                    }
+                  }
                 }
               },
               builder: (context, state) {

@@ -124,5 +124,77 @@ void main() {
             .having((s) => s.opponentStagedThrows.first.multiplier, 'multiplier', 3),
       ],
     );
+
+    blocTest<RemoteMatchBloc, RemoteMatchState>(
+      'buffers initial join event when gRPC subscribes asynchronously to request stream',
+      build: () {
+        when(() => mockRepository.streamMatch(any())).thenAnswer((invocation) {
+          final clientStream =
+              invocation.positionalArguments[0] as Stream<ClientMatchEvent>;
+          // Simulate grpc-dart's async connection establishment before listening
+          Future.microtask(() {
+            clientStream.listen((clientEvent) {
+              if (clientEvent.matchId == 'match_456' &&
+                  clientEvent.joinToken == 'test_token') {
+                serverStreamController.add(ServerMatchEvent(
+                  snapshot: MatchSnapshot(
+                    matchId: 'match_456',
+                    matchCode: 'DRT-456',
+                    activePlayerId: 'player_1',
+                    players: [
+                      PlayerScoreState(
+                        playerId: 'player_1',
+                        currentScore: 501,
+                        isTurn: true,
+                      ),
+                    ],
+                  ),
+                ));
+              }
+            });
+          });
+          return serverStreamController.stream;
+        });
+        return RemoteMatchBloc(repository: mockRepository);
+      },
+      act: (bloc) async {
+        bloc.add(const StartRemoteMatch(
+          matchId: 'match_456',
+          myPlayerId: 'player_1',
+        ));
+        await pumpEventQueue();
+      },
+      expect: () => [
+        const RemoteMatchConnecting(),
+        isA<RemoteMatchInProgress>()
+            .having((s) => s.snapshot.matchId, 'matchId', 'match_456')
+            .having((s) => s.isMyTurn, 'isMyTurn', true),
+      ],
+    );
+
+    blocTest<RemoteMatchBloc, RemoteMatchState>(
+      'emits RemoteMatchError instead of blank RemoteMatchInitial when stream fails during connect',
+      build: () {
+        when(() => mockRepository.streamMatch(any())).thenAnswer(
+          (_) => Stream<ServerMatchEvent>.error('gRPC connection refused'),
+        );
+        return RemoteMatchBloc(repository: mockRepository);
+      },
+      act: (bloc) async {
+        bloc.add(const StartRemoteMatch(
+          matchId: 'match_789',
+          myPlayerId: 'player_1',
+        ));
+        await pumpEventQueue();
+      },
+      expect: () => [
+        const RemoteMatchConnecting(),
+        isA<RemoteMatchError>().having(
+          (s) => s.message,
+          'error message',
+          contains('gRPC connection refused'),
+        ),
+      ],
+    );
   });
 }

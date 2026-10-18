@@ -276,7 +276,13 @@ func (s *Server) StartLobbyMatch(ctx context.Context, req *remotegame.JoinLobbyR
 	for i, p := range lobbyState.Participants {
 		playerIDs[i] = p.PlayerId
 	}
-	s.sessionManager.GetOrCreateSession(matchID, lobbyState.MatchCode, lobbyState.Config, playerIDs)
+	if sess, err := s.sessionManager.GetOrCreateSession(matchID, lobbyState.MatchCode, lobbyState.Config, playerIDs); err == nil {
+		for _, p := range lobbyState.Participants {
+			if p.DisplayName != "" {
+				sess.engine.SetPlayerDisplayName(p.PlayerId, p.DisplayName)
+			}
+		}
+	}
 
 	return lobbyState, nil
 }
@@ -330,7 +336,13 @@ func (s *Server) RematchLobby(ctx context.Context, req *remotegame.JoinLobbyRequ
 	for i, p := range lobbyState.Participants {
 		playerIDs[i] = p.PlayerId
 	}
-	s.sessionManager.GetOrCreateSession(matchID, lobbyState.MatchCode, lobbyState.Config, playerIDs)
+	if sess, err := s.sessionManager.GetOrCreateSession(matchID, lobbyState.MatchCode, lobbyState.Config, playerIDs); err == nil {
+		for _, p := range lobbyState.Participants {
+			if p.DisplayName != "" {
+				sess.engine.SetPlayerDisplayName(p.PlayerId, p.DisplayName)
+			}
+		}
+	}
 
 	return lobbyState, nil
 }

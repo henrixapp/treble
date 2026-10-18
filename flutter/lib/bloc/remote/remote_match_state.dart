@@ -85,14 +85,12 @@ class RemoteMatchInProgress extends RemoteMatchState {
       myStagedThrows: myStagedThrows ?? this.myStagedThrows,
       opponentStagedThrows: opponentStagedThrows ?? this.opponentStagedThrows,
       latestHitZoom: latestHitZoom ?? this.latestHitZoom,
-      latestWebRtcSignal: latestWebRtcSignal ?? this.latestWebRtcSignal,
+      latestWebRtcSignal: latestWebRtcSignal,
       lastBustPlayerId: lastBustPlayerId,
       disconnectedPlayerId: clearDisconnected
           ? null
           : (disconnectedPlayerId ?? this.disconnectedPlayerId),
-      lastLegWonPlayerId: clearLegWon
-          ? null
-          : (lastLegWonPlayerId ?? this.lastLegWonPlayerId),
+      lastLegWonPlayerId: clearLegWon ? null : lastLegWonPlayerId,
       isReconnecting: isReconnecting ?? this.isReconnecting,
     );
   }

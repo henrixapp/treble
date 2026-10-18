@@ -41,10 +41,13 @@ class WebRtcSessionManager {
     onSignalGenerated = onSignal;
     onRemoteStreamReceived = onRemoteStream;
 
-    await localRenderer.initialize();
-    await remoteRenderer.initialize();
-
-    await startLocalCapture();
+    try {
+      await localRenderer.initialize();
+      await remoteRenderer.initialize();
+      await startLocalCapture();
+    } catch (e) {
+      debugPrint('WebRtcSessionManager: initialization warning: $e');
+    }
 
     _initialized = true;
   }

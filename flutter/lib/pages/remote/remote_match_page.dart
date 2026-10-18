@@ -46,6 +46,7 @@ class RemoteMatchPage extends StatelessWidget {
         repository: context.read<RemoteGameRepository>(),
       )..add(StartRemoteMatch(matchId: matchId, myPlayerId: myPlayerId)),
       child: _RemoteMatchView(
+        matchId: matchId,
         myPlayerId: myPlayerId,
         matchCode: matchCode,
         config: config,
@@ -55,12 +56,14 @@ class RemoteMatchPage extends StatelessWidget {
 }
 
 class _RemoteMatchView extends StatefulWidget {
+  final String matchId;
   final String myPlayerId;
   final String matchCode;
   final GameConfig config;
 
   const _RemoteMatchView({
     Key? key,
+    required this.matchId,
     required this.myPlayerId,
     required this.matchCode,
     required this.config,
@@ -87,6 +90,25 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
     _listenToDartRetrieval();
   }
 
+  void _maybeStartWebRtcForState(RemoteMatchInProgress state) {
+    if (!_webrtc.isInitialized) return;
+    if (!_webrtcStarted && state.snapshot.players.length >= 2) {
+      _webrtcStarted = true;
+      final isHost =
+          state.snapshot.players.first.playerId == widget.myPlayerId;
+      if (isHost) {
+        for (final p in state.snapshot.players) {
+          if (p.playerId != widget.myPlayerId) {
+            _webrtc.startAsHost(
+              myPlayerId: widget.myPlayerId,
+              opponentPlayerId: p.playerId,
+            );
+          }
+        }
+      }
+    }
+  }
+
   Future<void> _initWebRtc() async {
     await _webrtc.init(
       onSignal: (signal) {
@@ -101,6 +123,10 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
 
     if (mounted) {
       setState(() {});
+      final currentState = context.read<RemoteMatchBloc>().state;
+      if (currentState is RemoteMatchInProgress) {
+        _maybeStartWebRtcForState(currentState);
+      }
       if (_webrtc.localRenderer.srcObject == null) {
         final perms = await _webrtc.checkPermissions();
         final camDenied = perms[Permission.camera]?.isDenied == true ||
@@ -255,22 +281,8 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
           if (state is RemoteMatchFinished) {
             _showFinishedDialog(context, state);
           } else if (state is RemoteMatchInProgress) {
-            // Setup WebRTC host/mesh connections
-            if (!_webrtcStarted && state.snapshot.players.length >= 2) {
-              _webrtcStarted = true;
-              final isHost =
-                  state.snapshot.players.first.playerId == widget.myPlayerId;
-              if (isHost) {
-                for (final p in state.snapshot.players) {
-                  if (p.playerId != widget.myPlayerId) {
-                    _webrtc.startAsHost(
-                      myPlayerId: widget.myPlayerId,
-                      opponentPlayerId: p.playerId,
-                    );
-                  }
-                }
-              }
-            }
+            // Setup WebRTC host/mesh connections once WebRTC is initialized
+            _maybeStartWebRtcForState(state);
 
             // Route video focus to active player
             _webrtc.setActiveRemotePlayer(state.snapshot.activePlayerId);
@@ -307,11 +319,88 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
           }
         },
         builder: (context, state) {
-          if (state is RemoteMatchConnecting) {
-            return const Center(child: CircularProgressIndicator());
+          if (state is RemoteMatchInitial || state is RemoteMatchConnecting) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(color: AppTheme.primaryCyan),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Connecting to Room ${widget.matchCode}...',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            );
           }
           if (state is RemoteMatchError) {
-            return Center(child: Text('Error: ${state.message}'));
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: GlassContainer(
+                    padding: const EdgeInsets.all(24.0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          color: AppTheme.accentCoral,
+                          size: 40,
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Match Connection Error',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          state.message,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            OutlinedButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              child: const Text('Back to Lobby'),
+                            ),
+                            const SizedBox(width: 12),
+                            ElevatedButton.icon(
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Retry'),
+                              onPressed: () {
+                                context.read<RemoteMatchBloc>().add(
+                                  StartRemoteMatch(
+                                    matchId: widget.matchId,
+                                    myPlayerId: widget.myPlayerId,
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
           }
           if (state is RemoteMatchInProgress) {
             return _buildMatchLayout(context, state);
@@ -686,6 +775,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
     BuildContext context,
     RemoteMatchInProgress state,
   ) {
+    final isX01 = state.snapshot.config.gameType == GameType.GAME_TYPE_X01;
     final currentThrws = state.myStagedThrows.map((t) => Thrw(
       id: const drift.Value.absent(),
       section: t.sector,
@@ -713,23 +803,32 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
                   coordY: (t.yCoord.present && t.yCoord.value != null) ? t.yCoord.value! : 0.0,
                 ),
               );
-            } else {
+            } else if (state.myStagedThrows.any((st) => st.slotIndex == i)) {
               context.read<RemoteMatchBloc>().add(ClearSlotEvent(i));
             }
           }
         },
         hints: (currentList) {
-          if (state.snapshot.config.gameType == GameType.GAME_TYPE_X01 &&
-              state.myScoreState != null) {
-            final rem = state.myScoreState!.currentScore;
+          if (isX01 && state.myScoreState != null) {
+            int rem = state.myScoreState!.currentScore;
+            for (final t in currentList) {
+              rem -= t.simpleScore();
+            }
             final hintList = checkouts[rem];
             if (hintList != null && hintList.isNotEmpty) {
-              return hintList;
+              return List.generate(
+                3,
+                (i) => i < currentList.length
+                    ? ""
+                    : ((i - currentList.length) < hintList.length
+                        ? hintList[i - currentList.length]
+                        : ""),
+              );
             }
           }
           return ["", "", ""];
         },
-        remainingScore: state.myScoreState?.currentScore,
+        remainingScore: isX01 ? state.myScoreState?.currentScore : null,
         outType: state.snapshot.config.x01.outRule == InOutRule.SINGLE
             ? InOutType.single
             : (state.snapshot.config.x01.outRule == InOutRule.MASTER

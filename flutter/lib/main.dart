@@ -56,11 +56,14 @@ void main() async {
 
   // Trigger initial auto-connection in background
   dartRep.autoReconnect();
-  remoteRep.init();
+  await remoteRep.init();
 
   runApp(
     MultiRepositoryProvider(
-      providers: [RepositoryProvider.value(value: remoteRep)],
+      providers: [
+        RepositoryProvider.value(value: remoteRep),
+        RepositoryProvider.value(value: dartRep),
+      ],
       child: MultiBlocProvider(
         providers: [
           BlocProvider(create: (context) => ClassicalBloc(rep, dartRep)),
