@@ -1,0 +1,17 @@
+# Concentric-Ring Corner Auto-Detection and Constrained Planar Calibration
+
+## Context & Decision
+Calibrating angled dartboard cameras from a single 2D frame faces two core challenges: locating the radial segment wire intersections reliably under steep perspective foreshortening and LED ring bracket occlusion, and solving a well-conditioned camera matrix ($K$, lens distortion, and 6D pose $R, t$) from a flat coplanar target ($Z = 0$). We decided to implement **Corner Auto-Detection** using classical inside-out OpenCV geometry (HSV/LAB ring segmentation, conic ellipse unwarping, coupled 20-spoke polar gradient accumulation, and polar rim scoring for **Sector Orientation**) across two concentric rings—the 20 outer double intersections (`outsideXtoY` at $r = 1.0$) and the 20 outer treble intersections (`trebleXtoY` at $r = 10.7 / 17.0$)—paired with **Constrained Planar Calibration** (`CALIB_USE_INTRINSIC_GUESS | CALIB_FIX_PRINCIPAL_POINT | CALIB_FIX_ASPECT_RATIO | CALIB_ZERO_TANGENT_DIST | CALIB_FIX_K2 | CALIB_FIX_K3`) and interactive **Corner Label Rotation** in the calibration UI.
+
+## Status
+Accepted
+
+## Considered Options
+- **Neural Network Number Detection + Independent Edge Corners**: Running an OCR or object-detection neural network on the perimeter wire numbers first, then searching for local corners. Rejected because the LED ring mounting brackets directly occlude or crowd up to 4 perimeter numbers, the bent wire numbers float above the sisal plane rather than sitting on the spider vertices, and bundling neural network weights adds unnecessary runtime overhead when the board's internal ring/sector geometry is unoccluded.
+- **Unconstrained Single-Plane `cv2.calibrateCamera` on 20 Outer Corners**: Calling default `cv2.calibrateCamera` on 20 points lying on a single circle ($r = 1.0, Z = 0$). Rejected because a single coplanar view only provides two orthogonality constraints on the intrinsics $K$, causing unconstrained optimization to trade focal length against depth, drift the principal point $(c_x, c_y)$, and hallucinate radial/tangential distortion when all points sit at a single radius.
+- **External Checkerboard Calibration + `cv2.solvePnP`**: Requiring users to wave a physical calibration checkerboard in front of each camera before calibrating against the dartboard. Rejected because it adds hardware friction, whereas two concentric dartboard rings ($r = 1.0$ and $r = 10.7 / 17.0$) under constrained optical-center and aspect-ratio priors make focal length $f$, primary radial distortion $k_1$, and 6D pose $(rvec, tvec)$ directly observable from the board itself.
+
+## Consequences
+- `darts.corner_positions` and `CameraConfig.corners` support up to 40 named **Calibration Corners**: 20 `outsideXtoY` (outer double ring) and 20 `trebleXtoY` (outer treble ring), without requiring schema duplication in `service.proto`.
+- `TrebleService` exposes `rpc AutoDetectCorners(CameraImageRequest) returns (CameraConfig)` to populate candidate corners in `CameraCalibrator.vue` for human review, local sub-pixel refinement, ring filtering (`Outer Double` / `Outer Treble` / `All`), and one-click clockwise/counter-clockwise **Corner Label Rotation**.
+- `DartCamera.configure` and `DartCamera._estimate_wireframe_internal` share a unified **Constrained Planar Calibration** solver that prevents principal-point and higher-order distortion overfitting while gracefully falling back to `cv2.solvePnP` when fewer points are provided.

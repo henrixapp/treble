@@ -66,6 +66,91 @@ class TestCalibrationWireframe(unittest.TestCase):
         self.assertTrue(wireframe.valid)
         self.assertEqual(len(wireframe.radial_lines), 10)
 
+    def test_rotate_corner_labels_shifts_both_rings_in_lockstep(self):
+        all_corners = []
+        for i, name in enumerate(darts.OUTSIDE_CORNER_NAMES):
+            all_corners.append(
+                service_pb2.Corner(
+                    name=name,
+                    image_coord=service_pb2.Coordinate(x=float(100 + i), y=float(200 + i)),
+                )
+            )
+        for i, name in enumerate(darts.TREBLE_CORNER_NAMES):
+            all_corners.append(
+                service_pb2.Corner(
+                    name=name,
+                    image_coord=service_pb2.Coordinate(x=float(300 + i), y=float(400 + i)),
+                )
+            )
+
+        rotated_cw = darts.rotate_corner_labels(all_corners, steps=1)
+        by_name = {c.name: c.image_coord for c in rotated_cw}
+        self.assertEqual(by_name["outside1to20"].x, 101.0)
+        self.assertEqual(by_name["treble1to20"].x, 301.0)
+
+        rotated_back = darts.rotate_corner_labels(rotated_cw, steps=-1)
+        by_name_back = {c.name: c.image_coord for c in rotated_back}
+        self.assertEqual(by_name_back["outside1to20"].x, 100.0)
+        self.assertEqual(by_name_back["treble1to20"].x, 300.0)
+
+    def test_auto_detect_corners_on_cam_png_and_constrained_calibration(self):
+        import os
+        import cv2
+        from service.calibration_detector import auto_detect_corners
+
+        cam_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cam.png"
+        )
+        if not os.path.exists(cam_path):
+            self.skipTest("cam.png not found")
+
+        frame = cv2.imread(cam_path)
+        self.assertIsNotNone(frame)
+        h, w = frame.shape[:2]
+
+        detected = auto_detect_corners(frame)
+        self.assertEqual(len(detected), 40)
+
+        names = {c.name for c in detected}
+        for name in darts.ALL_CORNER_NAMES:
+            self.assertIn(name, names)
+
+        by_name = {c.name: c.image_coord for c in detected}
+        # Sector 20 is at the top of cam.png (smaller y than Sector 3 at the bottom)
+        self.assertLess(by_name["outside1to20"].y, by_name["outside19to3"].y)
+        self.assertLess(by_name["outside20to5"].y, by_name["outside3to17"].y)
+        # outside1to20 is to the right of outside20to5
+        self.assertGreater(by_name["outside1to20"].x, by_name["outside20to5"].x)
+
+        ok, mtx, dist, rvec, tvec = darts.solve_constrained_planar_calibration(
+            detected, width=w, height=h
+        )
+        self.assertTrue(ok)
+        self.assertAlmostEqual(float(mtx[0, 2]), w / 2.0, places=3)
+        self.assertAlmostEqual(float(mtx[1, 2]), h / 2.0, places=3)
+        self.assertAlmostEqual(float(mtx[0, 0]), float(mtx[1, 1]), places=3)
+
+        wf = DartCamera.estimate_wireframe_standalone(detected, width=w, height=h)
+        self.assertTrue(wf.valid)
+        self.assertEqual(len(wf.radial_lines), 10)
+
+    def test_auto_detect_corners_server_endpoint(self):
+        class DummyBM:
+            cameras = {"cam-1": object()}
+
+            def auto_detect_corners(self, cam_id):
+                return service_pb2.CameraConfig(cam_id=cam_id, corners=self.corners_out)
+
+        bm = DummyBM()
+        bm.corners_out = self.corners
+        server = TrebleServer(bm)
+        res = server.AutoDetectCorners(
+            service_pb2.CameraImageRequest(cam_id="cam-1"), None
+        )
+        self.assertEqual(res.cam_id, "cam-1")
+        self.assertEqual(len(res.corners), len(self.corners))
+
 
 if __name__ == "__main__":
     unittest.main()
+

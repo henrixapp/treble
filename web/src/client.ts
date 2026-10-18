@@ -89,6 +89,20 @@ export class TrebleClient {
     }
   }
 
+  async autoDetectCorners(camId: string): Promise<CameraConfig> {
+    try {
+      const call = this.client.autoDetectCorners({ cam_id: camId });
+      return await call.response;
+    } catch (err) {
+      console.warn('gRPC AutoDetectCorners fetch failed', err);
+      return {
+        cam_id: camId,
+        corners: [],
+      };
+    }
+  }
+
+
   async getCameraPicture(camId: string): Promise<CameraImage> {
     try {
       const call = this.client.getCameraPicture({ cam_id: camId });

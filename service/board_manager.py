@@ -140,6 +140,12 @@ class BoardManager(object):
             )
         return DartCamera.estimate_wireframe_standalone(camera_config.corners)
 
+    def auto_detect_corners(self, cam_id: str) -> service_pb2.CameraConfig:
+        if cam_id in self.cameras:
+            return self.cameras[cam_id].auto_detect_corners()
+        return service_pb2.CameraConfig(cam_id=cam_id, corners=[])
+
+
 
     def capture_synchronized_frames(self):
         """

@@ -1,18 +1,28 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue';
-import { Corner, CORNER_NAMES, BoardConfig, CalibrationWireframe } from '../types/service';
+import {
+  Corner,
+  CORNER_NAMES,
+  OUTSIDE_CORNER_NAMES,
+  TREBLE_CORNER_NAMES,
+  ALL_CORNER_NAMES,
+  BoardConfig,
+  CalibrationWireframe,
+} from '../types/service';
 import { trebleClient } from '../client';
 import {
-  Save, RefreshCw, Crosshair, ZoomIn, ZoomOut, Hand, RotateCcw,
-  Keyboard, CheckCircle2, ChevronLeft, ChevronRight, X
+  Save, RefreshCw, Crosshair, ZoomIn, ZoomOut, Hand, RotateCcw, RotateCw,
+  Keyboard, CheckCircle2, ChevronLeft, ChevronRight, X, Sparkles
 } from 'lucide-vue-next';
 import { imageToDataUrl } from '../utils/imageUtils';
 
 const selectedCam = ref<string>('1-1.2');
 const availableCameras = ref<{ cam_id: string; dev_path: string }[]>([]);
 const corners = ref<Corner[]>([]);
-const activeCorner = ref<string>(CORNER_NAMES[0]);
+const activeCorner = ref<string>(OUTSIDE_CORNER_NAMES[0]);
+const ringFilter = ref<'outside' | 'treble' | 'all'>('outside');
 const imageSrc = ref<string | null>(null);
+const autoDetecting = ref<boolean>(false);
 
 async function loadCameraList() {
   try {
@@ -58,15 +68,44 @@ const relativeLoupeZoom = ref<number>(3); // 2x, 3x, 4x relative magnification b
 // Calibration progress tracking
 const placedCorners = ref<Set<string>>(new Set());
 
+const visibleCornerNames = computed<readonly string[]>(() => {
+  if (ringFilter.value === 'outside') return OUTSIDE_CORNER_NAMES;
+  if (ringFilter.value === 'treble') return TREBLE_CORNER_NAMES;
+  return ALL_CORNER_NAMES;
+});
+
+const visibleCorners = computed<Corner[]>(() => {
+  const allowed = new Set(visibleCornerNames.value);
+  return corners.value.filter((c) => allowed.has(c.name));
+});
+
+function setRingFilter(mode: 'outside' | 'treble' | 'all') {
+  ringFilter.value = mode;
+  const names = visibleCornerNames.value;
+  if (!names.includes(activeCorner.value)) {
+    if (mode === 'treble' && activeCorner.value.startsWith('outside')) {
+      activeCorner.value = activeCorner.value.replace('outside', 'treble');
+    } else if (mode === 'outside' && activeCorner.value.startsWith('treble')) {
+      activeCorner.value = activeCorner.value.replace('treble', 'outside');
+    } else {
+      activeCorner.value = names[0];
+    }
+  }
+}
+
 // Projected Calibration Wireframe state
 const currentWireframe = ref<CalibrationWireframe | null>(null);
 let wireframeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+function getPlacedCornerList(): Corner[] {
+  return corners.value.filter((c) => placedCorners.value.has(c.name));
+}
 
 async function fetchWireframe() {
   try {
     const res = await trebleClient.getCalibrationWireframe({
       cam_id: selectedCam.value,
-      corners: corners.value,
+      corners: getPlacedCornerList(),
     });
     currentWireframe.value = res;
     renderCanvas();
@@ -100,10 +139,30 @@ let initialOffsetY = 0;
 let hasDragged = false;
 
 // Computed progress metrics
-const calibratedCount = computed(() => placedCorners.value.size);
-const totalCorners = computed(() => CORNER_NAMES.length);
-const progressPercent = computed(() => Math.round((calibratedCount.value / totalCorners.value) * 100));
-const activeIndex = computed(() => CORNER_NAMES.indexOf(activeCorner.value as any) + 1);
+const calibratedCount = computed(() =>
+  visibleCornerNames.value.filter((name) => placedCorners.value.has(name)).length
+);
+const totalCorners = computed(() => visibleCornerNames.value.length);
+const progressPercent = computed(() =>
+  totalCorners.value > 0 ? Math.round((calibratedCount.value / totalCorners.value) * 100) : 0
+);
+const activeIndex = computed(() => {
+  const idx = visibleCornerNames.value.indexOf(activeCorner.value);
+  return idx >= 0 ? idx + 1 : 1;
+});
+
+function buildCompleteCornersList(existing: Corner[]): Corner[] {
+  const map = new Map<string, Corner>();
+  for (const c of existing) {
+    map.set(c.name, c);
+  }
+  return ALL_CORNER_NAMES.map((name) => {
+    const found = map.get(name);
+    return found
+      ? { name, image_coord: { x: found.image_coord?.x ?? 320, y: found.image_coord?.y ?? 240 } }
+      : { name, image_coord: { x: 320, y: 240 } };
+  });
+}
 
 function markCornerPlaced(cornerName: string) {
   if (!placedCorners.value.has(cornerName)) {
@@ -113,15 +172,84 @@ function markCornerPlaced(cornerName: string) {
   }
 }
 
+async function handleAutoDetect() {
+  autoDetecting.value = true;
+  message.value = null;
+  try {
+    const detectedCfg = await trebleClient.autoDetectCorners(selectedCam.value);
+    if (detectedCfg && detectedCfg.corners && detectedCfg.corners.length > 0) {
+      corners.value = buildCompleteCornersList(detectedCfg.corners);
+      const updatedPlaced = new Set(placedCorners.value);
+      let hasTreble = false;
+      for (const c of detectedCfg.corners) {
+        updatedPlaced.add(c.name);
+        if (c.name.startsWith('treble')) {
+          hasTreble = true;
+        }
+      }
+      placedCorners.value = updatedPlaced;
+      if (hasTreble) {
+        ringFilter.value = 'all';
+      }
+      message.value = `Auto-detected ${detectedCfg.corners.length} corners`;
+      scheduleWireframeUpdate(true);
+    } else {
+      message.value = 'Could not auto-detect corners on current frame';
+    }
+  } catch (err) {
+    console.warn('Auto-detect corners failed', err);
+    message.value = 'Auto-detection failed';
+  } finally {
+    autoDetecting.value = false;
+  }
+}
+
+function rotateCornerLabels(steps: number) {
+  const coordMap = new Map<string, { x: number; y: number }>();
+  for (const c of corners.value) {
+    coordMap.set(c.name, {
+      x: c.image_coord?.x ?? 320,
+      y: c.image_coord?.y ?? 240,
+    });
+  }
+  const oldPlaced = placedCorners.value;
+  const newPlaced = new Set<string>();
+  const n = OUTSIDE_CORNER_NAMES.length;
+
+  const updatedCorners: Corner[] = [];
+  for (const ring of [OUTSIDE_CORNER_NAMES, TREBLE_CORNER_NAMES]) {
+    for (let i = 0; i < n; i++) {
+      const srcIdx = ((i + steps) % n + n) % n;
+      const srcName = ring[srcIdx];
+      const dstName = ring[i];
+      const coord = coordMap.get(srcName) || { x: 320, y: 240 };
+      updatedCorners.push({
+        name: dstName,
+        image_coord: { x: coord.x, y: coord.y },
+      });
+      if (oldPlaced.has(srcName)) {
+        newPlaced.add(dstName);
+      }
+    }
+  }
+  corners.value = updatedCorners;
+  placedCorners.value = newPlaced;
+  scheduleWireframeUpdate(true);
+  renderCanvas();
+}
+
 async function loadCameraData(camId: string) {
   try {
     const config = await trebleClient.getBoardConfig();
     const camCfg = config.camera_configs.find((c) => c.cam_id === camId);
     if (camCfg && camCfg.corners.length > 0) {
-      corners.value = camCfg.corners;
+      corners.value = buildCompleteCornersList(camCfg.corners);
       placedCorners.value = new Set(camCfg.corners.map((c) => c.name));
+      if (camCfg.corners.some((c) => c.name.startsWith('treble'))) {
+        ringFilter.value = 'all';
+      }
     } else {
-      corners.value = CORNER_NAMES.map((name) => ({ name, image_coord: { x: 320, y: 240 } }));
+      corners.value = buildCompleteCornersList([]);
       placedCorners.value = new Set();
     }
     scheduleWireframeUpdate(true);
@@ -161,16 +289,22 @@ async function loadCameraData(camId: string) {
 }
 
 function selectNextCorner() {
-  const idx = CORNER_NAMES.indexOf(activeCorner.value as any);
+  const list = visibleCornerNames.value;
+  const idx = list.indexOf(activeCorner.value);
   if (idx >= 0) {
-    activeCorner.value = CORNER_NAMES[(idx + 1) % CORNER_NAMES.length];
+    activeCorner.value = list[(idx + 1) % list.length];
+  } else if (list.length > 0) {
+    activeCorner.value = list[0];
   }
 }
 
 function selectPrevCorner() {
-  const idx = CORNER_NAMES.indexOf(activeCorner.value as any);
+  const list = visibleCornerNames.value;
+  const idx = list.indexOf(activeCorner.value);
   if (idx >= 0) {
-    activeCorner.value = CORNER_NAMES[(idx - 1 + CORNER_NAMES.length) % CORNER_NAMES.length];
+    activeCorner.value = list[(idx - 1 + list.length) % list.length];
+  } else if (list.length > 0) {
+    activeCorner.value = list[0];
   }
 }
 
@@ -180,7 +314,7 @@ function findCornerAt(imgX: number, imgY: number): Corner | null {
   let closest: Corner | null = null;
   let minDistance = hitRadiusImage;
 
-  for (const c of corners.value) {
+  for (const c of visibleCorners.value) {
     const cx = c.image_coord?.x ?? 0;
     const cy = c.image_coord?.y ?? 0;
     const dist = Math.hypot(cx - imgX, cy - imgY);
@@ -191,6 +325,7 @@ function findCornerAt(imgX: number, imgY: number): Corner | null {
   }
   return closest;
 }
+
 
 function updateCornerCoord(cornerName: string, axis: 'x' | 'y', rawVal: string) {
   const val = Number(rawVal);
@@ -353,7 +488,7 @@ function drawMarkers(ctx: CanvasRenderingContext2D) {
   const strokeWidth = Math.max(1, 2 / s);
   const fontSize = Math.max(8, Math.min(14, 10 / Math.sqrt(s)));
 
-  corners.value.forEach((c) => {
+  visibleCorners.value.forEach((c) => {
     const isActive = c.name === activeCorner.value;
     const isPlaced = placedCorners.value.has(c.name);
     const isHovered = c.name === hoveredCornerName.value;
@@ -396,7 +531,10 @@ function drawMarkers(ctx: CanvasRenderingContext2D) {
     // Marker label text
     ctx.fillStyle = isActive ? '#00F2FE' : (isPlaced ? '#ECFDF5' : '#FCD34D');
     ctx.font = `${isActive ? 'bold ' : ''}${fontSize}px JetBrains Mono, monospace`;
-    ctx.fillText(c.name.replace('outside', ''), x + (r + 4), y + (fontSize / 3));
+    const shortLabel = c.name.startsWith('treble')
+      ? `T${c.name.replace('treble', '')}`
+      : c.name.replace('outside', '');
+    ctx.fillText(shortLabel, x + (r + 4), y + (fontSize / 3));
   });
 }
 
@@ -555,7 +693,7 @@ function drawMagnifierLoupe(ctx: CanvasRenderingContext2D) {
   } else {
     // Fallback: straight lines connecting placed corners inside loupe
     const loupePoints: { x: number; y: number }[] = [];
-    for (const name of CORNER_NAMES) {
+    for (const name of OUTSIDE_CORNER_NAMES) {
       const c = corners.value.find((item) => item.name === name);
       if (c && c.image_coord && placedCorners.value.has(name)) {
         const dxImg = c.image_coord.x - imgX;
@@ -586,7 +724,7 @@ function drawMagnifierLoupe(ctx: CanvasRenderingContext2D) {
   }
 
   // Draw markers falling within sample box inside magnified loupe
-  corners.value.forEach((c) => {
+  visibleCorners.value.forEach((c) => {
     const cornerX = c.image_coord?.x ?? 0;
     const cornerY = c.image_coord?.y ?? 0;
     const dxImg = cornerX - imgX;
@@ -915,10 +1053,11 @@ function onPointerUp(e: PointerEvent) {
       markCornerPlaced(currentCorner);
       scheduleWireframeUpdate(true);
 
-      const idx = CORNER_NAMES.indexOf(currentCorner as any);
+      const list = visibleCornerNames.value;
+      const idx = list.indexOf(currentCorner as any);
       if (idx >= 0) {
-        const nextIdx = (idx + 1) % CORNER_NAMES.length;
-        activeCorner.value = CORNER_NAMES[nextIdx];
+        const nextIdx = (idx + 1) % list.length;
+        activeCorner.value = list[nextIdx];
       }
     }
   }
@@ -999,6 +1138,13 @@ watch(selectedCam, (newCam) => {
   loadCameraData(newCam);
 });
 
+watch(ringFilter, () => {
+  if (!visibleCornerNames.value.includes(activeCorner.value)) {
+    activeCorner.value = visibleCornerNames.value[0];
+  }
+  renderCanvas();
+});
+
 watch([imageSrc, corners, activeCorner, scale, offsetX, offsetY, relativeLoupeZoom, placedCorners, currentWireframe], () => {
   renderCanvas();
 }, { deep: true });
@@ -1011,7 +1157,7 @@ async function handleSave() {
     camera_configs: [
       {
         cam_id: selectedCam.value,
-        corners: corners.value,
+        corners: getPlacedCornerList(),
       },
     ],
   };
@@ -1046,7 +1192,39 @@ async function handleSave() {
           </div>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Auto-Detect Button -->
+          <button
+            class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 hover:from-cyan-500/30 hover:to-emerald-500/30 text-cyan-300 border border-cyan-500/40 transition cursor-pointer text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+            :disabled="autoDetecting"
+            @click="handleAutoDetect"
+            title="Automatically detect Outer Double & Outer Treble corners using OpenCV"
+          >
+            <Wand2 :size="15" :class="{ 'animate-spin': autoDetecting }" />
+            <span>{{ autoDetecting ? 'Detecting...' : 'Auto-Detect' }}</span>
+          </button>
+
+          <!-- Rotate Labels CCW / CW -->
+          <div class="flex items-center bg-slate-800 rounded-lg border border-slate-700 overflow-hidden">
+            <button
+              class="px-2 py-1.5 hover:bg-slate-700 text-slate-300 hover:text-cyan-300 transition cursor-pointer text-xs font-semibold flex items-center gap-1"
+              @click="rotateCornerLabels(-1)"
+              title="Rotate corner labels 1 sector counter-clockwise"
+            >
+              <RotateCcw :size="14" />
+              <span>Rotate CCW</span>
+            </button>
+            <div class="w-px h-4 bg-slate-700"></div>
+            <button
+              class="px-2 py-1.5 hover:bg-slate-700 text-slate-300 hover:text-cyan-300 transition cursor-pointer text-xs font-semibold flex items-center gap-1"
+              @click="rotateCornerLabels(1)"
+              title="Rotate corner labels 1 sector clockwise"
+            >
+              <span>Rotate CW</span>
+              <RotateCw :size="14" />
+            </button>
+          </div>
+
           <!-- Shortcuts / Controls Modal Trigger -->
           <button
             class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-cyan-300 border border-slate-700 transition cursor-pointer text-xs font-semibold flex items-center gap-1.5"
@@ -1195,11 +1373,35 @@ async function handleSave() {
     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col w-full">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800">
         <div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <h3 class="text-lg font-bold text-slate-100">Corner Point Markers</h3>
             <span class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
               Active: #{{ activeIndex }} {{ activeCorner }}
             </span>
+            <!-- Ring Filter Pills -->
+            <div class="flex items-center bg-slate-950 rounded-lg p-0.5 border border-slate-800 ml-1">
+              <button
+                class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer"
+                :class="ringFilter === 'outside' ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'text-slate-400 hover:text-slate-200'"
+                @click="ringFilter = 'outside'"
+              >
+                Outer Double (20)
+              </button>
+              <button
+                class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer"
+                :class="ringFilter === 'treble' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200'"
+                @click="ringFilter = 'treble'"
+              >
+                Outer Treble (20)
+              </button>
+              <button
+                class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer"
+                :class="ringFilter === 'all' ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'text-slate-400 hover:text-slate-200'"
+                @click="ringFilter = 'all'"
+              >
+                All (40)
+              </button>
+            </div>
           </div>
           <p class="text-slate-400 text-xs mt-0.5">
             Clicking on canvas places active corner & auto-advances to next corner. Adjust with arrow keys or numeric inputs.
@@ -1244,7 +1446,7 @@ async function handleSave() {
       <!-- 4-Column Grid of Corner Items -->
       <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
         <div
-          v-for="(c, idx) in corners"
+          v-for="(c, idx) in visibleCorners"
           :key="c.name"
           class="p-2.5 rounded-xl border flex items-center justify-between gap-1.5 text-xs cursor-pointer transition select-none"
           :class="[

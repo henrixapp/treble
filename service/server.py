@@ -9,9 +9,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
-    from service import service_pb2, service_pb2_grpc
+    from service import service_pb2
 except ImportError:
-    import service_pb2, service_pb2_grpc
+    import service_pb2
+
+try:
+    from service import service_pb2_grpc
+except ImportError:
+    try:
+        import service_pb2_grpc
+    except ImportError:
+        service_pb2_grpc = None
 
 import grpc
 import cv2
@@ -28,7 +36,11 @@ except ImportError:
     from utils.debug_storage import get_debug_frame
     from mjpeg_server import start_mjpeg_server
 
-from zeroconf import ServiceInfo, Zeroconf
+try:
+    from zeroconf import ServiceInfo, Zeroconf
+except ImportError:
+    ServiceInfo = None
+    Zeroconf = None
 import socket
 
 
@@ -78,7 +90,12 @@ def broadcast_service():
         zc.close()
 
 
-class TrebleServer(service_pb2_grpc.TrebleService):
+_BaseServicer = (
+    service_pb2_grpc.TrebleService if service_pb2_grpc is not None else object
+)
+
+
+class TrebleServer(_BaseServicer):
     def __init__(self, board_manager):
         self.board_manager = board_manager
 
@@ -177,6 +194,18 @@ class TrebleServer(service_pb2_grpc.TrebleService):
 
     def GetCalibrationWireframe(self, request, context):
         return self.board_manager.get_calibration_wireframe(request)
+
+    def AutoDetectCorners(self, request, context):
+        if (
+            hasattr(self.board_manager, "cameras")
+            and request.cam_id not in self.board_manager.cameras
+        ):
+            if context is not None:
+                context.set_code(grpc.StatusCode.NOT_FOUND)
+                context.set_details(f"Camera {request.cam_id} not found")
+            return service_pb2.CameraConfig(cam_id=request.cam_id, corners=[])
+        return self.board_manager.auto_detect_corners(request.cam_id)
+
 
 
 

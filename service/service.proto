@@ -215,4 +215,5 @@ service TrebleService {
   rpc GetDebugImage(DebugImageRequest) returns (CameraImage) {}
   rpc ListCameras(ListCamerasRequest) returns (ListCamerasResponse) {}
   rpc GetCalibrationWireframe(CameraConfig) returns (CalibrationWireframe) {}
+  rpc AutoDetectCorners(CameraImageRequest) returns (CameraConfig) {}
 }

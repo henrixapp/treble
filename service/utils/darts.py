@@ -15,6 +15,15 @@ order = list(
     ([1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5, 20, 1])
 )
 order2 = list(([1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5, 20]))
+OUTSIDE_CORNER_NAMES = [
+    "outside1to20", "outside20to5", "outside5to12", "outside12to9", "outside9to14",
+    "outside14to11", "outside11to8", "outside8to16", "outside16to7", "outside7to19",
+    "outside19to3", "outside3to17", "outside17to2", "outside2to15", "outside15to10",
+    "outside10to6", "outside6to13", "outside13to4", "outside4to18", "outside18to1",
+]
+TREBLE_CORNER_NAMES = [name.replace("outside", "treble") for name in OUTSIDE_CORNER_NAMES]
+ALL_CORNER_NAMES = OUTSIDE_CORNER_NAMES + TREBLE_CORNER_NAMES
+
 corner_positions = {}
 angle = 9
 for i in range(20):
@@ -28,6 +37,17 @@ for i in range(20):
     point = np.array([np.sin(np.deg2rad(angle)), np.cos(np.deg2rad(angle)), 0.0])
     corner_positions[f"outside{order[i]}to{order[i+1]}"] = point
     corner_positions[f"outside{order[i+1]}to{order[i]}"] = point
+
+    treble_point = np.array(
+        [
+            treble_outer * np.sin(np.deg2rad(angle)),
+            treble_outer * np.cos(np.deg2rad(angle)),
+            0.0,
+        ]
+    )
+    corner_positions[f"treble{order[i]}to{order[i+1]}"] = treble_point
+    corner_positions[f"treble{order[i+1]}to{order[i]}"] = treble_point
+
 
 
 def coords_to_score(p: np.ndarray) -> tuple:
@@ -333,5 +353,141 @@ def project_calibration_wireframe(
         treble_outer_ring=treble_out_coords,
         treble_inner_ring=treble_in_coords,
     )
+
+
+def rotate_corner_labels(corners: list, steps: int = 1) -> list:
+    """
+    Shifts assigned outsideXtoY and trebleXtoY corner names in lockstep around
+    the 20-sector ring without altering the underlying 2D pixel coordinates.
+    Positive steps rotate labels clockwise (e.g. step=+1 shifts outside1to20 -> outside18to1).
+    """
+    if service_pb2 is None or not corners:
+        return list(corners)
+
+    coord_by_name = {c.name: (float(c.image_coord.x), float(c.image_coord.y)) for c in corners}
+    rotated = []
+    n = len(OUTSIDE_CORNER_NAMES)
+    # Note: OUTSIDE_CORNER_NAMES is ordered counter-clockwise (outside1to20, outside20to5, ...).
+    # Rotating labels clockwise by `steps` sectors means the new corner at index i
+    # takes the coordinate that was previously at index (i + steps) % 20.
+    for ring_names in (OUTSIDE_CORNER_NAMES, TREBLE_CORNER_NAMES):
+        present_indices = [i for i, name in enumerate(ring_names) if name in coord_by_name]
+        if not present_indices:
+            continue
+        for i in range(n):
+            src_name = ring_names[(i + steps) % n]
+            dst_name = ring_names[i]
+            if src_name in coord_by_name:
+                x, y = coord_by_name[src_name]
+                rotated.append(
+                    service_pb2.Corner(
+                        name=dst_name,
+                        image_coord=service_pb2.Coordinate(x=x, y=y),
+                    )
+                )
+    return rotated
+
+
+def solve_constrained_planar_calibration(
+    corners: list,
+    width: int = 640,
+    height: int = 480,
+    existing_matrix: np.ndarray | None = None,
+    existing_dist: np.ndarray | None = None,
+) -> tuple[bool, np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+    """
+    Solves for (camera_matrix, dist_coeffs, rvec, tvec) from coplanar dartboard Calibration Corners.
+    When > 10 corners are provided, runs Constrained Planar Calibration (fixing principal point,
+    aspect ratio, tangential distortion, and higher-order radial terms k2/k3) and validates physical
+    bounds before falling back to cv2.solvePnP.
+    """
+    valid_corners = [
+        c
+        for c in corners
+        if c.name in corner_positions
+        and (c.image_coord.x != 0 or c.image_coord.y != 0)
+    ]
+    if len(valid_corners) < 6:
+        return False, None, None, None, None
+
+    object_points = np.array(
+        [corner_positions[c.name] for c in valid_corners], dtype=np.float32
+    )
+    image_points = np.array(
+        [[c.image_coord.x, c.image_coord.y] for c in valid_corners],
+        dtype=np.float32,
+    )
+
+    f_default = float(max(width, height))
+    cx_default = float(width) / 2.0
+    cy_default = float(height) / 2.0
+
+    if len(valid_corners) > 10:
+        f_seed = f_default
+        if existing_matrix is not None and existing_matrix.shape == (3, 3):
+            f_cand = float(existing_matrix[0, 0])
+            if 0.25 * f_default <= f_cand <= 3.5 * f_default:
+                f_seed = f_cand
+
+        k_init = np.array(
+            [[f_seed, 0.0, cx_default], [0.0, f_seed, cy_default], [0.0, 0.0, 1.0]],
+            dtype=np.float32,
+        )
+        dist_init = np.zeros((5, 1), dtype=np.float32)
+        flags = (
+            cv2.CALIB_USE_INTRINSIC_GUESS
+            | cv2.CALIB_FIX_PRINCIPAL_POINT
+            | cv2.CALIB_FIX_ASPECT_RATIO
+            | cv2.CALIB_ZERO_TANGENT_DIST
+            | cv2.CALIB_FIX_K2
+            | cv2.CALIB_FIX_K3
+        )
+        try:
+            ret, mtx, dist_c, rvecs, tvecs = cv2.calibrateCamera(
+                [object_points],
+                [image_points],
+                (int(width), int(height)),
+                k_init,
+                dist_init,
+                flags=flags,
+            )
+            if (
+                ret
+                and len(rvecs) > 0
+                and len(tvecs) > 0
+                and np.isfinite(ret)
+                and ret < 25.0
+                and (0.25 * f_default <= float(mtx[0, 0]) <= 3.5 * f_default)
+                and abs(float(dist_c.ravel()[0])) <= 0.65
+            ):
+                return True, mtx, dist_c, rvecs[0], tvecs[0]
+        except Exception:
+            pass
+
+    matrix = existing_matrix
+    dist = existing_dist
+    if matrix is None:
+        matrix = np.array(
+            [[f_default, 0.0, cx_default], [0.0, f_default, cy_default], [0.0, 0.0, 1.0]],
+            dtype=np.float32,
+        )
+    if dist is None:
+        dist = np.zeros(5, dtype=np.float32)
+
+    try:
+        success, rvec, tvec = cv2.solvePnP(
+            object_points,
+            image_points,
+            matrix,
+            dist,
+            flags=cv2.SOLVEPNP_ITERATIVE,
+        )
+        if success:
+            return True, matrix, dist, rvec, tvec
+    except Exception:
+        pass
+
+    return False, None, None, None, None
+
 
 

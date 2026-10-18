@@ -46,6 +46,26 @@ _Avoid_: Client-side ellipse approximation, 2D fitted web, Ellipsoid wireframe
 ### Board ROI Mask
 A 2D binary spatial mask generated from a camera's calibrated corner points (convex hull / polygon) expanded by a buffer distance, used to isolate the active dartboard area and ignore background motion or artifacts outside the board.
 
+### Calibration Corner
+A named 2D-to-3D reference correspondence located at the intersection of a radial segment wire with either the outer double ring (`outsideXtoY`) or the outer treble ring (`trebleXtoY`).
+_Avoid_: Board node, Vertex marker
+
+### Corner Auto-Detection
+The automated estimation of the 20 outer double-ring (`outsideXtoY`) and 20 outer treble-ring (`trebleXtoY`) wire intersections from a single camera frame, producing candidate Calibration Corners and a Projected Calibration Wireframe for user review and adjustment prior to saving.
+_Avoid_: Headless calibration, Blind auto-calibration
+
+### Sector Orientation
+The discrete rotational alignment mapping the 20 radially symmetric geometric wire intersections to the canonical dartboard numbering sequence anchored at Sector 20.
+_Avoid_: Board rotation angle, Number offset
+
+### Corner Label Rotation
+The interactive shifting of assigned `outsideXtoY` and `trebleXtoY` corner identifiers in lockstep clockwise or counter-clockwise around the placed 2D corner coordinates, correcting Sector Orientation without altering the underlying pixel coordinates.
+_Avoid_: Re-indexing corners, Rotating image
+
+### Constrained Planar Calibration
+The estimation of camera focal length, primary radial lens distortion, and 6D camera pose directly from coplanar dartboard Calibration Corners across concentric rings using fixed principal-point and aspect-ratio priors, eliminating the need for an external checkerboard target.
+_Avoid_: Unconstrained calibrateCamera, Checkerboard calibration
+
 ### Camera Worker
 A dedicated background thread assigned to a single Dart Camera, responsible for non-blocking V4L2 frame acquisition and lightweight motion tracking.
 

@@ -9,6 +9,7 @@ import time
 
 try:
     from . import service_pb2, settings
+    from .calibration_detector import auto_detect_corners
     from .image_analyzer import ImageAnalyzer
     from .line_finder import get_line_finder_strategy
     from .utils import darts
@@ -17,11 +18,13 @@ try:
 except ImportError:
     import service_pb2
     import settings
+    from calibration_detector import auto_detect_corners
     from image_analyzer import ImageAnalyzer
     from line_finder import get_line_finder_strategy
     from utils import darts
     from utils.debug_storage import save_camera_analysis_frames, save_debug_frame
     from utils.fs import load_file_json, load_file_np, save_file_json, save_file_np
+
 
 
 class CameraWorker(threading.Thread):
@@ -564,62 +567,57 @@ class DartCamera(object):
         self.camera_config = service_pb2.CameraConfig(
             cam_id=self.cam_id, corners=corners
         )
-        self._update_roi_mask()
         save_file_json(
             f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.cfg.json", self.camera_config
         )
-        if len(corners) > 10:
-            corr = [
-                (
-                    darts.corner_positions[corner.name],
-                    [corner.image_coord.x, corner.image_coord.y],
-                )
-                for corner in corners
-            ]
+        ok, mtx, dist, rvec, tvec = darts.solve_constrained_planar_calibration(
+            corners,
+            width=self.w,
+            height=self.h,
+            existing_matrix=self.camera_matrix,
+            existing_dist=self.dist_coeffs,
+        )
+        if ok:
+            self.camera_matrix = mtx
+            self.dist_coeffs = dist
+            self.rvec = rvec
+            self.tvec = tvec
+            self.configured = (
+                self.camera_matrix is not None and self.dist_coeffs is not None
+            )
+            save_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.mtx.npy", mtx)
+            save_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.dist.npy", dist)
+            save_file_np(
+                f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.rvec.npy", np.array([rvec])
+            )
+            save_file_np(
+                f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.tvec.npy", np.array([tvec])
+            )
+            self._update_roi_mask()
+            self._update_projected_wires()
+            self.logger.info("Calibrated camera and saved parameters")
+            return True
 
-            objp = [np.array([np.array(p[0], dtype=np.float32) for p in corr])]
-            imgp = [np.array([np.array(p[1], dtype=np.float32) for p in corr])]
-            ret, mtx, dist, rvecs, tvecs = cv2.calibrateCamera(
-                objp, imgp, np.array([self.w, self.h]), None, None
-            )
-            if ret:
-                save_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.mtx.npy", mtx)
-                save_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.dist.npy", dist)
-                save_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.rvec.npy", rvecs)
-                save_file_np(f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.tvec.npy", tvecs)
-                self.logger.info("saved files")
-                self.camera_matrix = mtx
-                self.tvec = tvecs[0]
-                self.rvec = rvecs[0]
-                self.dist_coeffs = dist
-                self._update_projected_wires()
-                return True
-        if len(corners) > 5:
-            objectPoints = np.array([darts.corner_positions[c.name] for c in corners])
-            imagePoints = np.array(
-                [[corner.image_coord.x, corner.image_coord.y] for corner in corners]
-            )
-            objectPoints = objectPoints.astype(np.float32)
-            imagePoints = imagePoints.astype(np.float32)
+        self._update_roi_mask()
+        return False
 
-            success, rvec, tvec = cv2.solvePnP(
-                objectPoints,
-                imagePoints,
-                self.camera_matrix,
-                self.dist_coeffs,
-                flags=cv2.SOLVEPNP_ITERATIVE,
-            )
-            if success:
-                self.rvec = rvec
-                self.tvec = tvec
-                save_file_np(
-                    f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.rvec.npy", np.array([rvec])
-                )
-                save_file_np(
-                    f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.tvec.npy", np.array([tvec])
-                )
-                self._update_projected_wires()
-                self.logger.info("Computed rvec, tvec")
+    def auto_detect_corners(
+        self, frame: np.ndarray | None = None
+    ) -> service_pb2.CameraConfig:
+        target_frame = frame
+        if target_frame is None:
+            if (
+                getattr(self, "worker", None) is not None
+                and self.worker.is_alive()
+                and self.data.get("frame") is not None
+            ):
+                target_frame = self.data.get("frame")
+            else:
+                target_frame = self.get_image()
+        if target_frame is None:
+            return service_pb2.CameraConfig(cam_id=self.cam_id, corners=[])
+        detected = auto_detect_corners(target_frame)
+        return service_pb2.CameraConfig(cam_id=self.cam_id, corners=detected)
 
     def compute_calibration_wireframe(
         self, candidate_corners=None
@@ -669,50 +667,19 @@ class DartCamera(object):
                 error_message=f"Need at least 6 corners for wireframe projection (got {len(valid_corners)})",
             )
 
-        object_points = np.array(
-            [darts.corner_positions[c.name] for c in valid_corners], dtype=np.float32
-        )
-        image_points = np.array(
-            [[c.image_coord.x, c.image_coord.y] for c in valid_corners],
-            dtype=np.float32,
-        )
-
-        matrix = existing_matrix
-        dist = existing_dist
-
-        if matrix is None:
-            if len(valid_corners) > 10:
-                ret, mtx, dist_c, rvecs, tvecs = cv2.calibrateCamera(
-                    [object_points], [image_points], (width, height), None, None
-                )
-                if ret and len(rvecs) > 0 and len(tvecs) > 0:
-                    return darts.project_calibration_wireframe(
-                        mtx, dist_c, rvecs[0], tvecs[0]
-                    )
-            # Default pinhole camera matrix based on image dimensions
-            f = float(max(width, height))
-            matrix = np.array(
-                [[f, 0.0, float(width) / 2.0], [0.0, f, float(height) / 2.0], [0.0, 0.0, 1.0]],
-                dtype=np.float32,
-            )
-            dist = np.zeros(5, dtype=np.float32)
-
-        if dist is None:
-            dist = np.zeros(5, dtype=np.float32)
-
         try:
-            success, rvec, tvec = cv2.solvePnP(
-                object_points,
-                image_points,
-                matrix,
-                dist,
-                flags=cv2.SOLVEPNP_ITERATIVE,
+            ok, mtx, dist, rvec, tvec = darts.solve_constrained_planar_calibration(
+                valid_corners,
+                width=width,
+                height=height,
+                existing_matrix=existing_matrix,
+                existing_dist=existing_dist,
             )
-            if not success:
+            if not ok:
                 return service_pb2.CalibrationWireframe(
                     valid=False, error_message="solvePnP pose calculation failed"
                 )
-            return darts.project_calibration_wireframe(matrix, dist, rvec, tvec)
+            return darts.project_calibration_wireframe(mtx, dist, rvec, tvec)
         except Exception as e:
             return service_pb2.CalibrationWireframe(
                 valid=False, error_message=f"Projection error: {e}"
