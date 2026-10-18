@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../generated/remote_game.pb.dart';
 
 class WebRtcSessionManager {
   final Map<String, RTCPeerConnection> _peers = {};
   final Map<String, MediaStream> _remoteStreams = {};
   MediaStream? _localStream;
+  MediaStream? get localStream => _localStream;
 
   String? _activeRemotePlayerId;
 
@@ -42,21 +44,99 @@ class WebRtcSessionManager {
     await localRenderer.initialize();
     await remoteRenderer.initialize();
 
-    try {
-      _localStream = await navigator.mediaDevices.getUserMedia({
-        'audio': true,
-        'video': {
-          'facingMode': 'user',
-          'width': {'ideal': 640},
-          'height': {'ideal': 480},
-        },
-      });
-      localRenderer.srcObject = _localStream;
-    } catch (e) {
-      debugPrint('WebRtcSessionManager: Could not open local media capture: $e');
-    }
+    await startLocalCapture();
 
     _initialized = true;
+  }
+
+  Future<void> startLocalCapture() async {
+    if (_localStream != null) return;
+
+    bool canVideo = true;
+    bool canAudio = true;
+
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS)) {
+      try {
+        final statuses = await [
+          Permission.camera,
+          Permission.microphone,
+        ].request();
+        canVideo = statuses[Permission.camera]?.isGranted ?? false;
+        canAudio = statuses[Permission.microphone]?.isGranted ?? false;
+      } catch (e) {
+        debugPrint('WebRtcSessionManager: Permission request error: $e');
+      }
+
+      if (!canVideo && !canAudio) {
+        debugPrint(
+            'WebRtcSessionManager: Neither camera nor microphone permission granted.');
+        return;
+      }
+    }
+
+    try {
+      final Map<String, dynamic> mediaConstraints = {
+        'audio': canAudio,
+        'video': canVideo
+            ? {
+                'facingMode': 'user',
+                'width': {'ideal': 640},
+                'height': {'ideal': 480},
+              }
+            : false,
+      };
+
+      _localStream =
+          await navigator.mediaDevices.getUserMedia(mediaConstraints);
+      localRenderer.srcObject = _localStream;
+
+      for (final pc in _peers.values) {
+        for (final track in _localStream!.getTracks()) {
+          await pc.addTrack(track, _localStream!);
+        }
+      }
+    } catch (e) {
+      debugPrint('WebRtcSessionManager: Could not open local media capture: $e');
+
+      // Attempt audio-only fallback if video + audio failed
+      if (canAudio && canVideo) {
+        try {
+          debugPrint(
+              'WebRtcSessionManager: Attempting audio-only fallback capture...');
+          _localStream = await navigator.mediaDevices.getUserMedia({
+            'audio': true,
+            'video': false,
+          });
+          localRenderer.srcObject = _localStream;
+          for (final pc in _peers.values) {
+            for (final track in _localStream!.getTracks()) {
+              await pc.addTrack(track, _localStream!);
+            }
+          }
+        } catch (audioErr) {
+          debugPrint(
+              'WebRtcSessionManager: Audio fallback capture also failed: $audioErr');
+        }
+      }
+    }
+  }
+
+  Future<Map<Permission, PermissionStatus>> checkPermissions() async {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return {};
+    }
+    return {
+      Permission.camera: await Permission.camera.status,
+      Permission.microphone: await Permission.microphone.status,
+    };
+  }
+
+  Future<void> openSettings() async {
+    await openAppSettings();
   }
 
   void setActiveRemotePlayer(String playerId) {

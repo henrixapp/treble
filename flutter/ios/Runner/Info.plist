@@ -27,9 +27,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Used to take profile pictures.</string>
+	<string>Used for video streaming during matches and taking profile pictures.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Used to take profile pictures.</string>
+	<string>Used for audio communication during remote matches.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Used to select profile pictures.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

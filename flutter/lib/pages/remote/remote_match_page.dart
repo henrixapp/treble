@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:drift/drift.dart' as drift;
 import '../../bloc/remote/remote_lobby_bloc.dart';
 import '../../bloc/remote/remote_lobby_event.dart';
@@ -97,6 +98,31 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
         if (mounted) setState(() {});
       },
     );
+
+    if (mounted) {
+      setState(() {});
+      if (_webrtc.localRenderer.srcObject == null) {
+        final perms = await _webrtc.checkPermissions();
+        final camDenied = perms[Permission.camera]?.isDenied == true ||
+            perms[Permission.camera]?.isPermanentlyDenied == true;
+        final micDenied = perms[Permission.microphone]?.isDenied == true ||
+            perms[Permission.microphone]?.isPermanentlyDenied == true;
+        if ((camDenied || micDenied) && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text(
+                'Camera/microphone permission denied. Video stream disabled.',
+              ),
+              action: SnackBarAction(
+                label: 'Settings',
+                onPressed: () => _webrtc.openSettings(),
+              ),
+              duration: const Duration(seconds: 4),
+            ),
+          );
+        }
+      }
+    }
   }
 
   void _listenToLocalBoardScores() {
@@ -446,8 +472,38 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
                       objectFit:
                           RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                     )
-                  : const Center(
-                      child: Icon(Icons.person_outline, color: Colors.white38),
+                  : Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () async {
+                          await _webrtc.startLocalCapture();
+                          if (mounted) {
+                            setState(() {});
+                            if (_webrtc.localRenderer.srcObject == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: const Text(
+                                    'Camera/microphone permission needed for video streaming.',
+                                  ),
+                                  action: SnackBarAction(
+                                    label: 'Settings',
+                                    onPressed: () => _webrtc.openSettings(),
+                                  ),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                        child: const Center(
+                          child: Tooltip(
+                            message: 'Camera inactive. Tap to enable.',
+                            child: Icon(
+                              Icons.videocam_off_rounded,
+                              color: Colors.white38,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
             ),
           ),
