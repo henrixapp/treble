@@ -146,6 +146,41 @@ def project_board_wires(
     return lines
 
 
+def project_board_point(
+    point_3d: np.ndarray,
+    camera_matrix: np.ndarray | None,
+    dist_coeffs: np.ndarray | None,
+    rvec: np.ndarray | None,
+    tvec: np.ndarray | None,
+) -> np.ndarray | None:
+    """Projects a 3D board point (e.g. [x, y, 0.0]) into 2D camera image coordinates using cv2.projectPoints."""
+    if (
+        point_3d is None
+        or camera_matrix is None
+        or rvec is None
+        or tvec is None
+    ):
+        return None
+    pt = np.asarray(point_3d, dtype=np.float32).ravel()
+    if pt.size < 2:
+        return None
+    z = float(pt[2]) if pt.size >= 3 else 0.0
+    pts_3d = np.array([[float(pt[0]), float(pt[1]), z]], dtype=np.float32)
+    dist = (
+        np.asarray(dist_coeffs, dtype=np.float32)
+        if dist_coeffs is not None
+        else np.zeros(5, dtype=np.float32)
+    )
+    img_points, _ = cv2.projectPoints(
+        pts_3d,
+        np.asarray(rvec, dtype=np.float32),
+        np.asarray(tvec, dtype=np.float32),
+        np.asarray(camera_matrix, dtype=np.float32),
+        dist,
+    )
+    return img_points.ravel()[:2]
+
+
 def compute_board_roi_mask(
     camera_matrix: np.ndarray | None = None,
     dist_coeffs: np.ndarray | None = None,

@@ -21,6 +21,7 @@ class RemoteMatchInProgress extends RemoteMatchState {
   final List<DartThrow> myStagedThrows;
   final List<DartThrow> opponentStagedThrows;
   final HitZoomData? latestHitZoom;
+  final Map<int, HitZoomData> turnHitZooms;
   final WebRtcSignal? latestWebRtcSignal;
   final String? lastBustPlayerId;
   final String? disconnectedPlayerId;
@@ -33,6 +34,7 @@ class RemoteMatchInProgress extends RemoteMatchState {
     this.myStagedThrows = const [],
     this.opponentStagedThrows = const [],
     this.latestHitZoom,
+    this.turnHitZooms = const {},
     this.latestWebRtcSignal,
     this.lastBustPlayerId,
     this.disconnectedPlayerId,
@@ -71,6 +73,7 @@ class RemoteMatchInProgress extends RemoteMatchState {
     List<DartThrow>? myStagedThrows,
     List<DartThrow>? opponentStagedThrows,
     HitZoomData? latestHitZoom,
+    Map<int, HitZoomData>? turnHitZooms,
     WebRtcSignal? latestWebRtcSignal,
     String? lastBustPlayerId,
     String? disconnectedPlayerId,
@@ -85,6 +88,7 @@ class RemoteMatchInProgress extends RemoteMatchState {
       myStagedThrows: myStagedThrows ?? this.myStagedThrows,
       opponentStagedThrows: opponentStagedThrows ?? this.opponentStagedThrows,
       latestHitZoom: latestHitZoom ?? this.latestHitZoom,
+      turnHitZooms: turnHitZooms ?? this.turnHitZooms,
       latestWebRtcSignal: latestWebRtcSignal,
       lastBustPlayerId: lastBustPlayerId,
       disconnectedPlayerId: clearDisconnected
@@ -102,6 +106,7 @@ class RemoteMatchInProgress extends RemoteMatchState {
         myStagedThrows,
         opponentStagedThrows,
         latestHitZoom,
+        turnHitZooms,
         latestWebRtcSignal,
         lastBustPlayerId,
         disconnectedPlayerId,

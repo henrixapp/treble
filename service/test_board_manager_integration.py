@@ -239,6 +239,62 @@ class TestBoardManagerIntegration(unittest.TestCase):
         self.assertEqual(cv2.countNonZero(cam.data["frame_delta"]), 0)
         np.testing.assert_array_equal(cam.data["ref_frame_float"], fresh_bg.astype(np.float32))
 
+    def test_hit_zoom_contains_projected_board_entry_point(self):
+        bm = BoardManager(self.logger, [0, 1])
+        cam0, cam1 = list(bm.cameras.values())
+
+        K = np.array([[1000.0, 0.0, 640.0], [0.0, 1000.0, 360.0], [0.0, 0.0, 1.0]], dtype=np.float32)
+        dist = np.zeros(5, dtype=np.float32)
+        rvec0 = np.array([0.0, 0.15, 0.0], dtype=np.float32)
+        tvec0 = np.array([-0.2, 0.0, 2.0], dtype=np.float32)
+        rvec1 = np.array([0.15, 0.0, 0.0], dtype=np.float32)
+        tvec1 = np.array([0.0, -0.2, 2.0], dtype=np.float32)
+
+        for cam, rvec, tvec in [(cam0, rvec0, tvec0), (cam1, rvec1, tvec1)]:
+            cam.configured = True
+            cam.camera_matrix = K
+            cam.dist_coeffs = dist
+            cam.rvec = rvec
+            cam.tvec = tvec
+
+        # 3D dart entering the board at z=0 with flight far away (~220px away in image space)
+        entry_3d = np.array([0.1, 0.15, 0.0], dtype=np.float32)
+        flight_3d = np.array([0.35, 0.45, 0.3], dtype=np.float32)
+        pts_3d = np.vstack([flight_3d, entry_3d])
+
+        pts0_2d, _ = cv2.projectPoints(pts_3d, rvec0, tvec0, K, dist)
+        pts0_2d = pts0_2d.reshape(-1, 2)
+        pts1_2d, _ = cv2.projectPoints(pts_3d, rvec1, tvec1, K, dist)
+        pts1_2d = pts1_2d.reshape(-1, 2)
+
+        # Set current_dart_line[0] = flight (far from entry point) and [1] = tip
+        cam0.current_dart_line = [pts0_2d[0], pts0_2d[1]]
+        cam0.current_dart_confidence = 0.95
+        cam1.current_dart_line = [pts1_2d[0], pts1_2d[1]]
+        cam1.current_dart_confidence = 0.90
+
+        # Place a distinct bright green marker right at the 2D board entry point on cam0's frame
+        frame0 = np.zeros((720, 1280, 3), dtype=np.uint8)
+        ex, ey = int(round(pts0_2d[1][0])), int(round(pts0_2d[1][1]))
+        cv2.circle(frame0, (ex, ey), 6, (0, 255, 0), -1)
+        cam0.data["frame"] = frame0
+
+        _, sub_scores = bm.subscribe("scores", "test_sub_hit_zoom")
+        bm.compute_dart()
+
+        self.assertFalse(sub_scores.empty())
+        score_evt = sub_scores.get_nowait()
+        self.assertGreater(len(score_evt.hit_zoom_jpeg), 0)
+        self.assertEqual(score_evt.hit_zoom_jpeg, bm.latest_hit_zoom)
+
+        decoded = cv2.imdecode(
+            np.frombuffer(bm.latest_hit_zoom, dtype=np.uint8), cv2.IMREAD_COLOR
+        )
+        self.assertIsNotNone(decoded)
+        # Verify the bright green marker at the board entry point is inside the cropped image
+        green_pixels = np.sum((decoded[:, :, 1] > 180) & (decoded[:, :, 0] < 50) & (decoded[:, :, 2] < 50))
+        self.assertGreater(green_pixels, 10)
+
 
 if __name__ == "__main__":
     unittest.main()

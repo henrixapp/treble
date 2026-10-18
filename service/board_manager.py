@@ -154,6 +154,132 @@ class BoardManager(object):
                 frames[cid] = cam.get_image()
         return frames
 
+    def _compute_hit_zoom_crop_bounds(
+        self,
+        frame_shape: tuple,
+        entry_pt: np.ndarray,
+        dart_line: list | None = None,
+        crop_size: int = 120,
+    ) -> tuple[int, int, int, int]:
+        h, w = frame_shape[:2]
+        box_w = min(w, 2 * crop_size)
+        box_h = min(h, 2 * crop_size)
+        half_w = box_w // 2
+        half_h = box_h // 2
+
+        ex = float(np.clip(entry_pt[0], 0, max(0, w - 1)))
+        ey = float(np.clip(entry_pt[1], 0, max(0, h - 1)))
+
+        cx_f, cy_f = ex, ey
+        if dart_line is not None and len(dart_line) >= 2:
+            p1 = np.asarray(dart_line[0], dtype=np.float32)[:2]
+            p2 = np.asarray(dart_line[1], dtype=np.float32)[:2]
+            entry_arr = np.array([ex, ey], dtype=np.float32)
+            d1 = float(np.linalg.norm(p1 - entry_arr))
+            d2 = float(np.linalg.norm(p2 - entry_arr))
+            near_dist = min(d1, d2)
+            tail_pt = p1 if d1 >= d2 else p2
+            if near_dist <= crop_size:
+                entry_margin_x = min(60, half_w)
+                entry_margin_y = min(60, half_h)
+                max_shift_x = max(0, half_w - entry_margin_x)
+                max_shift_y = max(0, half_h - entry_margin_y)
+                shift_x = float(
+                    np.clip(0.35 * (tail_pt[0] - ex), -max_shift_x, max_shift_x)
+                )
+                shift_y = float(
+                    np.clip(0.35 * (tail_pt[1] - ey), -max_shift_y, max_shift_y)
+                )
+                cx_f = ex + shift_x
+                cy_f = ey + shift_y
+
+        cx, cy = int(round(cx_f)), int(round(cy_f))
+        x1 = max(0, min(w - box_w, cx - half_w))
+        y1 = max(0, min(h - box_h, cy - half_h))
+        x2 = x1 + box_w
+        y2 = y1 + box_h
+        return x1, y1, x2, y2
+
+    def _generate_hit_zoom(
+        self,
+        dart_coord: np.ndarray,
+        reporting_cams: list,
+        kept_indices: list | None = None,
+        crop_size: int = 120,
+    ) -> bytes:
+        try:
+            inlier_cams = []
+            if kept_indices and reporting_cams:
+                inlier_cams = [
+                    reporting_cams[i]
+                    for i in kept_indices
+                    if 0 <= i < len(reporting_cams)
+                ]
+
+            ordered_cams = []
+            for cam in (
+                inlier_cams + list(reporting_cams) + list(self.cameras.values())
+            ):
+                if cam not in ordered_cams:
+                    ordered_cams.append(cam)
+
+            best_candidate = None
+            best_score = None
+
+            for cam in ordered_cams:
+                frame = cam.data.get("frame") if hasattr(cam, "data") else None
+                if frame is None or getattr(frame, "size", 0) == 0:
+                    continue
+
+                h, w = frame.shape[:2]
+                entry_pt = None
+                if hasattr(cam, "project_board_point"):
+                    entry_pt = cam.project_board_point(dart_coord)
+
+                has_projected = entry_pt is not None
+                if entry_pt is None:
+                    dart_line = getattr(cam, "current_dart_line", None)
+                    if dart_line is not None and len(dart_line) >= 2:
+                        entry_pt = np.asarray(dart_line[-1], dtype=np.float32)[:2]
+                    else:
+                        continue
+
+                ex, ey = float(entry_pt[0]), float(entry_pt[1])
+                in_bounds = (0.0 <= ex < float(w)) and (0.0 <= ey < float(h))
+                is_inlier = cam in inlier_cams
+                confidence = float(getattr(cam, "current_dart_confidence", 0.0))
+
+                candidate_score = (
+                    1 if has_projected else 0,
+                    1 if in_bounds else 0,
+                    1 if is_inlier else 0,
+                    confidence,
+                )
+                if best_score is None or candidate_score > best_score:
+                    best_score = candidate_score
+                    best_candidate = (cam, frame, entry_pt)
+
+            if best_candidate is None:
+                return b""
+
+            best_cam, frame, entry_pt = best_candidate
+            x1, y1, x2, y2 = self._compute_hit_zoom_crop_bounds(
+                frame.shape,
+                entry_pt,
+                getattr(best_cam, "current_dart_line", None),
+                crop_size=crop_size,
+            )
+            cropped = frame[y1:y2, x1:x2]
+            if cropped.size > 0:
+                ok, enc = cv2.imencode(
+                    ".jpg", cropped, [int(cv2.IMWRITE_JPEG_QUALITY), 80]
+                )
+                if ok:
+                    return enc.tobytes()
+        except Exception as e:
+            self.logger.warning(f"Failed to generate hit zoom snapshot: {e}")
+        return b""
+
     def compute_dart(self, event_id: str | None = None):
         if event_id is None:
             event_id = generate_event_id()
@@ -222,29 +348,10 @@ class BoardManager(object):
         mult, section = coords_to_score(dart_coord)
         self.logger.info(f" Detected {mult} {section} {dart_coord}")
 
-        # Crop hit zoom snapshot around detected dart tip from first reporting camera
-        hit_zoom_bytes = b""
-        try:
-            if reporting_cams:
-                best_cam = reporting_cams[0]
-                frame = best_cam.data.get("frame")
-                if frame is not None and getattr(best_cam, "current_dart_line", None) is not None:
-                    tip = best_cam.current_dart_line[0]
-                    cx, cy = int(tip[0]), int(tip[1])
-                    h, w = frame.shape[:2]
-                    crop_size = 120
-                    x1 = max(0, cx - crop_size)
-                    y1 = max(0, cy - crop_size)
-                    x2 = min(w, cx + crop_size)
-                    y2 = min(h, cy + crop_size)
-                    cropped = frame[y1:y2, x1:x2]
-                    if cropped.size > 0:
-                        ok, enc = cv2.imencode(".jpg", cropped, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
-                        if ok:
-                            hit_zoom_bytes = enc.tobytes()
-        except Exception as e:
-            self.logger.warning(f"Failed to generate hit zoom snapshot: {e}")
-
+        # Crop hit zoom snapshot around projected 3D board entry point (via cv2.projectPoints)
+        hit_zoom_bytes = self._generate_hit_zoom(
+            dart_coord, reporting_cams, kept_indices
+        )
         self.latest_hit_zoom = hit_zoom_bytes
 
         score_obj = service_pb2.SingleDartScore(

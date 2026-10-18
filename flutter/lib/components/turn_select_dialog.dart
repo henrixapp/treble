@@ -34,6 +34,7 @@ class TurnDialogSelect extends StatefulWidget {
   final Mtch? match;
   final List<Score>? scoreBoard;
   final bool? isConnected;
+  final bool showBoardToggle;
 
   const TurnDialogSelect({
     Key? key,
@@ -51,6 +52,7 @@ class TurnDialogSelect extends StatefulWidget {
     this.match,
     this.scoreBoard,
     this.isConnected,
+    this.showBoardToggle = true,
   }) : super(key: key);
 
   @override
@@ -84,6 +86,9 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
   }
 
   bool _isVisualizerActive(bool connected) {
+    if (!widget.showBoardToggle) {
+      return false;
+    }
     if (_showBoardVisualizer != null) {
       return _showBoardVisualizer!;
     }
@@ -319,30 +324,31 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                       ),
                     ),
                   ),
-                  IconButton(
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.06),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        side: const BorderSide(color: AppTheme.borderSubtle),
+                  if (widget.showBoardToggle)
+                    IconButton(
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white.withValues(alpha: 0.06),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: const BorderSide(color: AppTheme.borderSubtle),
+                        ),
                       ),
+                      icon: Icon(
+                        isVisualizerActive
+                            ? Icons.dialpad_rounded
+                            : Icons.radar_rounded,
+                        size: 18,
+                        color: Colors.cyanAccent,
+                      ),
+                      tooltip: isVisualizerActive
+                          ? "Show Keypad"
+                          : "Show Dartboard",
+                      onPressed: () {
+                        setState(() {
+                          _showBoardVisualizer = !isVisualizerActive;
+                        });
+                      },
                     ),
-                    icon: Icon(
-                      isVisualizerActive
-                          ? Icons.dialpad_rounded
-                          : Icons.radar_rounded,
-                      size: 18,
-                      color: Colors.cyanAccent,
-                    ),
-                    tooltip: isVisualizerActive
-                        ? "Show Keypad"
-                        : "Show Dartboard",
-                    onPressed: () {
-                      setState(() {
-                        _showBoardVisualizer = !isVisualizerActive;
-                      });
-                    },
-                  ),
                 ],
               ),
             ),

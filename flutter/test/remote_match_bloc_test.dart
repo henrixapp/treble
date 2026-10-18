@@ -196,5 +196,53 @@ void main() {
         ),
       ],
     );
+
+    blocTest<RemoteMatchBloc, RemoteMatchState>(
+      'tracks turnHitZooms per slot and clears them when slot is cleared or turn is committed',
+      build: () => RemoteMatchBloc(repository: mockRepository),
+      seed: () => RemoteMatchInProgress(
+        snapshot: MatchSnapshot(
+          matchId: 'DRT-123',
+          activePlayerId: 'player_1',
+          players: [
+            PlayerScoreState(playerId: 'player_1', currentScore: 501),
+            PlayerScoreState(playerId: 'player_2', currentScore: 501),
+          ],
+        ),
+        myPlayerId: 'player_1',
+      ),
+      act: (bloc) {
+        bloc.add(SendHitZoomEvent(
+          HitZoomData(slotIndex: 0, sector: 20, imageJpeg: [1, 2, 3]),
+        ));
+        bloc.add(SendHitZoomEvent(
+          HitZoomData(slotIndex: 1, sector: 19, imageJpeg: [4, 5, 6]),
+        ));
+        bloc.add(const ClearSlotEvent(0));
+        bloc.add(ServerEventReceived(ServerMatchEvent(
+          turnCommitted: MatchSnapshot(
+            matchId: 'DRT-123',
+            activePlayerId: 'player_2',
+            players: [
+              PlayerScoreState(playerId: 'player_1', currentScore: 444),
+              PlayerScoreState(playerId: 'player_2', currentScore: 501),
+            ],
+          ),
+        )));
+      },
+      expect: () => [
+        isA<RemoteMatchInProgress>()
+            .having((s) => s.turnHitZooms.length, '1 zoom stored', 1)
+            .having((s) => s.turnHitZooms[0]?.sector, 'slot 0 sector', 20),
+        isA<RemoteMatchInProgress>()
+            .having((s) => s.turnHitZooms.length, '2 zooms stored', 2)
+            .having((s) => s.turnHitZooms[1]?.sector, 'slot 1 sector', 19),
+        isA<RemoteMatchInProgress>()
+            .having((s) => s.turnHitZooms.length, 'slot 0 removed', 1)
+            .having((s) => s.turnHitZooms.containsKey(0), 'contains 0', false),
+        isA<RemoteMatchInProgress>()
+            .having((s) => s.turnHitZooms.isEmpty, 'cleared on commit', true),
+      ],
+    );
   });
 }

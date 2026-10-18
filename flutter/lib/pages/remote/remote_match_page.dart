@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -10,6 +11,7 @@ import '../../bloc/remote/remote_lobby_event.dart';
 import '../../bloc/remote/remote_match_bloc.dart';
 import '../../bloc/remote/remote_match_event.dart';
 import '../../bloc/remote/remote_match_state.dart';
+import '../../components/dartboard.dart';
 import '../../components/glass_container.dart';
 import '../../components/heatmap.dart';
 import '../../components/mjpeg_stream_view.dart';
@@ -76,6 +78,7 @@ class _RemoteMatchView extends StatefulWidget {
 class _RemoteMatchViewState extends State<_RemoteMatchView> {
   final WebRtcSessionManager _webrtc = WebRtcSessionManager();
   bool _webrtcStarted = false;
+  bool _showLiveStreamPanel = false;
   bool _showMjpegBoard = false;
   StreamSubscription? _scoreSub;
   StreamSubscription? _statusSub;
@@ -223,6 +226,26 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
         });
       }
     });
+  }
+
+  String _formatDartThrow(DartThrow? t, {int? fallbackSector}) {
+    if (t == null) {
+      if (fallbackSector != null) {
+        return fallbackSector == 25
+            ? 'Bull'
+            : (fallbackSector == 0 ? 'Miss' : 'S$fallbackSector');
+      }
+      return '--';
+    }
+    if (t.multiplier == 0 || t.sector == 0) return 'Miss';
+    if (t.sector == 25) return t.multiplier == 2 ? '50' : '25';
+    final prefix = t.multiplier == 2 ? 'D' : (t.multiplier == 3 ? 'T' : '');
+    return '$prefix${t.sector}';
+  }
+
+  int _dartThrowPoints(DartThrow t) {
+    if (t.multiplier == 0 || t.sector == 0) return 0;
+    return t.sector * t.multiplier;
   }
 
   @override
@@ -430,7 +453,11 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
             child: const Text(
               'Connection lost — reconnecting to game server...',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+              style: TextStyle(
+                color: Colors.black,
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+              ),
             ),
           ),
         if (state.disconnectedPlayerId != null)
@@ -438,10 +465,14 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
             width: double.infinity,
             color: AppTheme.accentCoral,
             padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
-            child: Text(
+            child: const Text(
               'Opponent disconnected — waiting 60s Grace Window...',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+              ),
             ),
           ),
         if (_bannerLegWonText != null)
@@ -452,28 +483,862 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
             child: Text(
               _bannerLegWonText!,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Color(0xFF061018), fontWeight: FontWeight.w800, fontSize: 13),
+              style: const TextStyle(
+                color: Color(0xFF061018),
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+              ),
             ),
           ),
+        _buildScoreboardStrip(state),
         Expanded(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 860),
-              child: Column(
-                children: [
-                  _buildActiveFocusVideoArea(context, state),
-                  _buildScoreboardStrip(state),
-                  Expanded(
-                    child: state.isMyTurn
-                        ? _buildTurnInputArea(context, state)
-                        : _buildOpponentWaitingArea(context, state),
-                  ),
-                ],
+              constraints: const BoxConstraints(maxWidth: 1200),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isTwoColumn = constraints.maxWidth >= 700;
+                  if (isTwoColumn) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            flex: 1,
+                            child: _buildLeftBoardColumn(
+                              context,
+                              state,
+                              isCompact: false,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 1,
+                            child: _buildRightControlsColumn(
+                              context,
+                              state,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildLeftBoardColumn(
+                          context,
+                          state,
+                          isCompact: true,
+                        ),
+                        const SizedBox(height: 12),
+                        _buildRightControlsColumn(
+                          context,
+                          state,
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildLeftBoardColumn(
+    BuildContext context,
+    RemoteMatchInProgress state, {
+    required bool isCompact,
+  }) {
+    if (isCompact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 340,
+            child: _buildDartboardCard(context, state),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 190,
+            child: _buildBottomVisualPanel(context, state),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 6,
+          child: _buildDartboardCard(context, state),
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          flex: 4,
+          child: _buildBottomVisualPanel(context, state),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDartboardCard(
+    BuildContext context,
+    RemoteMatchInProgress state,
+  ) {
+    final activeThrows =
+        state.isMyTurn ? state.myStagedThrows : state.opponentStagedThrows;
+    final activePlayer = state.activePlayerScoreState;
+    final activeName =
+        activePlayer != null && activePlayer.displayName.isNotEmpty
+            ? activePlayer.displayName
+            : (state.isMyTurn ? 'You' : 'Opponent');
+
+    final Map<String, Color> sectorHighlights = {};
+    final List<Thrw> pinThrows = [];
+
+    for (final t in activeThrows) {
+      if (t.sector > 0 && t.multiplier > 0) {
+        sectorHighlights['${t.sector}_${t.multiplier}'] =
+            AppTheme.primaryCyan.withValues(alpha: 0.55);
+      }
+      final hasCoords = t.coordX != 0.0 || t.coordY != 0.0 || t.sector == 25;
+      if (hasCoords) {
+        pinThrows.add(
+          Thrw(
+            id: const drift.Value.absent(),
+            section: t.sector,
+            multiplicity: Multiplicity.values[t.multiplier.clamp(0, 3)],
+            xCoord: drift.Value(t.coordX),
+            yCoord: drift.Value(t.coordY),
+          ),
+        );
+      }
+    }
+
+    return GlassContainer(
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: state.isMyTurn
+                          ? AppTheme.primaryCyan
+                          : AppTheme.accentAmber,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    state.isMyTurn
+                        ? 'YOUR TURN · DARTBOARD'
+                        : "${activeName.toUpperCase()}'S TURN · DARTBOARD",
+                    style: AppTheme.sectionLabel(
+                      fontSize: 11,
+                      color: state.isMyTurn
+                          ? AppTheme.primaryCyan
+                          : Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTheme.borderSubtle),
+                ),
+                child: Text(
+                  '${activeThrows.length}/3 Hits',
+                  style: AppTheme.monoMetric(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white70,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final maxBoardWidth = constraints.maxWidth * 0.56;
+                final availableSide = min(
+                  maxBoardWidth,
+                  constraints.maxHeight,
+                );
+                final boardSize = (availableSide - 8.0).clamp(120.0, 340.0);
+                final boardScale = 57800.0 / (boardSize * 0.92);
+
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: _buildCurrentPlayerNextToBoard(
+                        context,
+                        state,
+                        activePlayer,
+                        activeName,
+                        activeThrows,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 6,
+                      child: Center(
+                        child: SizedBox(
+                          width: boardSize,
+                          height: boardSize,
+                          child: CustomPaint(
+                            size: Size(boardSize, boardSize),
+                            foregroundPainter: LinePainter(
+                              sectorHighlights,
+                              boardScale,
+                              pinThrows,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCurrentPlayerNextToBoard(
+    BuildContext context,
+    RemoteMatchInProgress state,
+    PlayerScoreState? activePlayer,
+    String activeName,
+    List<DartThrow> activeThrows,
+  ) {
+    final isMe = state.isMyTurn;
+    final accentColor = isMe ? AppTheme.primaryCyan : AppTheme.accentAmber;
+    final currentScore = activePlayer?.currentScore ?? 0;
+    final turnStagedScore = activeThrows.fold<int>(
+      0,
+      (sum, t) => sum + _dartThrowPoints(t),
+    );
+    final isX01 = state.snapshot.config.gameType == GameType.GAME_TYPE_X01;
+    final liveRemaining = isX01
+        ? (currentScore - turnStagedScore).clamp(0, currentScore)
+        : currentScore + turnStagedScore;
+    final legsWon = activePlayer?.legsWon ?? 0;
+    final avg = activePlayer != null
+        ? activePlayer.average.toStringAsFixed(1)
+        : '0.0';
+    final checkoutPct = activePlayer != null
+        ? '${activePlayer.checkoutPercentage.toStringAsFixed(0)}%'
+        : '0%';
+
+    final initials = activeName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part[0].toUpperCase())
+        .join();
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppTheme.bgDeep.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: accentColor.withValues(alpha: 0.45),
+          width: 1.2,
+        ),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Video of the current player above name and score
+            SizedBox(
+              height: 115,
+              child: _buildCurrentPlayerVideoBox(context, state, activeName),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: accentColor.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: accentColor.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    initials.isNotEmpty ? initials : '?',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                      color: accentColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        activeName + (isMe ? ' (You)' : ''),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          letterSpacing: -0.3,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        'Current thrower',
+                        style: TextStyle(
+                          color: accentColor.withValues(alpha: 0.9),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${activeThrows.isNotEmpty && isX01 ? liveRemaining : currentScore}',
+                    style: AppTheme.scoreDisplay(
+                      fontSize: 32,
+                      color: Colors.white,
+                    ),
+                  ),
+                  if (activeThrows.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        isX01
+                            ? 'Start: $currentScore (-$turnStagedScore)'
+                            : 'Turn: +$turnStagedScore',
+                        style: AppTheme.monoMetric(
+                          fontSize: 11,
+                          color: accentColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: [
+                _buildStatBadge('Legs', '${legsWon}L', AppTheme.accentEmerald),
+                _buildStatBadge('3-Dart Avg', avg, AppTheme.primaryCyan),
+                _buildStatBadge('Checkout', checkoutPct, Colors.white70),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCurrentPlayerVideoBox(
+    BuildContext context,
+    RemoteMatchInProgress state,
+    String activeName,
+  ) {
+    String mjpegUrl = 'http://127.0.0.1:8082/stream?cam_id=0';
+    try {
+      final dartboardRepo = context.read<DartboardRepository>();
+      final host = dartboardRepo.host;
+      if (host.isNotEmpty) {
+        mjpegUrl = 'http://$host:8082/stream?cam_id=0';
+      }
+    } catch (_) {}
+
+    final isMe = state.isMyTurn;
+    final hasLocalVideo = _webrtc.localRenderer.srcObject != null;
+    final hasRemoteVideo = _webrtc.remoteRenderer.srcObject != null;
+
+    Widget videoContent;
+    if (_showMjpegBoard) {
+      videoContent = MjpegStreamView(streamUrl: mjpegUrl);
+    } else if (isMe) {
+      if (hasLocalVideo) {
+        videoContent = RTCVideoView(
+          _webrtc.localRenderer,
+          mirror: true,
+          objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+        );
+      } else {
+        videoContent = Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () async {
+              await _webrtc.startLocalCapture();
+              if (mounted) {
+                setState(() {});
+                if (_webrtc.localRenderer.srcObject == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: const Text(
+                        'Camera/microphone permission needed for video streaming.',
+                      ),
+                      action: SnackBarAction(
+                        label: 'Settings',
+                        onPressed: () => _webrtc.openSettings(),
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.videocam_off_rounded,
+                    color: Colors.white38,
+                    size: 24,
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'Tap to enable camera',
+                    style: TextStyle(color: Colors.white54, fontSize: 10),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+    } else {
+      if (hasRemoteVideo) {
+        videoContent = RTCVideoView(
+          _webrtc.remoteRenderer,
+          objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+        );
+      } else {
+        videoContent = Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.live_tv_rounded,
+                color: Colors.white38,
+                size: 24,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                "$activeName's Video",
+                style: const TextStyle(color: Colors.white54, fontSize: 10),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        );
+      }
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceSlate,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.borderSubtle),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          videoContent,
+          Positioned(
+            right: 6,
+            top: 6,
+            child: Material(
+              color: Colors.black54,
+              borderRadius: BorderRadius.circular(8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () =>
+                    setState(() => _showMjpegBoard = !_showMjpegBoard),
+                child: Padding(
+                  padding: const EdgeInsets.all(5.0),
+                  child: Tooltip(
+                    message: _showMjpegBoard ? 'Show Player Cam' : 'Show Board Cam',
+                    child: Icon(
+                      _showMjpegBoard
+                          ? Icons.person_rounded
+                          : Icons.radar_rounded,
+                      color: Colors.white,
+                      size: 14,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomVisualPanel(
+    BuildContext context,
+    RemoteMatchInProgress state,
+  ) {
+    return GlassContainer(
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _showLiveStreamPanel
+                        ? Icons.videocam_rounded
+                        : Icons.center_focus_strong_rounded,
+                    size: 16,
+                    color: AppTheme.primaryCyan,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _showLiveStreamPanel
+                        ? 'LIVE CAMERA STREAM'
+                        : 'TURN HIT ZOOMS (CLICK TO ENLARGE)',
+                    style: AppTheme.sectionLabel(fontSize: 11),
+                  ),
+                ],
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  backgroundColor: Colors.white.withValues(alpha: 0.06),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: const BorderSide(color: AppTheme.borderSubtle),
+                  ),
+                ),
+                icon: Icon(
+                  _showLiveStreamPanel
+                      ? Icons.photo_library_outlined
+                      : Icons.videocam_outlined,
+                  size: 15,
+                  color: AppTheme.primaryCyan,
+                ),
+                label: Text(
+                  _showLiveStreamPanel ? 'Hit Zooms' : 'Live Video',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                onPressed: () {
+                  setState(() {
+                    _showLiveStreamPanel = !_showLiveStreamPanel;
+                  });
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _showLiveStreamPanel
+                ? _buildActiveFocusVideoArea(context, state)
+                : _buildTurnHitZoomRow(context, state),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTurnHitZoomRow(
+    BuildContext context,
+    RemoteMatchInProgress state,
+  ) {
+    final activeThrows =
+        state.isMyTurn ? state.myStagedThrows : state.opponentStagedThrows;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: List.generate(3, (slotIdx) {
+        final zoom = state.turnHitZooms[slotIdx];
+        final stagedThrow = activeThrows
+            .where((t) => t.slotIndex == slotIdx)
+            .firstOrNull;
+        final hasImage = zoom != null && zoom.imageJpeg.isNotEmpty;
+        final label = _formatDartThrow(
+          stagedThrow,
+          fallbackSector: zoom?.sector,
+        );
+
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: slotIdx == 0 ? 0 : 4,
+              right: slotIdx == 2 ? 0 : 4,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: hasImage
+                    ? () => _showHitZoomEnlargedDialog(
+                          context,
+                          zoom,
+                          stagedThrow,
+                          slotIdx,
+                        )
+                    : null,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppTheme.bgDeep.withValues(alpha: 0.75),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: hasImage
+                          ? AppTheme.primaryCyan.withValues(alpha: 0.7)
+                          : (stagedThrow != null
+                              ? Colors.white24
+                              : AppTheme.borderSubtle),
+                      width: hasImage ? 1.4 : 1.0,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (hasImage)
+                        Image.memory(
+                          Uint8List.fromList(zoom.imageJpeg),
+                          fit: BoxFit.cover,
+                          gaplessPlayback: true,
+                        )
+                      else
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                stagedThrow != null
+                                    ? Icons.ads_click_rounded
+                                    : Icons.crop_free_rounded,
+                                color: Colors.white24,
+                                size: 24,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                stagedThrow != null ? label : 'No Hit Image',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: stagedThrow != null
+                                      ? FontWeight.w700
+                                      : FontWeight.normal,
+                                  color: stagedThrow != null
+                                      ? Colors.white70
+                                      : Colors.white38,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      // Top-left Dart badge
+                      Positioned(
+                        left: 6,
+                        top: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.68),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'Dart ${slotIdx + 1}',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (hasImage)
+                        Positioned(
+                          right: 6,
+                          top: 6,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Icon(
+                              Icons.zoom_in_rounded,
+                              size: 14,
+                              color: AppTheme.primaryCyan,
+                            ),
+                          ),
+                        ),
+                      // Bottom score strip
+                      if (hasImage || stagedThrow != null)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 4,
+                              horizontal: 6,
+                            ),
+                            color: Colors.black.withValues(alpha: 0.72),
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: AppTheme.monoMetric(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.primaryCyan,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  void _showHitZoomEnlargedDialog(
+    BuildContext context,
+    HitZoomData zoom,
+    DartThrow? stagedThrow,
+    int slotIdx,
+  ) {
+    final label = _formatDartThrow(stagedThrow, fallbackSector: zoom.sector);
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return Dialog(
+          backgroundColor: AppTheme.surfaceElevated,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: AppTheme.primaryCyan, width: 1.5),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.center_focus_strong_rounded,
+                            color: AppTheme.primaryCyan,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Dart ${slotIdx + 1} · $label',
+                            style: AppTheme.monoMetric(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: AspectRatio(
+                      aspectRatio: 1.0,
+                      child: InteractiveViewer(
+                        minScale: 1.0,
+                        maxScale: 4.0,
+                        child: Image.memory(
+                          Uint8List.fromList(zoom.imageJpeg),
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -496,11 +1361,9 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
         : 'Opponent';
 
     return Container(
-      height: 180,
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
         color: AppTheme.bgDeep,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppTheme.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
@@ -524,7 +1387,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
                                     ? Icons.videocam_rounded
                                     : Icons.live_tv_rounded,
                                 color: Colors.white38,
-                                size: 32,
+                                size: 28,
                               ),
                               const SizedBox(height: 6),
                               Text(
@@ -543,11 +1406,11 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
 
           // Picture-in-picture Viewport: Local Player Cam
           Positioned(
-            right: 10,
-            top: 10,
+            right: 8,
+            top: 8,
             child: Container(
-              width: 70,
-              height: 90,
+              width: 64,
+              height: 82,
               decoration: BoxDecoration(
                 color: AppTheme.surfaceSlate,
                 border: Border.all(color: Colors.white24),
@@ -599,8 +1462,8 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
 
           // Stream Toggle button (Board vs Opponent cam)
           Positioned(
-            left: 10,
-            top: 10,
+            left: 8,
+            top: 8,
             child: Material(
               color: Colors.black54,
               borderRadius: BorderRadius.circular(10),
@@ -616,45 +1479,6 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
               ),
             ),
           ),
-
-          // Hit Zoom Snapshot Card Overlay
-          if (state.latestHitZoom != null &&
-              state.latestHitZoom!.imageJpeg.isNotEmpty)
-            Positioned(
-              left: 10,
-              bottom: 10,
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: AppTheme.surfaceElevated,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppTheme.primaryCyan),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: Image.memory(
-                        Uint8List.fromList(state.latestHitZoom!.imageJpeg),
-                        width: 58,
-                        height: 58,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Dart ${state.latestHitZoom!.slotIndex + 1}: S${state.latestHitZoom!.sector}',
-                      style: AppTheme.monoMetric(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.primaryCyan,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -771,6 +1595,19 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
     );
   }
 
+  Widget _buildRightControlsColumn(
+    BuildContext context,
+    RemoteMatchInProgress state,
+  ) {
+    return GlassContainer(
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      child: state.isMyTurn
+          ? _buildTurnInputArea(context, state)
+          : _buildOpponentWaitingArea(context, state),
+    );
+  }
+
   Widget _buildTurnInputArea(
     BuildContext context,
     RemoteMatchInProgress state,
@@ -784,57 +1621,67 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
       yCoord: drift.Value(t.coordY),
     )).toList();
 
-    return SingleChildScrollView(
-      child: TurnDialogSelect(
-        thrws: currentThrws,
-        turnSelect: (_) {
-          context.read<RemoteMatchBloc>().add(const CommitTurnEvent());
-        },
-        syncThrws: (thrws) {
-          for (int i = 0; i < 3; i++) {
-            if (i < thrws.length) {
-              final t = thrws[i];
-              context.read<RemoteMatchBloc>().add(
-                StageThrowEvent(
-                  slotIndex: i,
-                  sector: t.section.value,
-                  multiplier: t.multiplicity.value,
-                  coordX: (t.xCoord.present && t.xCoord.value != null) ? t.xCoord.value! : 0.0,
-                  coordY: (t.yCoord.present && t.yCoord.value != null) ? t.yCoord.value! : 0.0,
-                ),
-              );
-            } else if (state.myStagedThrows.any((st) => st.slotIndex == i)) {
-              context.read<RemoteMatchBloc>().add(ClearSlotEvent(i));
-            }
-          }
-        },
-        hints: (currentList) {
-          if (isX01 && state.myScoreState != null) {
-            int rem = state.myScoreState!.currentScore;
-            for (final t in currentList) {
-              rem -= t.simpleScore();
-            }
-            final hintList = checkouts[rem];
-            if (hintList != null && hintList.isNotEmpty) {
-              return List.generate(
-                3,
-                (i) => i < currentList.length
-                    ? ""
-                    : ((i - currentList.length) < hintList.length
-                        ? hintList[i - currentList.length]
-                        : ""),
-              );
-            }
-          }
-          return ["", "", ""];
-        },
-        remainingScore: isX01 ? state.myScoreState?.currentScore : null,
-        outType: state.snapshot.config.x01.outRule == InOutRule.SINGLE
-            ? InOutType.single
-            : (state.snapshot.config.x01.outRule == InOutRule.MASTER
-                ? InOutType.master
-                : InOutType.double),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          child: TurnDialogSelect(
+            width: constraints.maxWidth,
+            showBoardToggle: false,
+            thrws: currentThrws,
+            turnSelect: (_) {
+              context.read<RemoteMatchBloc>().add(const CommitTurnEvent());
+            },
+            syncThrws: (thrws) {
+              for (int i = 0; i < 3; i++) {
+                if (i < thrws.length) {
+                  final t = thrws[i];
+                  context.read<RemoteMatchBloc>().add(
+                    StageThrowEvent(
+                      slotIndex: i,
+                      sector: t.section.value,
+                      multiplier: t.multiplicity.value,
+                      coordX: (t.xCoord.present && t.xCoord.value != null)
+                          ? t.xCoord.value!
+                          : 0.0,
+                      coordY: (t.yCoord.present && t.yCoord.value != null)
+                          ? t.yCoord.value!
+                          : 0.0,
+                    ),
+                  );
+                } else if (state.myStagedThrows.any((st) => st.slotIndex == i)) {
+                  context.read<RemoteMatchBloc>().add(ClearSlotEvent(i));
+                }
+              }
+            },
+            hints: (currentList) {
+              if (isX01 && state.myScoreState != null) {
+                int rem = state.myScoreState!.currentScore;
+                for (final t in currentList) {
+                  rem -= t.simpleScore();
+                }
+                final hintList = checkouts[rem];
+                if (hintList != null && hintList.isNotEmpty) {
+                  return List.generate(
+                    3,
+                    (i) => i < currentList.length
+                        ? ""
+                        : ((i - currentList.length) < hintList.length
+                            ? hintList[i - currentList.length]
+                            : ""),
+                  );
+                }
+              }
+              return ["", "", ""];
+            },
+            remainingScore: isX01 ? state.myScoreState?.currentScore : null,
+            outType: state.snapshot.config.x01.outRule == InOutRule.SINGLE
+                ? InOutType.single
+                : (state.snapshot.config.x01.outRule == InOutRule.MASTER
+                    ? InOutType.master
+                    : InOutType.double),
+          ),
+        );
+      },
     );
   }
 
@@ -846,36 +1693,104 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
     final activeName = activePlayer != null && activePlayer.displayName.isNotEmpty
         ? activePlayer.displayName
         : 'Opponent';
+    final opponentTurnScore = state.opponentStagedThrows.fold<int>(
+      0,
+      (sum, t) => sum + _dartThrowPoints(t),
+    );
 
-    return Center(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildLiveOpponentThrowStaging(state),
-          const SizedBox(height: 16),
-          GlassContainer(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 4.0),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppTheme.primaryCyan,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.borderSubtle),
+                  ),
+                  child: Text(
+                    "Turn Score: $opponentTurnScore",
+                    style: AppTheme.monoMetric(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 14),
-                Text(
-                  "$activeName's Turn · Staging Live",
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppTheme.primaryCyan,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      "$activeName Throwing...",
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.primaryCyan,
+                      ),
+                    ),
+                  ],
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildLiveOpponentThrowStaging(state),
+          const SizedBox(height: 24),
+          Expanded(
+            child: Center(
+              child: GlassContainer(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 20,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.sensors_rounded,
+                      color: AppTheme.primaryCyan,
+                      size: 32,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      "$activeName's Turn · Live Staging",
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      "Watch hits appear live on the dartboard and hit zoom panel.",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.white60,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -885,54 +1800,58 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
 
   Widget _buildLiveOpponentThrowStaging(RemoteMatchInProgress state) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(3, (idx) {
         final t = state.opponentStagedThrows
             .where((e) => e.slotIndex == idx)
             .firstOrNull;
-        String label = '--';
-        if (t != null) {
-          final prefix = t.multiplier == 2
-              ? 'D'
-              : (t.multiplier == 3 ? 'T' : (t.multiplier == 0 ? 'M' : ''));
-          label = t.sector == 25
-              ? (t.multiplier == 2 ? '50' : '25')
-              : (t.multiplier == 0 ? 'Miss' : '$prefix${t.sector}');
-        }
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6.0),
-          child: Container(
-            width: 80,
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              color: t != null
-                  ? AppTheme.primaryCyan.withValues(alpha: 0.16)
-                  : AppTheme.surfaceSlate.withValues(alpha: 0.65),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: t != null ? AppTheme.primaryCyan : AppTheme.borderSubtle,
-                width: t != null ? 1.5 : 1,
+        final label = _formatDartThrow(t);
+        final pts = t != null ? _dartThrowPoints(t) : 0;
+
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4.0),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+              decoration: BoxDecoration(
+                color: t != null
+                    ? AppTheme.primaryCyan.withValues(alpha: 0.16)
+                    : AppTheme.surfaceSlate.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: t != null ? AppTheme.primaryCyan : AppTheme.borderSubtle,
+                  width: t != null ? 1.8 : 1.0,
+                ),
               ),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  'Dart ${idx + 1}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: t != null ? AppTheme.primaryCyan : Colors.white54,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Dart ${idx + 1}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: t != null ? AppTheme.primaryCyan : Colors.white54,
+                      fontWeight: t != null ? FontWeight.bold : FontWeight.normal,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  style: AppTheme.monoMetric(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: t != null ? Colors.white : Colors.white38,
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    style: AppTheme.monoMetric(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: t != null ? Colors.white : Colors.white38,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    t != null ? '$pts pts' : 'waiting',
+                    style: AppTheme.monoMetric(
+                      fontSize: 10,
+                      color: t != null ? Colors.white70 : Colors.white24,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );

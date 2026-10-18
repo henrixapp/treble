@@ -130,7 +130,12 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
     final updatedStaged = curr.myStagedThrows
         .where((t) => t.slotIndex != event.slotIndex)
         .toList();
-    emit(curr.copyWith(myStagedThrows: updatedStaged));
+    final updatedZooms = Map<int, HitZoomData>.from(curr.turnHitZooms)
+      ..remove(event.slotIndex);
+    emit(curr.copyWith(
+      myStagedThrows: updatedStaged,
+      turnHitZooms: updatedZooms,
+    ));
   }
 
   void _onCommitTurn(
@@ -165,6 +170,16 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
       matchId: _currentMatchId ?? '',
       hitZoom: event.hitZoom,
     ));
+
+    if (state is RemoteMatchInProgress) {
+      final curr = state as RemoteMatchInProgress;
+      final updatedZooms = Map<int, HitZoomData>.from(curr.turnHitZooms)
+        ..[event.hitZoom.slotIndex] = event.hitZoom;
+      emit(curr.copyWith(
+        latestHitZoom: event.hitZoom,
+        turnHitZooms: updatedZooms,
+      ));
+    }
   }
 
   void _onServerEventReceived(
@@ -229,7 +244,12 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
       final updatedOpponentThrows = curr.opponentStagedThrows
           .where((dt) => dt.slotIndex != clearedSlot)
           .toList();
-      emit(curr.copyWith(opponentStagedThrows: updatedOpponentThrows));
+      final updatedZooms = Map<int, HitZoomData>.from(curr.turnHitZooms)
+        ..remove(clearedSlot);
+      emit(curr.copyWith(
+        opponentStagedThrows: updatedOpponentThrows,
+        turnHitZooms: updatedZooms,
+      ));
     } else if (se.hasTurnCommitted()) {
       final snap = se.turnCommitted;
       if (snap.isFinished) {
@@ -243,6 +263,7 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
           snapshot: snap,
           myStagedThrows: const [],
           opponentStagedThrows: const [],
+          turnHitZooms: const {},
         ));
       }
     } else if (se.hasLegWon()) {
@@ -258,7 +279,12 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
     } else if (se.hasWebrtcSignal()) {
       emit(curr.copyWith(latestWebRtcSignal: se.webrtcSignal));
     } else if (se.hasHitZoom()) {
-      emit(curr.copyWith(latestHitZoom: se.hitZoom));
+      final updatedZooms = Map<int, HitZoomData>.from(curr.turnHitZooms)
+        ..[se.hitZoom.slotIndex] = se.hitZoom;
+      emit(curr.copyWith(
+        latestHitZoom: se.hitZoom,
+        turnHitZooms: updatedZooms,
+      ));
     } else if (se.hasPlayerDisconnected()) {
       emit(curr.copyWith(disconnectedPlayerId: se.playerDisconnected));
     } else if (se.hasPlayerReconnected()) {

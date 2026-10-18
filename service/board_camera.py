@@ -330,6 +330,15 @@ class DartCamera(object):
         P = self.camera_matrix @ Extrinsic_Matrix
         return P
 
+    def project_board_point(self, point_3d: np.ndarray) -> np.ndarray | None:
+        return darts.project_board_point(
+            point_3d,
+            self.camera_matrix,
+            self.dist_coeffs,
+            self.rvec,
+            self.tvec,
+        )
+
     def get_calibration_proto(self) -> service_pb2.CameraCalibration:
         calib = service_pb2.CameraCalibration()
         if self.camera_matrix is not None:
