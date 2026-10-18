@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:treble/data/repositories/settings_repository.dart';
 import 'package:grpc/grpc.dart';
-import 'package:nsd/nsd.dart';
+import 'package:mdns_dart/mdns_dart.dart';
 import '../../generated/service.pbgrpc.dart';
 
 enum BoardConnectionState {
@@ -169,43 +169,32 @@ class DartboardRepository {
 
   Future<bool> discoverAndConnect() async {
     try {
-      final discovery = await startDiscovery('_grpc._tcp');
-      final completer = Completer<bool>();
+      final stream = await MDNSClient.query(QueryParams(
+        service: '_grpc._tcp',
+        timeout: const Duration(seconds: 5),
+        reusePort: true,
+      ));
 
-      Timer(const Duration(seconds: 5), () {
-        stopDiscovery(discovery);
-        if (!completer.isCompleted) {
-          _setConnectionState(BoardConnectionState.disconnected);
-          completer.complete(false);
-        }
-      });
-
-      discovery.addListener(() async {
-        for (var s in discovery.services) {
-          if (s.name != null &&
-              (s.name!.contains("TrebleServer") ||
-                  s.name!.toLowerCase().contains("treble"))) {
-            final addr =
-                (s.addresses != null && s.addresses!.isNotEmpty)
-                    ? s.addresses!.first.address
-                    : null;
-            final sPort = s.port ?? 50051;
-            if (addr != null && !completer.isCompleted) {
-              stopDiscovery(discovery);
-              try {
-                await connect(addr, sPort);
-                if (!completer.isCompleted) completer.complete(true);
-              } catch (_) {
-                if (!completer.isCompleted) completer.complete(false);
-              }
-              return;
+      await for (final s in stream) {
+        if (s.name.contains("TrebleServer") ||
+            s.name.toLowerCase().contains("treble")) {
+          final addr = s.primaryAddress?.address ??
+              (s.allAddresses.isNotEmpty ? s.allAddresses.first.address : null);
+          final sPort = s.port != 0 ? s.port : 50051;
+          if (addr != null) {
+            try {
+              await connect(addr, sPort);
+              return true;
+            } catch (_) {
+              // Try next discovered candidate if connection fails
             }
           }
         }
-      });
+      }
 
-      return await completer.future;
-    } catch (e) {
+      _setConnectionState(BoardConnectionState.disconnected);
+      return false;
+    } catch (_) {
       _setConnectionState(BoardConnectionState.disconnected);
       return false;
     }

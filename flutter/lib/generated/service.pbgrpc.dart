@@ -94,6 +94,14 @@ class TrebleServiceClient extends $grpc.Client {
     return $createUnaryCall(_$listCameras, request, options: options);
   }
 
+  $grpc.ResponseFuture<$0.CalibrationWireframe> getCalibrationWireframe(
+    $0.CameraConfig request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getCalibrationWireframe, request,
+        options: options);
+  }
+
   // method descriptors
 
   static final _$getBoardConfig =
@@ -136,6 +144,11 @@ class TrebleServiceClient extends $grpc.Client {
           '/app.henrix.treble.server.TrebleService/ListCameras',
           ($0.ListCamerasRequest value) => value.writeToBuffer(),
           $0.ListCamerasResponse.fromBuffer);
+  static final _$getCalibrationWireframe =
+      $grpc.ClientMethod<$0.CameraConfig, $0.CalibrationWireframe>(
+          '/app.henrix.treble.server.TrebleService/GetCalibrationWireframe',
+          ($0.CameraConfig value) => value.writeToBuffer(),
+          $0.CalibrationWireframe.fromBuffer);
 }
 
 @$pb.GrpcServiceName('app.henrix.treble.server.TrebleService')
@@ -204,6 +217,13 @@ abstract class TrebleServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.ListCamerasRequest.fromBuffer(value),
             ($0.ListCamerasResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.CameraConfig, $0.CalibrationWireframe>(
+        'GetCalibrationWireframe',
+        getCalibrationWireframe_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.CameraConfig.fromBuffer(value),
+        ($0.CalibrationWireframe value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.BoardConfig> getBoardConfig_Pre($grpc.ServiceCall $call,
@@ -269,4 +289,12 @@ abstract class TrebleServiceBase extends $grpc.Service {
 
   $async.Future<$0.ListCamerasResponse> listCameras(
       $grpc.ServiceCall call, $0.ListCamerasRequest request);
+
+  $async.Future<$0.CalibrationWireframe> getCalibrationWireframe_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.CameraConfig> $request) async {
+    return getCalibrationWireframe($call, await $request);
+  }
+
+  $async.Future<$0.CalibrationWireframe> getCalibrationWireframe(
+      $grpc.ServiceCall call, $0.CameraConfig request);
 }

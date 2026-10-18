@@ -59,6 +59,7 @@ class BoardManager(object):
         self.fps = 0.0
         self._last_fps_time = time.time()
         self._loop_count = 0
+        self.latest_hit_zoom = b""
 
     def subscribe(self, topic: str, subscriber_id: str | None = None):
         return self.broadcaster.subscribe(topic, subscriber_id)
@@ -220,12 +221,38 @@ class BoardManager(object):
         mult, section = coords_to_score(dart_coord)
         self.logger.info(f" Detected {mult} {section} {dart_coord}")
 
+        # Crop hit zoom snapshot around detected dart tip from first reporting camera
+        hit_zoom_bytes = b""
+        try:
+            if reporting_cams:
+                best_cam = reporting_cams[0]
+                frame = best_cam.data.get("frame")
+                if frame is not None and getattr(best_cam, "current_dart_line", None) is not None:
+                    tip = best_cam.current_dart_line[0]
+                    cx, cy = int(tip[0]), int(tip[1])
+                    h, w = frame.shape[:2]
+                    crop_size = 120
+                    x1 = max(0, cx - crop_size)
+                    y1 = max(0, cy - crop_size)
+                    x2 = min(w, cx + crop_size)
+                    y2 = min(h, cy + crop_size)
+                    cropped = frame[y1:y2, x1:x2]
+                    if cropped.size > 0:
+                        ok, enc = cv2.imencode(".jpg", cropped, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+                        if ok:
+                            hit_zoom_bytes = enc.tobytes()
+        except Exception as e:
+            self.logger.warning(f"Failed to generate hit zoom snapshot: {e}")
+
+        self.latest_hit_zoom = hit_zoom_bytes
+
         score_obj = service_pb2.SingleDartScore(
             coords=service_pb2.Coordinate(
                 x=float(dart_coord[0]), y=float(dart_coord[1])
             ),
             section=section,
             multiplicity=mult,
+            hit_zoom_jpeg=hit_zoom_bytes,
         )
         self.publish_score(score_obj)
 

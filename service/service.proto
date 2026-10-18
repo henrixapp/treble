@@ -73,6 +73,7 @@ message SingleDartScore {
   Multiplicity multiplicity = 1;
   Field        section        = 2;
   Coordinate   coords       = 3;
+  bytes        hit_zoom_jpeg = 4;
 }
 
 message ConnectRequest {}

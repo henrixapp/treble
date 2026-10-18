@@ -1,0 +1,23 @@
+{
+    # Global Caddy options
+    email {$ACME_EMAIL:admin@example.com}
+    admin off
+}
+
+# Standard HTTPS / HTTP2 gRPC endpoint (port 443)
+{$GAME_SERVER_DOMAIN:localhost} {
+    reverse_proxy game-server:50052 {
+        transport http {
+            versions h2c 2
+        }
+    }
+}
+
+# Dedicated gRPC port with TLS (port 50052)
+{$GAME_SERVER_DOMAIN:localhost}:50052 {
+    reverse_proxy game-server:50052 {
+        transport http {
+            versions h2c 2
+        }
+    }
+}

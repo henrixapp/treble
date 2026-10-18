@@ -1,0 +1,55 @@
+services:
+  game-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: treble-game-server
+    restart: always
+    environment:
+      - PORT=50052
+      - DB_PATH=/data/treble_game.db
+      - JWT_SECRET=${JWT_SECRET:-treble-game-server-secret-change-in-prod}
+      - GRACE_WINDOW_SEC=${GRACE_WINDOW_SEC:-60}
+    volumes:
+      - game_data:/data
+    networks:
+      - treble_net
+    healthcheck:
+      test: ["CMD", "grpc-health-probe", "-addr=127.0.0.1:50052"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: treble-caddy
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+      - "${PUBLIC_GRPC_PORT:-50052}:50052"
+    environment:
+      - GAME_SERVER_DOMAIN=${GAME_SERVER_DOMAIN:-localhost}
+      - ACME_EMAIL=${ACME_EMAIL:-admin@example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - treble_net
+    depends_on:
+      game-server:
+        condition: service_healthy
+
+volumes:
+  game_data:
+    name: treble_game_data
+  caddy_data:
+    name: treble_caddy_data
+  caddy_config:
+    name: treble_caddy_config
+
+networks:
+  treble_net:
+    name: treble_network

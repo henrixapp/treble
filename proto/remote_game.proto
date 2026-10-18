@@ -1,0 +1,224 @@
+syntax = "proto3";
+
+package app.henrix.treble.remote;
+
+option go_package = "treble-game-server/proto/remotegame;remotegame";
+
+// --- Authentication & User Profile ---
+
+message RegisterRequest {
+  string username = 1;
+  string email = 2;
+  string password = 3;
+  string display_name = 4;
+}
+
+message LoginRequest {
+  string username_or_email = 1;
+  string password = 2;
+}
+
+message FederatedLoginRequest {
+  enum Provider {
+    GOOGLE = 0;
+    APPLE = 1;
+    CUSTOM = 2;
+  }
+  Provider provider = 1;
+  string id_token = 2;
+  string display_name = 3;
+}
+
+message AuthResponse {
+  string token = 1;
+  PlayerProfile profile = 2;
+}
+
+message PlayerProfile {
+  string player_id = 1;
+  string username = 2;
+  string display_name = 3;
+  float average = 4;
+  float checkout_percentage = 5;
+  int32 matches_played = 6;
+  int32 matches_won = 7;
+}
+
+message GetProfileRequest {
+  string player_id = 1; // empty for currently authenticated player
+}
+
+// --- Game Rules & Dynamic Configuration ---
+
+enum GameType {
+  GAME_TYPE_X01 = 0;
+  GAME_TYPE_CRICKET = 1;
+}
+
+enum InOutRule {
+  SINGLE = 0;
+  DOUBLE = 1;
+  MASTER = 2;
+}
+
+enum StartPlayerRule {
+  RANDOM = 0;
+  LOSER_STARTS = 1;
+  FIXED_ORDER = 2;
+}
+
+message X01Config {
+  int32 starting_score = 1; // 301, 501, 701
+  InOutRule in_rule = 2;
+  InOutRule out_rule = 3;
+  int32 legs_to_win = 4;
+  int32 sets_to_win = 5;
+}
+
+message CricketConfig {
+  repeated int32 targets = 1;    // e.g. [15, 16, 17, 18, 19, 20, 25] or any custom subset of 1-20 and Bull
+  int32 needed_to_open = 2;      // hits required to open/close (e.g. 3, or dynamic >= 1)
+  StartPlayerRule start_player = 3;
+  int32 legs_to_win = 4;
+}
+
+message GameConfig {
+  GameType game_type = 1;
+  oneof config {
+    X01Config x01 = 2;
+    CricketConfig cricket = 3;
+  }
+}
+
+// --- Match Lobby ---
+
+message CreateLobbyRequest {
+  GameConfig config = 1;
+}
+
+message JoinLobbyRequest {
+  string match_code = 1;
+}
+
+message LobbyParticipant {
+  string player_id = 1;
+  string display_name = 2;
+  bool is_ready = 3;
+  bool is_host = 4;
+}
+
+message LobbyState {
+  string match_code = 1;
+  GameConfig config = 2;
+  repeated LobbyParticipant participants = 3;
+  bool game_started = 4;
+}
+
+// --- Live Match Gameplay & Real-Time Sync ---
+
+message DartThrow {
+  int32 slot_index = 1; // 0, 1, or 2 (Dart 1, Dart 2, Dart 3)
+  int32 sector = 2;     // 1-20, 25 (Bull), 0 (Miss)
+  int32 multiplier = 3; // 0 (Miss), 1 (Single), 2 (Double), 3 (Treble)
+  double coord_x = 4;   // normalized board coordinate X
+  double coord_y = 5;   // normalized board coordinate Y
+}
+
+message PlayerScoreState {
+  string player_id = 1;
+  int32 current_score = 2;            // remaining points in X01, or accumulated points in Cricket
+  int32 legs_won = 3;
+  int32 sets_won = 4;
+  map<int32, int32> cricket_hits = 5; // target_sector -> hits count (for Cricket)
+  repeated DartThrow current_turn_throws = 6;
+  bool is_turn = 7;
+}
+
+message MatchSnapshot {
+  string match_id = 1;
+  string match_code = 2;
+  GameConfig config = 3;
+  string active_player_id = 4;
+  repeated PlayerScoreState players = 5;
+  int32 current_leg = 6;
+  int32 current_set = 7;
+  bool is_finished = 8;
+  string winner_player_id = 9;
+}
+
+// WebRTC Signaling payload
+message WebRtcSignal {
+  string from_player_id = 1;
+  string to_player_id = 2;
+  oneof signal {
+    string sdp_offer = 3;
+    string sdp_answer = 4;
+    string ice_candidate = 5; // serialized JSON candidate string
+  }
+}
+
+message HitZoomData {
+  int32 sector = 1;
+  int32 slot_index = 2;
+  bytes image_jpeg = 3;
+}
+
+// Bidirectional Streaming Envelope: Client -> Server
+message ClientMatchEvent {
+  string match_id = 1;
+  oneof event {
+    // Join / authenticate session
+    string join_token = 2;
+
+    // In-match actions
+    DartThrow stage_throw = 3;       // Live throw staging (uncommitted)
+    int32 clear_slot = 4;            // Slot correction (0, 1, 2)
+    bool commit_turn = 5;            // Auto or manual turn confirmation
+
+    // P2P Signaling & Media
+    WebRtcSignal webrtc_signal = 6;
+    HitZoomData hit_zoom = 7;        // Relaying hit zoom snapshot to peer
+
+    // Keep-alive
+    int64 ping_timestamp_ms = 8;
+  }
+}
+
+// Bidirectional Streaming Envelope: Server -> Client
+message ServerMatchEvent {
+  oneof event {
+    MatchSnapshot snapshot = 1;       // Full state on join/reconnect
+    DartThrow throw_staged = 2;       // Opponent's staged throw preview
+    int32 slot_cleared = 3;           // Opponent cleared a staged slot
+    MatchSnapshot turn_committed = 4; // Turn committed & advanced to next player
+    string bust_occurred = 5;         // Player ID who busted
+    string leg_won = 6;               // Player ID who won leg
+    string match_won = 7;             // Player ID who won match
+
+    WebRtcSignal webrtc_signal = 8;   // Forwarded peer signaling
+    HitZoomData hit_zoom = 9;         // Opponent's hit zoom snapshot
+
+    string player_disconnected = 10;  // Grace period active
+    string player_reconnected = 11;
+
+    int64 pong_timestamp_ms = 12;
+    string error_message = 13;
+  }
+}
+
+// --- Services ---
+
+service RemoteGameService {
+  // Authentication & Profile
+  rpc Register(RegisterRequest) returns (AuthResponse);
+  rpc Login(LoginRequest) returns (AuthResponse);
+  rpc FederatedLogin(FederatedLoginRequest) returns (AuthResponse);
+  rpc GetProfile(GetProfileRequest) returns (PlayerProfile);
+
+  // Lobby Management
+  rpc CreateLobby(CreateLobbyRequest) returns (LobbyState);
+  rpc JoinLobby(JoinLobbyRequest) returns (LobbyState);
+
+  // Real-time Match Stream (Bidirectional)
+  rpc StreamMatch(stream ClientMatchEvent) returns (stream ServerMatchEvent);
+}

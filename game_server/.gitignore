@@ -1,0 +1,19 @@
+# Binaries
+bin/
+*.exe
+*.test
+
+# Database files
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+data/
+
+# Environment and secrets
+.env
+.env.local
+
+# OS files
+.DS_Store
+

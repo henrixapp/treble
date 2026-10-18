@@ -17,7 +17,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import 'package:multicast_dns/multicast_dns.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'bloc/classical_bloc.dart';
@@ -34,12 +33,17 @@ import './data/repositories/dartboard_repository.dart';
 import './generated/service.pbgrpc.dart';
 import './bloc/dartboard/dartboard_bloc.dart';
 import './pages/board_managment.dart';
-import 'package:nsd/nsd.dart';
 import 'components/animated_morph_background.dart';
 import 'components/recent_matches_list.dart';
 import 'pages/specific_match_statistics.dart';
 
 import 'components/system_status_pill.dart';
+import 'data/repositories/remote_game_repository.dart';
+import 'bloc/remote/remote_auth_bloc.dart';
+import 'bloc/remote/remote_auth_event.dart';
+import 'bloc/remote/remote_lobby_bloc.dart';
+import 'pages/remote/remote_lobby_page.dart';
+import 'pages/remote/remote_login_page.dart';
 
 var appDataPath;
 
@@ -50,19 +54,33 @@ void main() async {
   var srepository = SettingsRepository(sharedPreferences);
   var rep = Repository();
   var dartRep = DartboardRepository(srepository);
+  var remoteRep = RemoteGameRepository();
 
   // Trigger initial auto-connection in background
   dartRep.autoReconnect();
+  remoteRep.init();
 
   runApp(
-    MultiBlocProvider(
+    MultiRepositoryProvider(
       providers: [
-        BlocProvider(create: (context) => ClassicalBloc(rep, dartRep)),
-        BlocProvider(create: (context) => PlayersBloc(rep)),
-        BlocProvider(create: (context) => PlayersStatBloc(rep)),
-        BlocProvider(create: (context) => DartboardBloc(dartRep)),
+        RepositoryProvider.value(value: remoteRep),
       ],
-      child: MyApp(),
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider(create: (context) => ClassicalBloc(rep, dartRep)),
+          BlocProvider(create: (context) => PlayersBloc(rep)),
+          BlocProvider(create: (context) => PlayersStatBloc(rep)),
+          BlocProvider(create: (context) => DartboardBloc(dartRep)),
+          BlocProvider(
+            create: (context) => RemoteAuthBloc(repository: remoteRep)
+              ..add(const RemoteAuthCheckRequested()),
+          ),
+          BlocProvider(
+            create: (context) => RemoteLobbyBloc(repository: remoteRep),
+          ),
+        ],
+        child: MyApp(),
+      ),
     ),
   );
 }
@@ -126,6 +144,8 @@ class MyApp extends StatelessWidget {
                   as RecentMatchDisplayInfo;
           return SpecificMatchStatistics(matchInfo: args);
         },
+        '/remoteLobby': (context) => const RemoteLobbyPage(),
+        '/remoteLogin': (context) => const RemoteLoginPage(),
       },
     );
   }
@@ -149,6 +169,14 @@ class MainPage extends StatelessWidget {
                 onPressed: () {
                   Navigator.pushNamed(context, '/newGame');
                   //fabKey.currentState.close();
+                },
+              ),
+              FloatingActionButton.small(
+                heroTag: "btn_remote",
+                child: const Icon(Icons.public),
+                tooltip: "Remote Matches",
+                onPressed: () {
+                  Navigator.pushNamed(context, '/remoteLobby');
                 },
               ),
               FloatingActionButton.small(

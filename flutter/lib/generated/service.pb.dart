@@ -531,11 +531,13 @@ class SingleDartScore extends $pb.GeneratedMessage {
     Multiplicity? multiplicity,
     Field? section,
     Coordinate? coords,
+    $core.List<$core.int>? hitZoomJpeg,
   }) {
     final result = create();
     if (multiplicity != null) result.multiplicity = multiplicity;
     if (section != null) result.section = section;
     if (coords != null) result.coords = coords;
+    if (hitZoomJpeg != null) result.hitZoomJpeg = hitZoomJpeg;
     return result;
   }
 
@@ -558,6 +560,8 @@ class SingleDartScore extends $pb.GeneratedMessage {
     ..aE<Field>(2, _omitFieldNames ? '' : 'section', enumValues: Field.values)
     ..aOM<Coordinate>(3, _omitFieldNames ? '' : 'coords',
         subBuilder: Coordinate.create)
+    ..a<$core.List<$core.int>>(
+        4, _omitFieldNames ? '' : 'hitZoomJpeg', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -607,6 +611,15 @@ class SingleDartScore extends $pb.GeneratedMessage {
   void clearCoords() => $_clearField(3);
   @$pb.TagNumber(3)
   Coordinate ensureCoords() => $_ensure(2);
+
+  @$pb.TagNumber(4)
+  $core.List<$core.int> get hitZoomJpeg => $_getN(3);
+  @$pb.TagNumber(4)
+  set hitZoomJpeg($core.List<$core.int> value) => $_setBytes(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasHitZoomJpeg() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearHitZoomJpeg() => $_clearField(4);
 }
 
 class ConnectRequest extends $pb.GeneratedMessage {
@@ -1927,6 +1940,101 @@ class ListCamerasResponse extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(1)
   $pb.PbList<CameraInfo> get cameras => $_getList(0);
+}
+
+class CalibrationWireframe extends $pb.GeneratedMessage {
+  factory CalibrationWireframe({
+    $core.bool? valid,
+    $core.Iterable<Line>? radialLines,
+    $core.Iterable<Coordinate>? outerRing,
+    $core.Iterable<Coordinate>? trebleOuterRing,
+    $core.Iterable<Coordinate>? trebleInnerRing,
+    $core.String? errorMessage,
+  }) {
+    final result = create();
+    if (valid != null) result.valid = valid;
+    if (radialLines != null) result.radialLines.addAll(radialLines);
+    if (outerRing != null) result.outerRing.addAll(outerRing);
+    if (trebleOuterRing != null) result.trebleOuterRing.addAll(trebleOuterRing);
+    if (trebleInnerRing != null) result.trebleInnerRing.addAll(trebleInnerRing);
+    if (errorMessage != null) result.errorMessage = errorMessage;
+    return result;
+  }
+
+  CalibrationWireframe._();
+
+  factory CalibrationWireframe.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory CalibrationWireframe.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CalibrationWireframe',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'valid')
+    ..pPM<Line>(2, _omitFieldNames ? '' : 'radialLines',
+        subBuilder: Line.create)
+    ..pPM<Coordinate>(3, _omitFieldNames ? '' : 'outerRing',
+        subBuilder: Coordinate.create)
+    ..pPM<Coordinate>(4, _omitFieldNames ? '' : 'trebleOuterRing',
+        subBuilder: Coordinate.create)
+    ..pPM<Coordinate>(5, _omitFieldNames ? '' : 'trebleInnerRing',
+        subBuilder: Coordinate.create)
+    ..aOS(6, _omitFieldNames ? '' : 'errorMessage')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CalibrationWireframe clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CalibrationWireframe copyWith(void Function(CalibrationWireframe) updates) =>
+      super.copyWith((message) => updates(message as CalibrationWireframe))
+          as CalibrationWireframe;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static CalibrationWireframe create() => CalibrationWireframe._();
+  @$core.override
+  CalibrationWireframe createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static CalibrationWireframe getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CalibrationWireframe>(create);
+  static CalibrationWireframe? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get valid => $_getBF(0);
+  @$pb.TagNumber(1)
+  set valid($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasValid() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearValid() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<Line> get radialLines => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<Coordinate> get outerRing => $_getList(2);
+
+  @$pb.TagNumber(4)
+  $pb.PbList<Coordinate> get trebleOuterRing => $_getList(3);
+
+  @$pb.TagNumber(5)
+  $pb.PbList<Coordinate> get trebleInnerRing => $_getList(4);
+
+  @$pb.TagNumber(6)
+  $core.String get errorMessage => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set errorMessage($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasErrorMessage() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearErrorMessage() => $_clearField(6);
 }
 
 const $core.bool _omitFieldNames =

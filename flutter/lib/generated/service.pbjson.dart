@@ -261,6 +261,7 @@ const SingleDartScore$json = {
       '6': '.app.henrix.treble.server.Coordinate',
       '10': 'coords'
     },
+    {'1': 'hit_zoom_jpeg', '3': 4, '4': 1, '5': 12, '10': 'hitZoomJpeg'},
   ],
 };
 
@@ -269,7 +270,8 @@ final $typed_data.Uint8List singleDartScoreDescriptor = $convert.base64Decode(
     'Cg9TaW5nbGVEYXJ0U2NvcmUSSgoMbXVsdGlwbGljaXR5GAEgASgOMiYuYXBwLmhlbnJpeC5kYX'
     'J0b24uc2VydmVyLk11bHRpcGxpY2l0eVIMbXVsdGlwbGljaXR5EjkKB3NlY3Rpb24YAiABKA4y'
     'Hy5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuRmllbGRSB3NlY3Rpb24SPAoGY29vcmRzGAMgAS'
-    'gLMiQuYXBwLmhlbnJpeC5kYXJ0b24uc2VydmVyLkNvb3JkaW5hdGVSBmNvb3Jkcw==');
+    'gLMiQuYXBwLmhlbnJpeC5kYXJ0b24uc2VydmVyLkNvb3JkaW5hdGVSBmNvb3JkcxIiCg1oaXRf'
+    'em9vbV9qcGVnGAQgASgMUgtoaXRab29tSnBlZw==');
 
 @$core.Deprecated('Use connectRequestDescriptor instead')
 const ConnectRequest$json = {
@@ -682,3 +684,54 @@ const ListCamerasResponse$json = {
 final $typed_data.Uint8List listCamerasResponseDescriptor = $convert.base64Decode(
     'ChNMaXN0Q2FtZXJhc1Jlc3BvbnNlEj4KB2NhbWVyYXMYASADKAsyJC5hcHAuaGVucml4LmRhcn'
     'Rvbi5zZXJ2ZXIuQ2FtZXJhSW5mb1IHY2FtZXJhcw==');
+
+@$core.Deprecated('Use calibrationWireframeDescriptor instead')
+const CalibrationWireframe$json = {
+  '1': 'CalibrationWireframe',
+  '2': [
+    {'1': 'valid', '3': 1, '4': 1, '5': 8, '10': 'valid'},
+    {
+      '1': 'radial_lines',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.app.henrix.treble.server.Line',
+      '10': 'radialLines'
+    },
+    {
+      '1': 'outer_ring',
+      '3': 3,
+      '4': 3,
+      '5': 11,
+      '6': '.app.henrix.treble.server.Coordinate',
+      '10': 'outerRing'
+    },
+    {
+      '1': 'treble_outer_ring',
+      '3': 4,
+      '4': 3,
+      '5': 11,
+      '6': '.app.henrix.treble.server.Coordinate',
+      '10': 'trebleOuterRing'
+    },
+    {
+      '1': 'treble_inner_ring',
+      '3': 5,
+      '4': 3,
+      '5': 11,
+      '6': '.app.henrix.treble.server.Coordinate',
+      '10': 'trebleInnerRing'
+    },
+    {'1': 'error_message', '3': 6, '4': 1, '5': 9, '10': 'errorMessage'},
+  ],
+};
+
+/// Descriptor for `CalibrationWireframe`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List calibrationWireframeDescriptor = $convert.base64Decode(
+    'ChRDYWxpYnJhdGlvbldpcmVmcmFtZRIUCgV2YWxpZBgBIAEoCFIFdmFsaWQSQQoMcmFkaWFsX2'
+    'xpbmVzGAIgAygLMh4uYXBwLmhlbnJpeC5kYXJ0b24uc2VydmVyLkxpbmVSC3JhZGlhbExpbmVz'
+    'EkMKCm91dGVyX3JpbmcYAyADKAsyJC5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuQ29vcmRpbm'
+    'F0ZVIJb3V0ZXJSaW5nElAKEXRyZWJsZV9vdXRlcl9yaW5nGAQgAygLMiQuYXBwLmhlbnJpeC5k'
+    'YXJ0b24uc2VydmVyLkNvb3JkaW5hdGVSD3RyZWJsZU91dGVyUmluZxJQChF0cmVibGVfaW5uZX'
+    'JfcmluZxgFIAMoCzIkLmFwcC5oZW5yaXguZGFydG9uLnNlcnZlci5Db29yZGluYXRlUg90cmVi'
+    'bGVJbm5lclJpbmcSIwoNZXJyb3JfbWVzc2FnZRgGIAEoCVIMZXJyb3JNZXNzYWdl');

@@ -22,9 +22,11 @@ import threading
 try:
     from service.board_manager import BoardManager
     from service.utils.debug_storage import get_debug_frame
+    from service.mjpeg_server import start_mjpeg_server
 except ImportError:
     from board_manager import BoardManager
     from utils.debug_storage import get_debug_frame
+    from mjpeg_server import start_mjpeg_server
 
 from zeroconf import ServiceInfo, Zeroconf
 import socket
@@ -196,6 +198,8 @@ def main():
 
     server_thread = threading.Thread(target=lambda: serve(board_manager), daemon=True)
     server_thread.start()
+
+    start_mjpeg_server(board_manager, port=8082)
 
     board_manager.process()
 
