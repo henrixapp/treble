@@ -25,12 +25,12 @@ class DartLineDetector:
         raw_delta: np.ndarray,
         thresh: np.ndarray,
         min_delta_threshold: int = 22,
-    ) -> tuple[np.ndarray | None, np.ndarray | None]:
+    ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
         num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
             thresh, connectivity=8
         )
         if num_labels <= 1:
-            return None, None
+            return None, None, None
 
         areas = stats[1:, cv2.CC_STAT_AREA]
         main_label = 1 + int(np.argmax(areas))
@@ -38,25 +38,118 @@ class DartLineDetector:
         mx2, my2 = mx1 + mw, my1 + mh
 
         dart_mask = (labels == main_label).astype(np.uint8) * 255
-        for lbl in range(1, num_labels):
-            if lbl == main_label:
-                continue
-            x1, y1, w, h, _ = stats[lbl]
-            x2, y2 = x1 + w, y1 + h
-            dx = max(0, max(mx1 - x2, x1 - mx2))
-            dy = max(0, max(my1 - y2, y1 - my2))
-            if np.hypot(dx, dy) <= 35.0:
-                dart_mask[labels == lbl] = 255
-
-        search_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
-        search_mask = cv2.dilate(dart_mask, search_kernel)
         clean_mask = (
-            (raw_delta >= min_delta_threshold) & (search_mask > 0)
+            (raw_delta >= min_delta_threshold) & (dart_mask > 0)
         ).astype(np.uint8) * 255
         if cv2.countNonZero(clean_mask) < 10:
-            clean_mask = dart_mask
+            clean_mask = dart_mask.copy()
 
-        return dart_mask, clean_mask
+        # Morphological Flight-Core Amputation:
+        # Close internal flight holes first (e.g. translucent flight over white segment),
+        # then open with a 27x27 disc to isolate the bulbous flight core (width >= 27px)
+        # so subtracting it leaves only the narrow cylindrical shaft/barrel.
+        closed_dart = cv2.morphologyEx(
+            dart_mask,
+            cv2.MORPH_CLOSE,
+            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)),
+        )
+        flight_core = cv2.morphologyEx(
+            closed_dart,
+            cv2.MORPH_OPEN,
+            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (27, 27)),
+        )
+        shaft_mask = clean_mask.copy()
+        if cv2.countNonZero(flight_core) > 0:
+            flight_dilated = cv2.dilate(
+                flight_core,
+                cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)),
+            )
+            shaft_rem = cv2.bitwise_and(
+                clean_mask, cv2.bitwise_not(flight_dilated)
+            )
+            nl, lb, st, _ = cv2.connectedComponentsWithStats(
+                shaft_rem, connectivity=8
+            )
+            if nl > 1:
+                scores = [
+                    np.hypot(
+                        st[i, cv2.CC_STAT_WIDTH], st[i, cv2.CC_STAT_HEIGHT]
+                    )
+                    * np.sqrt(float(st[i, cv2.CC_STAT_AREA]))
+                    for i in range(1, nl)
+                ]
+                best_idx = 1 + int(np.argmax(scores))
+                best_diag = np.hypot(
+                    st[best_idx, cv2.CC_STAT_WIDTH],
+                    st[best_idx, cv2.CC_STAT_HEIGHT],
+                )
+                if st[best_idx, cv2.CC_STAT_AREA] >= 60 and best_diag >= 25.0:
+                    shaft_mask = (lb == best_idx).astype(np.uint8) * 255
+                    sy, sx = np.where(shaft_mask > 0)
+                    if len(sx) >= 4:
+                        s_pts = np.column_stack(
+                            (sx.astype(np.float32), sy.astype(np.float32))
+                        )
+                        lf = cv2.fitLine(
+                            s_pts, cv2.DIST_HUBER, 0, 0.01, 0.01
+                        ).flatten()
+                        u0 = np.array([lf[0], lf[1]], dtype=np.float32)
+                        n0 = np.array([-u0[1], u0[0]], dtype=np.float32)
+                        m0 = np.array([lf[2], lf[3]], dtype=np.float32)
+                        for i in range(1, nl):
+                            if i == best_idx or st[i, cv2.CC_STAT_AREA] < 15:
+                                continue
+                            cy_i, cx_i = np.where(lb == i)
+                            pts_i = np.column_stack(
+                                (
+                                    cx_i.astype(np.float32),
+                                    cy_i.astype(np.float32),
+                                )
+                            )
+                            ortho_d = np.abs((pts_i - m0) @ n0)
+                            if (
+                                float(np.median(ortho_d)) <= 4.5
+                                and float(np.percentile(ortho_d, 90)) <= 12.0
+                            ):
+                                shaft_mask[lb == i] = 255
+
+        # Collinear Barrel/Tip Segment Reunification across nearby components in thresh:
+        # Only merges nearby islands if they lie collinearly along the shaft axis (rejecting side wire jitter)
+        sy, sx = np.where(shaft_mask > 0)
+        if len(sx) >= 4:
+            s_pts = np.column_stack(
+                (sx.astype(np.float32), sy.astype(np.float32))
+            )
+            lf = cv2.fitLine(s_pts, cv2.DIST_HUBER, 0, 0.01, 0.01).flatten()
+            u0 = np.array([lf[0], lf[1]], dtype=np.float32)
+            n0 = np.array([-u0[1], u0[0]], dtype=np.float32)
+            m0 = np.array([lf[2], lf[3]], dtype=np.float32)
+            for lbl in range(1, num_labels):
+                if lbl == main_label:
+                    continue
+                x1, y1, w, h, area = stats[lbl]
+                if area < 15:
+                    continue
+                dx = max(0, max(mx1 - (x1 + w), x1 - mx2))
+                dy = max(0, max(my1 - (y1 + h), y1 - my2))
+                if np.hypot(dx, dy) <= 25.0:
+                    cy_i, cx_i = np.where(
+                        (labels == lbl) & (raw_delta >= min_delta_threshold)
+                    )
+                    if len(cx_i) < 5:
+                        cy_i, cx_i = np.where(labels == lbl)
+                    pts_i = np.column_stack(
+                        (cx_i.astype(np.float32), cy_i.astype(np.float32))
+                    )
+                    ortho_d = np.abs((pts_i - m0) @ n0)
+                    if (
+                        float(np.median(ortho_d)) <= 4.5
+                        and float(np.percentile(ortho_d, 90)) <= 12.0
+                    ):
+                        shaft_mask[cy_i, cx_i] = 255
+                        clean_mask[cy_i, cx_i] = 255
+
+        return clean_mask, shaft_mask, flight_core
 
     @staticmethod
     def _compute_spine_weights(raw_delta: np.ndarray) -> np.ndarray:
@@ -100,7 +193,7 @@ class DartLineDetector:
 
             c_max = max(corridor_vals) if corridor_vals else 0.0
             f_mean = float(np.mean(flank_vals)) if flank_vals else 0.0
-            if c_max >= 18.0 and c_max > f_mean + 12.0:
+            if c_max >= 12.0 and c_max > f_mean + 7.5:
                 best_s_tip = s_probe
                 gap_count = 0
             else:
@@ -142,17 +235,23 @@ class DartLineDetector:
                 fail_reason="No foreground pixels in threshold mask",
             )
 
-        _, clean_mask = DartLineDetector._isolate_dart_component(
-            raw_delta, thresh, min_delta_threshold=min_delta_threshold
+        clean_mask, shaft_mask, flight_core = (
+            DartLineDetector._isolate_dart_component(
+                raw_delta, thresh, min_delta_threshold=min_delta_threshold
+            )
         )
-        if clean_mask is None or not np.any(clean_mask > 0):
+        if (
+            clean_mask is None
+            or shaft_mask is None
+            or not np.any(shaft_mask > 0)
+        ):
             return LineCandidateResult(
                 strategy_name=DartLineDetector.strategy_name,
                 failed=True,
                 fail_reason="Failed to isolate primary dart component",
             )
 
-        ys, xs = np.where(clean_mask > 0)
+        ys, xs = np.where(shaft_mask > 0)
         if len(xs) < 2:
             return LineCandidateResult(
                 strategy_name=DartLineDetector.strategy_name,
@@ -259,7 +358,14 @@ class DartLineDetector:
                 fail_reason="Insufficient axial slices for line fit",
             )
 
-        if len(slice_widths) >= 6:
+        if flight_core is not None and cv2.countNonZero(flight_core) > 0:
+            fy, fx = np.where(flight_core > 0)
+            flight_center = np.array(
+                [np.mean(fx), np.mean(fy)], dtype=np.float32
+            )
+            if float(np.dot(mean - flight_center, u)) < 0:
+                u = -u
+        elif len(slice_widths) >= 6:
             k = max(2, len(slice_widths) // 3)
             w_start = float(np.median(slice_widths[:k]))
             w_end = float(np.median(slice_widths[-k:]))
@@ -267,7 +373,11 @@ class DartLineDetector:
                 u = -u
 
         n = np.array([-u[1], u[0]], dtype=np.float32)
-        s_all = (pts - mean) @ u
+        all_ys, all_xs = np.where(clean_mask > 0)
+        all_pts = np.column_stack(
+            (all_xs.astype(np.float32), all_ys.astype(np.float32))
+        )
+        s_all = (all_pts - mean) @ u
         s_min = float(s_all.min())
         s_max = float(s_all.max())
 

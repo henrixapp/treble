@@ -482,6 +482,71 @@ class TestDartLineDetector(unittest.TestCase):
             self.assertIn("ransac", strat_names)
             self.assertIn("baseline_pca", strat_names)
 
+    def test_sample_images_2_and_cross_cam_3_2_detection(self):
+        import os
+        from service.image_analyzer import ImageAnalyzer
+
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        sample2_dir = os.path.join(repo_root, "sample_images_2")
+        if not os.path.isdir(sample2_dir):
+            self.skipTest("sample_images_2 directory not found")
+
+        expected_s2_tips = {
+            "cam_1-1": (723.8, 219.7),
+            "cam_1-2": (488.4, 381.0),
+            "cam_3-1": (582.9, 210.3),
+            "cam_3-2": (708.1, 361.2),
+        }
+
+        for cam_name, (exp_tx, exp_ty) in expected_s2_tips.items():
+            before = cv2.imread(os.path.join(sample2_dir, f"{cam_name}_before.png"))
+            current = cv2.imread(os.path.join(sample2_dir, f"{cam_name}_current.png"))
+            self.assertIsNotNone(before)
+            self.assertIsNotNone(current)
+
+            analysis = ImageAnalyzer.analyze(
+                cam_id=cam_name,
+                current_frame=current,
+                before_frame=before,
+                emit_debug_images=False,
+            )
+            self.assertGreaterEqual(
+                analysis.inlier_ratio,
+                0.90,
+                f"sample_images_2/{cam_name} inlier_ratio too low: {analysis.inlier_ratio}",
+            )
+            self.assertAlmostEqual(
+                analysis.detected_dart_line.b.x, exp_tx, delta=4.5
+            )
+            self.assertAlmostEqual(
+                analysis.detected_dart_line.b.y, exp_ty, delta=4.5
+            )
+
+        # Also test cross-pair: sample_images/cam_3-2_before.png vs sample_images_2/cam_3-2_current.png
+        cross_before = cv2.imread(
+            os.path.join(repo_root, "sample_images", "cam_3-2_before.png")
+        )
+        cross_current = cv2.imread(
+            os.path.join(sample2_dir, "cam_3-2_current.png")
+        )
+        if cross_before is not None and cross_current is not None:
+            cross_analysis = ImageAnalyzer.analyze(
+                cam_id="cam_3-2",
+                current_frame=cross_current,
+                before_frame=cross_before,
+                emit_debug_images=False,
+            )
+            self.assertGreaterEqual(cross_analysis.inlier_ratio, 0.95)
+            self.assertAlmostEqual(
+                cross_analysis.detected_dart_line.a.x, 483.2, delta=5.0
+            )
+            self.assertAlmostEqual(
+                cross_analysis.detected_dart_line.b.x, 524.3, delta=4.5
+            )
+            self.assertAlmostEqual(
+                cross_analysis.detected_dart_line.b.y, 275.5, delta=4.5
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
