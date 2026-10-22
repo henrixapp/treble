@@ -365,6 +365,124 @@ class TestGetLineFinderStrategy(unittest.TestCase):
             get_line_finder_strategy("invalid_strategy")
 
 
+class TestDartLineDetector(unittest.TestCase):
+    def test_synthetic_asymmetric_flight_and_shaft(self):
+        from service.image_analyzer import DartLineDetector
+
+        raw_delta = np.zeros((400, 400), dtype=np.uint8)
+        # True shaft + barrel along x = 200 from y = 120 down to y = 320 (width ~11px)
+        cv2.line(raw_delta, (200, 120), (200, 320), 180, thickness=11)
+        # Wide asymmetric flight wing protruding heavily to the right at top (y = 50..130, x = 190..265)
+        pts_flight = np.array(
+            [[190, 50], [265, 60], [260, 125], [195, 130]], dtype=np.int32
+        )
+        cv2.fillPoly(raw_delta, [pts_flight], 160)
+        # Bright central flight spine along x = 200
+        cv2.line(raw_delta, (200, 50), (200, 130), 240, thickness=3)
+
+        _, thresh = cv2.threshold(raw_delta, 30, 255, cv2.THRESH_BINARY)
+        res = DartLineDetector.detect(raw_delta=raw_delta, thresh=thresh)
+
+        self.assertFalse(res.failed)
+        self.assertEqual(res.strategy_name, "dart_spine")
+        self.assertGreaterEqual(res.inlier_ratio, 0.90)
+        self.assertGreaterEqual(res.confidence, 0.90)
+        # Tip (p2) should be at the bottom of the shaft (320 + ~5.5px round cap), unskewed by the right-heavy flight
+        self.assertAlmostEqual(float(res.p2[0]), 200.0, delta=2.5)
+        self.assertAlmostEqual(float(res.p2[1]), 325.0, delta=3.0)
+        self.assertAlmostEqual(float(res.p1[0]), 200.0, delta=3.5)
+
+    def test_ray_guided_tip_recovery_across_gap(self):
+        from service.image_analyzer import DartLineDetector
+
+        raw_delta = np.zeros((300, 300), dtype=np.uint8)
+        # Barrel from y=40 to y=160 along x=150
+        cv2.line(raw_delta, (150, 40), (150, 160), 180, thickness=13)
+        # Low-contrast gap at y=161..166, then thin tip island at y=167..175 along x=150
+        cv2.line(raw_delta, (150, 167), (150, 175), 65, thickness=2)
+
+        # Thresholded mask loses the small tip island (simulating morphological opening + area filter)
+        thresh = np.zeros((300, 300), dtype=np.uint8)
+        cv2.line(thresh, (150, 40), (150, 160), 255, thickness=15)
+
+        res = DartLineDetector.detect(raw_delta=raw_delta, thresh=thresh)
+        self.assertFalse(res.failed)
+        self.assertAlmostEqual(float(res.p2[0]), 150.0, delta=1.5)
+        self.assertAlmostEqual(float(res.p2[1]), 175.0, delta=2.0)
+        self.assertGreater(res.details.get("tip_extension_px", 0.0), 0.0)
+
+    def test_empty_input_fails_gracefully(self):
+        from service.image_analyzer import DartLineDetector
+
+        blank = np.zeros((100, 100), dtype=np.uint8)
+        res = DartLineDetector.detect(raw_delta=blank, thresh=blank)
+        self.assertTrue(res.failed)
+
+        res_none = DartLineDetector.detect(raw_delta=None, thresh=None)
+        self.assertTrue(res_none.failed)
+
+    def test_sample_images_detection(self):
+        import os
+        from service.image_analyzer import DartLineDetector, ImageAnalyzer
+
+        sample_dir = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "sample_images",
+        )
+        if not os.path.isdir(sample_dir):
+            self.skipTest("sample_images directory not found")
+
+        expected_tips = {
+            "cam_1-1": (259.4, 284.5),
+            "cam_1-2": (934.5, 299.3),
+            "cam_3-1": (747.8, 603.8),
+            "cam_3-2": (581.5, 95.5),
+        }
+
+        for cam_name, (exp_tx, exp_ty) in expected_tips.items():
+            before_path = os.path.join(sample_dir, f"{cam_name}_before.png")
+            current_path = os.path.join(sample_dir, f"{cam_name}_current.png")
+            before = cv2.imread(before_path)
+            current = cv2.imread(current_path)
+            self.assertIsNotNone(before, f"Missing {before_path}")
+            self.assertIsNotNone(current, f"Missing {current_path}")
+
+            analysis = ImageAnalyzer.analyze(
+                cam_id=cam_name,
+                current_frame=current,
+                before_frame=before,
+                emit_debug_images=False,
+            )
+
+            self.assertTrue(analysis.motion_detected, f"{cam_name} motion not detected")
+            self.assertGreaterEqual(
+                analysis.inlier_ratio,
+                0.90,
+                f"{cam_name} inlier_ratio too low: {analysis.inlier_ratio}",
+            )
+            self.assertGreaterEqual(
+                analysis.confidence,
+                0.90,
+                f"{cam_name} confidence too low: {analysis.confidence}",
+            )
+
+            # Verify primary detected_dart_line tip (`b`) matches the true steel tip
+            self.assertAlmostEqual(
+                analysis.detected_dart_line.b.x, exp_tx, delta=4.0
+            )
+            self.assertAlmostEqual(
+                analysis.detected_dart_line.b.y, exp_ty, delta=4.0
+            )
+
+            # Verify DartLineDetector is wired alongside existing strategies in candidate_lines
+            strat_names = [c.strategy_name for c in analysis.candidate_lines]
+            self.assertIn(DartLineDetector.strategy_name, strat_names)
+            self.assertIn("tip_first", strat_names)
+            self.assertIn("skeleton_pca", strat_names)
+            self.assertIn("ransac", strat_names)
+            self.assertIn("baseline_pca", strat_names)
+
+
 if __name__ == "__main__":
     unittest.main()
 

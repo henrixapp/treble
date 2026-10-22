@@ -3,13 +3,21 @@
 ## Glossary
 
 ### Line Candidate
-A 2D line segment in camera image coordinates estimated from frame difference pixel motion, representing the orientation and extent of a detected thrown dart.
+A directed 2D line segment in camera image coordinates running from the flight tail (`a`) to the Tip Point (`b`), representing the orientation and extent of a detected thrown dart.
+
+### Dart Spine
+The central longitudinal axis running through a thrown dart's tip, barrel, and shaft, isolated from the surrounding flight wings.
+_Avoid_: Dart blob axis, flight centerline
+
+### Tip Point
+The 2D image coordinate at the distal end of the Dart Spine where the steel point enters or approaches the dartboard surface.
+_Avoid_: Bottom pixel, blob extremum
 
 ### Line Finder Strategy
 An algorithm (such as PCA, RANSAC, or Contour-Filtered PCA) used to extract a 2D Line Candidate from a motion pixel point cloud.
 
 ### Inlier Ratio
-The proportion of motion pixels that fall within a defined spatial tolerance threshold of the estimated 2D Line Candidate.
+The proportion of Dart Spine cross-sectional centroids or motion pixels that fall within a defined spatial tolerance threshold of the estimated 2D Line Candidate.
 
 ### Triangulated Dart
 A 3D ray intersection computed from matching 2D Line Candidates across multiple calibrated camera views.
