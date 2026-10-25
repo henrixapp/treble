@@ -14,69 +14,6 @@ import 'dart:core' as $core;
 
 import 'package:protobuf/protobuf.dart' as $pb;
 
-class GameType extends $pb.ProtobufEnum {
-  static const GameType GAME_TYPE_X01 =
-      GameType._(0, _omitEnumNames ? '' : 'GAME_TYPE_X01');
-  static const GameType GAME_TYPE_CRICKET =
-      GameType._(1, _omitEnumNames ? '' : 'GAME_TYPE_CRICKET');
-
-  static const $core.List<GameType> values = <GameType>[
-    GAME_TYPE_X01,
-    GAME_TYPE_CRICKET,
-  ];
-
-  static final $core.List<GameType?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 1);
-  static GameType? valueOf($core.int value) =>
-      value < 0 || value >= _byValue.length ? null : _byValue[value];
-
-  const GameType._(super.value, super.name);
-}
-
-class InOutRule extends $pb.ProtobufEnum {
-  static const InOutRule SINGLE =
-      InOutRule._(0, _omitEnumNames ? '' : 'SINGLE');
-  static const InOutRule DOUBLE =
-      InOutRule._(1, _omitEnumNames ? '' : 'DOUBLE');
-  static const InOutRule MASTER =
-      InOutRule._(2, _omitEnumNames ? '' : 'MASTER');
-
-  static const $core.List<InOutRule> values = <InOutRule>[
-    SINGLE,
-    DOUBLE,
-    MASTER,
-  ];
-
-  static final $core.List<InOutRule?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 2);
-  static InOutRule? valueOf($core.int value) =>
-      value < 0 || value >= _byValue.length ? null : _byValue[value];
-
-  const InOutRule._(super.value, super.name);
-}
-
-class StartPlayerRule extends $pb.ProtobufEnum {
-  static const StartPlayerRule RANDOM =
-      StartPlayerRule._(0, _omitEnumNames ? '' : 'RANDOM');
-  static const StartPlayerRule LOSER_STARTS =
-      StartPlayerRule._(1, _omitEnumNames ? '' : 'LOSER_STARTS');
-  static const StartPlayerRule FIXED_ORDER =
-      StartPlayerRule._(2, _omitEnumNames ? '' : 'FIXED_ORDER');
-
-  static const $core.List<StartPlayerRule> values = <StartPlayerRule>[
-    RANDOM,
-    LOSER_STARTS,
-    FIXED_ORDER,
-  ];
-
-  static final $core.List<StartPlayerRule?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 2);
-  static StartPlayerRule? valueOf($core.int value) =>
-      value < 0 || value >= _byValue.length ? null : _byValue[value];
-
-  const StartPlayerRule._(super.value, super.name);
-}
-
 class FederatedLoginRequest_Provider extends $pb.ProtobufEnum {
   static const FederatedLoginRequest_Provider GOOGLE =
       FederatedLoginRequest_Provider._(0, _omitEnumNames ? '' : 'GOOGLE');

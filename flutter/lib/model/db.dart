@@ -123,6 +123,8 @@ class MyDatabase extends _$MyDatabase {
           winner,
           playersForMatch,
           m.baseScore ?? 501,
+          isRemote: m.isRemote,
+          remoteMatchId: m.remoteMatchId,
         ),
       );
     }
@@ -186,7 +188,7 @@ class MyDatabase extends _$MyDatabase {
   // Migrations are covered later in the documentation.
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration {
@@ -211,6 +213,10 @@ class MyDatabase extends _$MyDatabase {
         if (from < 5 && to >= 5) {
           await m.alterTable(TableMigration(dMtchs));
           await m.addColumn(dMatchStatistics, dMatchStatistics.matchId);
+        }
+        if (from < 7 && to >= 7) {
+          await m.addColumn(dMtchs, dMtchs.isRemote);
+          await m.addColumn(dMtchs, dMtchs.remoteMatchId);
         }
       },
     );
@@ -237,6 +243,8 @@ class RecentMatchDisplayInfo {
   final Player? winner;
   final List<Player> players;
   final int baseScore;
+  final bool isRemote;
+  final String? remoteMatchId;
 
   RecentMatchDisplayInfo(
     this.matchId,
@@ -246,6 +254,8 @@ class RecentMatchDisplayInfo {
     this.gameType,
     this.winner,
     this.players,
-    this.baseScore,
-  );
+    this.baseScore, {
+    this.isRemote = false,
+    this.remoteMatchId,
+  });
 }

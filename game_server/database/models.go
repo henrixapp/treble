@@ -49,19 +49,34 @@ type PlayerStats struct {
 
 // MatchRecord represents a persisted remote match record.
 type MatchRecord struct {
-	ID         string         `gorm:"primaryKey" json:"id"`
-	MatchCode  string         `gorm:"index;not null" json:"match_code"`
-	GameType   int32          `json:"game_type"` // 0: X01, 1: Cricket
-	ConfigJSON string         `json:"config_json"`
-	WinnerID   string         `json:"winner_id"`
-	IsFinished bool           `gorm:"default:false" json:"is_finished"`
-	CreatedAt  time.Time      `json:"created_at"`
-	UpdatedAt  time.Time      `json:"updated_at"`
-	DeletedAt  gorm.DeletedAt `gorm:"index" json:"-"`
-	Legs       []LegRecord    `gorm:"foreignKey:MatchID" json:"legs,omitempty"`
+	ID               string         `gorm:"primaryKey" json:"id"`
+	MatchCode        string         `gorm:"index;not null" json:"match_code"`
+	GameMode         string         `json:"game_mode"`
+	RulesetVersion   string         `json:"ruleset_version"`
+	ConfigJSON       string         `json:"config_json"`
+	WinnerID         string         `json:"winner_id"`
+	IsFinished       bool           `gorm:"default:false" json:"is_finished"`
+	StatsSummaryJSON string         `json:"stats_summary_json"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        time.Time      `json:"updated_at"`
+	DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
+	Turns            []TurnRecord   `gorm:"foreignKey:MatchID" json:"turns,omitempty"`
 }
 
-// LegRecord stores leg summary details.
+// TurnRecord stores individual committed turns with raw throw data and state hashes.
+type TurnRecord struct {
+	ID          uint      `gorm:"primaryKey;autoIncrement" json:"id"`
+	MatchID     string    `gorm:"index;not null" json:"match_id"`
+	PlayerID    string    `gorm:"index;not null" json:"player_id"`
+	TurnIndex   int32     `gorm:"not null" json:"turn_index"`
+	LegIndex    int32     `json:"leg_index"`
+	ThrowsJSON  string    `json:"throws_json"`
+	StateHash   string    `json:"state_hash"`
+	TimestampMS int64     `json:"timestamp_ms"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+// LegRecord stores leg summary details (preserved for legacy data compatibility).
 type LegRecord struct {
 	ID        uint           `gorm:"primaryKey;autoIncrement" json:"id"`
 	MatchID   string         `gorm:"index;not null" json:"match_id"`

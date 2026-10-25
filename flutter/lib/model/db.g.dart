@@ -558,6 +558,32 @@ class $DMtchsTable extends DMtchs with TableInfo<$DMtchsTable, DMtch> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _isRemoteMeta = const VerificationMeta(
+    'isRemote',
+  );
+  @override
+  late final GeneratedColumn<bool> isRemote = GeneratedColumn<bool>(
+    'is_remote',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_remote" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _remoteMatchIdMeta = const VerificationMeta(
+    'remoteMatchId',
+  );
+  @override
+  late final GeneratedColumn<String> remoteMatchId = GeneratedColumn<String>(
+    'remote_match_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -570,6 +596,8 @@ class $DMtchsTable extends DMtchs with TableInfo<$DMtchsTable, DMtch> {
     endDate,
     winnerId,
     baseScore,
+    isRemote,
+    remoteMatchId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -646,6 +674,21 @@ class $DMtchsTable extends DMtchs with TableInfo<$DMtchsTable, DMtch> {
         baseScore.isAcceptableOrUnknown(data['base_score']!, _baseScoreMeta),
       );
     }
+    if (data.containsKey('is_remote')) {
+      context.handle(
+        _isRemoteMeta,
+        isRemote.isAcceptableOrUnknown(data['is_remote']!, _isRemoteMeta),
+      );
+    }
+    if (data.containsKey('remote_match_id')) {
+      context.handle(
+        _remoteMatchIdMeta,
+        remoteMatchId.isAcceptableOrUnknown(
+          data['remote_match_id']!,
+          _remoteMatchIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -695,6 +738,14 @@ class $DMtchsTable extends DMtchs with TableInfo<$DMtchsTable, DMtch> {
         DriftSqlType.int,
         data['${effectivePrefix}base_score'],
       ),
+      isRemote: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_remote'],
+      )!,
+      remoteMatchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}remote_match_id'],
+      ),
     );
   }
 
@@ -715,6 +766,8 @@ class DMtch extends DataClass implements Insertable<DMtch> {
   final DateTime? endDate;
   final int? winnerId;
   final int? baseScore;
+  final bool isRemote;
+  final String? remoteMatchId;
   const DMtch({
     required this.id,
     this.mtchId,
@@ -726,6 +779,8 @@ class DMtch extends DataClass implements Insertable<DMtch> {
     this.endDate,
     this.winnerId,
     this.baseScore,
+    required this.isRemote,
+    this.remoteMatchId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -749,6 +804,10 @@ class DMtch extends DataClass implements Insertable<DMtch> {
     }
     if (!nullToAbsent || baseScore != null) {
       map['base_score'] = Variable<int>(baseScore);
+    }
+    map['is_remote'] = Variable<bool>(isRemote);
+    if (!nullToAbsent || remoteMatchId != null) {
+      map['remote_match_id'] = Variable<String>(remoteMatchId);
     }
     return map;
   }
@@ -775,6 +834,10 @@ class DMtch extends DataClass implements Insertable<DMtch> {
       baseScore: baseScore == null && nullToAbsent
           ? const Value.absent()
           : Value(baseScore),
+      isRemote: Value(isRemote),
+      remoteMatchId: remoteMatchId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remoteMatchId),
     );
   }
 
@@ -794,6 +857,8 @@ class DMtch extends DataClass implements Insertable<DMtch> {
       endDate: serializer.fromJson<DateTime?>(json['endDate']),
       winnerId: serializer.fromJson<int?>(json['winnerId']),
       baseScore: serializer.fromJson<int?>(json['baseScore']),
+      isRemote: serializer.fromJson<bool>(json['isRemote']),
+      remoteMatchId: serializer.fromJson<String?>(json['remoteMatchId']),
     );
   }
   @override
@@ -810,6 +875,8 @@ class DMtch extends DataClass implements Insertable<DMtch> {
       'endDate': serializer.toJson<DateTime?>(endDate),
       'winnerId': serializer.toJson<int?>(winnerId),
       'baseScore': serializer.toJson<int?>(baseScore),
+      'isRemote': serializer.toJson<bool>(isRemote),
+      'remoteMatchId': serializer.toJson<String?>(remoteMatchId),
     };
   }
 
@@ -824,6 +891,8 @@ class DMtch extends DataClass implements Insertable<DMtch> {
     Value<DateTime?> endDate = const Value.absent(),
     Value<int?> winnerId = const Value.absent(),
     Value<int?> baseScore = const Value.absent(),
+    bool? isRemote,
+    Value<String?> remoteMatchId = const Value.absent(),
   }) => DMtch(
     id: id ?? this.id,
     mtchId: mtchId.present ? mtchId.value : this.mtchId,
@@ -835,6 +904,10 @@ class DMtch extends DataClass implements Insertable<DMtch> {
     endDate: endDate.present ? endDate.value : this.endDate,
     winnerId: winnerId.present ? winnerId.value : this.winnerId,
     baseScore: baseScore.present ? baseScore.value : this.baseScore,
+    isRemote: isRemote ?? this.isRemote,
+    remoteMatchId: remoteMatchId.present
+        ? remoteMatchId.value
+        : this.remoteMatchId,
   );
   DMtch copyWithCompanion(DMtchsCompanion data) {
     return DMtch(
@@ -848,6 +921,10 @@ class DMtch extends DataClass implements Insertable<DMtch> {
       endDate: data.endDate.present ? data.endDate.value : this.endDate,
       winnerId: data.winnerId.present ? data.winnerId.value : this.winnerId,
       baseScore: data.baseScore.present ? data.baseScore.value : this.baseScore,
+      isRemote: data.isRemote.present ? data.isRemote.value : this.isRemote,
+      remoteMatchId: data.remoteMatchId.present
+          ? data.remoteMatchId.value
+          : this.remoteMatchId,
     );
   }
 
@@ -863,7 +940,9 @@ class DMtch extends DataClass implements Insertable<DMtch> {
           ..write('date: $date, ')
           ..write('endDate: $endDate, ')
           ..write('winnerId: $winnerId, ')
-          ..write('baseScore: $baseScore')
+          ..write('baseScore: $baseScore, ')
+          ..write('isRemote: $isRemote, ')
+          ..write('remoteMatchId: $remoteMatchId')
           ..write(')'))
         .toString();
   }
@@ -880,6 +959,8 @@ class DMtch extends DataClass implements Insertable<DMtch> {
     endDate,
     winnerId,
     baseScore,
+    isRemote,
+    remoteMatchId,
   );
   @override
   bool operator ==(Object other) =>
@@ -894,7 +975,9 @@ class DMtch extends DataClass implements Insertable<DMtch> {
           other.date == this.date &&
           other.endDate == this.endDate &&
           other.winnerId == this.winnerId &&
-          other.baseScore == this.baseScore);
+          other.baseScore == this.baseScore &&
+          other.isRemote == this.isRemote &&
+          other.remoteMatchId == this.remoteMatchId);
 }
 
 class DMtchsCompanion extends UpdateCompanion<DMtch> {
@@ -908,6 +991,8 @@ class DMtchsCompanion extends UpdateCompanion<DMtch> {
   final Value<DateTime?> endDate;
   final Value<int?> winnerId;
   final Value<int?> baseScore;
+  final Value<bool> isRemote;
+  final Value<String?> remoteMatchId;
   const DMtchsCompanion({
     this.id = const Value.absent(),
     this.mtchId = const Value.absent(),
@@ -919,6 +1004,8 @@ class DMtchsCompanion extends UpdateCompanion<DMtch> {
     this.endDate = const Value.absent(),
     this.winnerId = const Value.absent(),
     this.baseScore = const Value.absent(),
+    this.isRemote = const Value.absent(),
+    this.remoteMatchId = const Value.absent(),
   });
   DMtchsCompanion.insert({
     this.id = const Value.absent(),
@@ -931,6 +1018,8 @@ class DMtchsCompanion extends UpdateCompanion<DMtch> {
     this.endDate = const Value.absent(),
     this.winnerId = const Value.absent(),
     this.baseScore = const Value.absent(),
+    this.isRemote = const Value.absent(),
+    this.remoteMatchId = const Value.absent(),
   }) : gameType = Value(gameType),
        gameMode = Value(gameMode),
        turn = Value(turn);
@@ -945,6 +1034,8 @@ class DMtchsCompanion extends UpdateCompanion<DMtch> {
     Expression<DateTime>? endDate,
     Expression<int>? winnerId,
     Expression<int>? baseScore,
+    Expression<bool>? isRemote,
+    Expression<String>? remoteMatchId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -957,6 +1048,8 @@ class DMtchsCompanion extends UpdateCompanion<DMtch> {
       if (endDate != null) 'end_date': endDate,
       if (winnerId != null) 'winner_id': winnerId,
       if (baseScore != null) 'base_score': baseScore,
+      if (isRemote != null) 'is_remote': isRemote,
+      if (remoteMatchId != null) 'remote_match_id': remoteMatchId,
     });
   }
 
@@ -971,6 +1064,8 @@ class DMtchsCompanion extends UpdateCompanion<DMtch> {
     Value<DateTime?>? endDate,
     Value<int?>? winnerId,
     Value<int?>? baseScore,
+    Value<bool>? isRemote,
+    Value<String?>? remoteMatchId,
   }) {
     return DMtchsCompanion(
       id: id ?? this.id,
@@ -983,6 +1078,8 @@ class DMtchsCompanion extends UpdateCompanion<DMtch> {
       endDate: endDate ?? this.endDate,
       winnerId: winnerId ?? this.winnerId,
       baseScore: baseScore ?? this.baseScore,
+      isRemote: isRemote ?? this.isRemote,
+      remoteMatchId: remoteMatchId ?? this.remoteMatchId,
     );
   }
 
@@ -1019,6 +1116,12 @@ class DMtchsCompanion extends UpdateCompanion<DMtch> {
     if (baseScore.present) {
       map['base_score'] = Variable<int>(baseScore.value);
     }
+    if (isRemote.present) {
+      map['is_remote'] = Variable<bool>(isRemote.value);
+    }
+    if (remoteMatchId.present) {
+      map['remote_match_id'] = Variable<String>(remoteMatchId.value);
+    }
     return map;
   }
 
@@ -1034,7 +1137,9 @@ class DMtchsCompanion extends UpdateCompanion<DMtch> {
           ..write('date: $date, ')
           ..write('endDate: $endDate, ')
           ..write('winnerId: $winnerId, ')
-          ..write('baseScore: $baseScore')
+          ..write('baseScore: $baseScore, ')
+          ..write('isRemote: $isRemote, ')
+          ..write('remoteMatchId: $remoteMatchId')
           ..write(')'))
         .toString();
   }
@@ -2990,7 +3095,12 @@ class $$DLegsTableTableManager
                 Value<int?> gameId = const Value.absent(),
               }) => DLegsCompanion.insert(id: id, gameId: gameId),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$DLegsTable, DLeg>(table),
+                  BaseReferences<_$MyDatabase, $DLegsTable, DLeg>(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -3135,7 +3245,16 @@ class $$DGamesTableTableManager
                 playerId: playerId,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$DGamesTable, DGame>(table),
+                  BaseReferences<_$MyDatabase, $DGamesTable, DGame>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -3168,6 +3287,8 @@ typedef $$DMtchsTableCreateCompanionBuilder =
       Value<DateTime?> endDate,
       Value<int?> winnerId,
       Value<int?> baseScore,
+      Value<bool> isRemote,
+      Value<String?> remoteMatchId,
     });
 typedef $$DMtchsTableUpdateCompanionBuilder =
     DMtchsCompanion Function({
@@ -3181,6 +3302,8 @@ typedef $$DMtchsTableUpdateCompanionBuilder =
       Value<DateTime?> endDate,
       Value<int?> winnerId,
       Value<int?> baseScore,
+      Value<bool> isRemote,
+      Value<String?> remoteMatchId,
     });
 
 class $$DMtchsTableFilterComposer extends Composer<_$MyDatabase, $DMtchsTable> {
@@ -3238,6 +3361,16 @@ class $$DMtchsTableFilterComposer extends Composer<_$MyDatabase, $DMtchsTable> {
 
   ColumnFilters<int> get baseScore => $composableBuilder(
     column: $table.baseScore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isRemote => $composableBuilder(
+    column: $table.isRemote,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get remoteMatchId => $composableBuilder(
+    column: $table.remoteMatchId,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3300,6 +3433,16 @@ class $$DMtchsTableOrderingComposer
     column: $table.baseScore,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get isRemote => $composableBuilder(
+    column: $table.isRemote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get remoteMatchId => $composableBuilder(
+    column: $table.remoteMatchId,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$DMtchsTableAnnotationComposer
@@ -3340,6 +3483,14 @@ class $$DMtchsTableAnnotationComposer
 
   GeneratedColumn<int> get baseScore =>
       $composableBuilder(column: $table.baseScore, builder: (column) => column);
+
+  GeneratedColumn<bool> get isRemote =>
+      $composableBuilder(column: $table.isRemote, builder: (column) => column);
+
+  GeneratedColumn<String> get remoteMatchId => $composableBuilder(
+    column: $table.remoteMatchId,
+    builder: (column) => column,
+  );
 }
 
 class $$DMtchsTableTableManager
@@ -3380,6 +3531,8 @@ class $$DMtchsTableTableManager
                 Value<DateTime?> endDate = const Value.absent(),
                 Value<int?> winnerId = const Value.absent(),
                 Value<int?> baseScore = const Value.absent(),
+                Value<bool> isRemote = const Value.absent(),
+                Value<String?> remoteMatchId = const Value.absent(),
               }) => DMtchsCompanion(
                 id: id,
                 mtchId: mtchId,
@@ -3391,6 +3544,8 @@ class $$DMtchsTableTableManager
                 endDate: endDate,
                 winnerId: winnerId,
                 baseScore: baseScore,
+                isRemote: isRemote,
+                remoteMatchId: remoteMatchId,
               ),
           createCompanionCallback:
               ({
@@ -3404,6 +3559,8 @@ class $$DMtchsTableTableManager
                 Value<DateTime?> endDate = const Value.absent(),
                 Value<int?> winnerId = const Value.absent(),
                 Value<int?> baseScore = const Value.absent(),
+                Value<bool> isRemote = const Value.absent(),
+                Value<String?> remoteMatchId = const Value.absent(),
               }) => DMtchsCompanion.insert(
                 id: id,
                 mtchId: mtchId,
@@ -3415,9 +3572,20 @@ class $$DMtchsTableTableManager
                 endDate: endDate,
                 winnerId: winnerId,
                 baseScore: baseScore,
+                isRemote: isRemote,
+                remoteMatchId: remoteMatchId,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$DMtchsTable, DMtch>(table),
+                  BaseReferences<_$MyDatabase, $DMtchsTable, DMtch>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -3571,7 +3739,16 @@ class $$DPlayersTableTableManager
                 avatarLink: avatarLink,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$DPlayersTable, DPlayer>(table),
+                  BaseReferences<_$MyDatabase, $DPlayersTable, DPlayer>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -3779,7 +3956,16 @@ class $$DThrwsTableTableManager
                 yCoord: yCoord,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$DThrwsTable, DThrw>(table),
+                  BaseReferences<_$MyDatabase, $DThrwsTable, DThrw>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -3920,7 +4106,16 @@ class $$DTurnsTableTableManager
                 Value<int?> legId = const Value.absent(),
               }) => DTurnsCompanion.insert(id: id, score: score, legId: legId),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$DTurnsTable, DTurn>(table),
+                  BaseReferences<_$MyDatabase, $DTurnsTable, DTurn>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -4349,7 +4544,16 @@ class $$DMatchStatisticsTableTableManager
                 outType: outType,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$DMatchStatisticsTable, DMatchStatistic>(table),
+                  BaseReferences<
+                    _$MyDatabase,
+                    $DMatchStatisticsTable,
+                    DMatchStatistic
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),

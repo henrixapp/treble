@@ -53,6 +53,7 @@ dependencies:
   mdns_dart: ^2.2.2
   flutter_webrtc: ^1.6.2+hotfix.4
   permission_handler: ^12.0.3
+  crypto: ^3.0.3
 
 dev_dependencies:
   bloc_test: ^9.1.5

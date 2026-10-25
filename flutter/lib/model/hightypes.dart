@@ -188,6 +188,9 @@ class Mtch extends DMtchsCompanion implements Equatable {
     Value<DateTime>? date,
     Value<DateTime?>? endDate,
     Value<int?>? winnerId,
+    Value<int?>? baseScore,
+    Value<bool>? isRemote,
+    Value<String?>? remoteMatchId,
     required this.games,
   }) : super(
          id: id,
@@ -197,6 +200,9 @@ class Mtch extends DMtchsCompanion implements Equatable {
          date: date ?? Value.absent(),
          endDate: endDate ?? Value.absent(),
          winnerId: winnerId ?? Value.absent(),
+         baseScore: baseScore ?? Value.absent(),
+         isRemote: isRemote ?? Value.absent(),
+         remoteMatchId: remoteMatchId ?? Value.absent(),
        );
   Mtch addLeg() {
     List<Game> newGames = this.games.map((g) {
@@ -247,6 +253,9 @@ class Mtch extends DMtchsCompanion implements Equatable {
     Value<DateTime>? date,
     Value<DateTime?>? endDate,
     Value<int?>? winnerId,
+    Value<int?>? baseScore,
+    Value<bool>? isRemote,
+    Value<String?>? remoteMatchId,
   }) => Mtch(
     id: id ?? this.id,
     turn: this.turn,
@@ -255,6 +264,9 @@ class Mtch extends DMtchsCompanion implements Equatable {
     date: date ?? this.date,
     endDate: endDate ?? this.endDate,
     winnerId: winnerId ?? this.winnerId,
+    baseScore: baseScore ?? this.baseScore,
+    isRemote: isRemote ?? this.isRemote,
+    remoteMatchId: remoteMatchId ?? this.remoteMatchId,
     games: games ?? this.games,
   );
   final List<Game> games;

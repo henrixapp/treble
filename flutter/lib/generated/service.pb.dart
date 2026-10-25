@@ -26,7 +26,7 @@ class Coordinate extends $pb.GeneratedMessage {
     $core.double? x,
     $core.double? y,
   }) {
-    final result = create();
+    final result = Coordinate._();
     if (x != null) result.x = x;
     if (y != null) result.y = y;
     return result;
@@ -36,16 +36,16 @@ class Coordinate extends $pb.GeneratedMessage {
 
   factory Coordinate.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      Coordinate()..mergeFromBuffer(data, registry);
   factory Coordinate.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      Coordinate()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Coordinate',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: Coordinate.$_createMessage)
     ..aD(1, _omitFieldNames ? '' : 'x')
     ..aD(2, _omitFieldNames ? '' : 'y')
     ..hasRequiredFields = false;
@@ -60,12 +60,14 @@ class Coordinate extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Coordinate() / Coordinate.new instead')
   static Coordinate create() => Coordinate._();
+  static $pb.GeneratedMessage $_createMessage() => Coordinate._();
   @$core.override
-  Coordinate createEmptyInstance() => create();
+  Coordinate createEmptyInstance() => Coordinate._();
   @$core.pragma('dart2js:noInline')
   static Coordinate getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<Coordinate>(create);
+      $pb.GeneratedMessage.$_defaultFor<Coordinate>(Coordinate.$_createMessage);
   static Coordinate? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -92,7 +94,7 @@ class Picture extends $pb.GeneratedMessage {
     $core.List<$core.int>? data,
     $core.String? encoding,
   }) {
-    final result = create();
+    final result = Picture._();
     if (data != null) result.data = data;
     if (encoding != null) result.encoding = encoding;
     return result;
@@ -102,16 +104,16 @@ class Picture extends $pb.GeneratedMessage {
 
   factory Picture.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      Picture()..mergeFromBuffer(data, registry);
   factory Picture.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      Picture()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Picture',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: Picture.$_createMessage)
     ..a<$core.List<$core.int>>(
         1, _omitFieldNames ? '' : 'data', $pb.PbFieldType.OY)
     ..aOS(2, _omitFieldNames ? '' : 'encoding')
@@ -127,12 +129,14 @@ class Picture extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Picture() / Picture.new instead')
   static Picture create() => Picture._();
+  static $pb.GeneratedMessage $_createMessage() => Picture._();
   @$core.override
-  Picture createEmptyInstance() => create();
+  Picture createEmptyInstance() => Picture._();
   @$core.pragma('dart2js:noInline')
-  static Picture getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Picture>(create);
+  static Picture getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Picture>(Picture.$_createMessage);
   static Picture? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -159,7 +163,7 @@ class Line extends $pb.GeneratedMessage {
     Coordinate? a,
     Coordinate? b,
   }) {
-    final result = create();
+    final result = Line._();
     if (a != null) result.a = a;
     if (b != null) result.b = b;
     return result;
@@ -169,20 +173,20 @@ class Line extends $pb.GeneratedMessage {
 
   factory Line.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      Line()..mergeFromBuffer(data, registry);
   factory Line.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      Line()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Line',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: Line.$_createMessage)
     ..aOM<Coordinate>(1, _omitFieldNames ? '' : 'a',
-        subBuilder: Coordinate.create)
+        subBuilder: Coordinate.$_createMessage)
     ..aOM<Coordinate>(2, _omitFieldNames ? '' : 'b',
-        subBuilder: Coordinate.create)
+        subBuilder: Coordinate.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -195,12 +199,14 @@ class Line extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Line() / Line.new instead')
   static Line create() => Line._();
+  static $pb.GeneratedMessage $_createMessage() => Line._();
   @$core.override
-  Line createEmptyInstance() => create();
+  Line createEmptyInstance() => Line._();
   @$core.pragma('dart2js:noInline')
-  static Line getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Line>(create);
+  static Line getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Line>(Line.$_createMessage);
   static Line? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -235,7 +241,7 @@ class NamedLine extends $pb.GeneratedMessage {
     $core.bool? failed,
     $core.String? failReason,
   }) {
-    final result = create();
+    final result = NamedLine._();
     if (strategyName != null) result.strategyName = strategyName;
     if (line != null) result.line = line;
     if (confidence != null) result.confidence = confidence;
@@ -249,21 +255,22 @@ class NamedLine extends $pb.GeneratedMessage {
 
   factory NamedLine.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      NamedLine()..mergeFromBuffer(data, registry);
   factory NamedLine.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      NamedLine()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'NamedLine',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: NamedLine.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'strategyName')
-    ..aOM<Line>(2, _omitFieldNames ? '' : 'line', subBuilder: Line.create)
+    ..aOM<Line>(2, _omitFieldNames ? '' : 'line',
+        subBuilder: Line.$_createMessage)
     ..aD(3, _omitFieldNames ? '' : 'confidence', fieldType: $pb.PbFieldType.OF)
     ..aOM<Coordinate>(4, _omitFieldNames ? '' : 'tipPoint',
-        subBuilder: Coordinate.create)
+        subBuilder: Coordinate.$_createMessage)
     ..aOB(5, _omitFieldNames ? '' : 'failed')
     ..aOS(6, _omitFieldNames ? '' : 'failReason')
     ..hasRequiredFields = false;
@@ -278,12 +285,14 @@ class NamedLine extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NamedLine() / NamedLine.new instead')
   static NamedLine create() => NamedLine._();
+  static $pb.GeneratedMessage $_createMessage() => NamedLine._();
   @$core.override
-  NamedLine createEmptyInstance() => create();
+  NamedLine createEmptyInstance() => NamedLine._();
   @$core.pragma('dart2js:noInline')
-  static NamedLine getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<NamedLine>(create);
+  static NamedLine getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<NamedLine>(NamedLine.$_createMessage);
   static NamedLine? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -350,7 +359,7 @@ class Corner extends $pb.GeneratedMessage {
     $core.String? name,
     Coordinate? imageCoord,
   }) {
-    final result = create();
+    final result = Corner._();
     if (name != null) result.name = name;
     if (imageCoord != null) result.imageCoord = imageCoord;
     return result;
@@ -360,19 +369,19 @@ class Corner extends $pb.GeneratedMessage {
 
   factory Corner.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      Corner()..mergeFromBuffer(data, registry);
   factory Corner.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      Corner()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Corner',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: Corner.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'name')
     ..aOM<Coordinate>(2, _omitFieldNames ? '' : 'imageCoord',
-        subBuilder: Coordinate.create)
+        subBuilder: Coordinate.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -385,12 +394,14 @@ class Corner extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Corner() / Corner.new instead')
   static Corner create() => Corner._();
+  static $pb.GeneratedMessage $_createMessage() => Corner._();
   @$core.override
-  Corner createEmptyInstance() => create();
+  Corner createEmptyInstance() => Corner._();
   @$core.pragma('dart2js:noInline')
-  static Corner getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Corner>(create);
+  static Corner getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Corner>(Corner.$_createMessage);
   static Corner? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -419,7 +430,7 @@ class CameraConfig extends $pb.GeneratedMessage {
     $core.String? camId,
     $core.Iterable<Corner>? corners,
   }) {
-    final result = create();
+    final result = CameraConfig._();
     if (camId != null) result.camId = camId;
     if (corners != null) result.corners.addAll(corners);
     return result;
@@ -429,19 +440,19 @@ class CameraConfig extends $pb.GeneratedMessage {
 
   factory CameraConfig.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CameraConfig()..mergeFromBuffer(data, registry);
   factory CameraConfig.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CameraConfig()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CameraConfig',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: CameraConfig.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'camId')
     ..pPM<Corner>(2, _omitFieldNames ? '' : 'corners',
-        subBuilder: Corner.create)
+        subBuilder: Corner.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -455,12 +466,15 @@ class CameraConfig extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CameraConfig() / CameraConfig.new instead')
   static CameraConfig create() => CameraConfig._();
+  static $pb.GeneratedMessage $_createMessage() => CameraConfig._();
   @$core.override
-  CameraConfig createEmptyInstance() => create();
+  CameraConfig createEmptyInstance() => CameraConfig._();
   @$core.pragma('dart2js:noInline')
-  static CameraConfig getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CameraConfig>(create);
+  static CameraConfig getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CameraConfig>(
+          CameraConfig.$_createMessage);
   static CameraConfig? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -480,7 +494,7 @@ class BoardConfig extends $pb.GeneratedMessage {
   factory BoardConfig({
     $core.Iterable<CameraConfig>? cameraConfigs,
   }) {
-    final result = create();
+    final result = BoardConfig._();
     if (cameraConfigs != null) result.cameraConfigs.addAll(cameraConfigs);
     return result;
   }
@@ -489,18 +503,18 @@ class BoardConfig extends $pb.GeneratedMessage {
 
   factory BoardConfig.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      BoardConfig()..mergeFromBuffer(data, registry);
   factory BoardConfig.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      BoardConfig()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'BoardConfig',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: BoardConfig.$_createMessage)
     ..pPM<CameraConfig>(1, _omitFieldNames ? '' : 'cameraConfigs',
-        subBuilder: CameraConfig.create)
+        subBuilder: CameraConfig.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -514,12 +528,15 @@ class BoardConfig extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BoardConfig() / BoardConfig.new instead')
   static BoardConfig create() => BoardConfig._();
+  static $pb.GeneratedMessage $_createMessage() => BoardConfig._();
   @$core.override
-  BoardConfig createEmptyInstance() => create();
+  BoardConfig createEmptyInstance() => BoardConfig._();
   @$core.pragma('dart2js:noInline')
-  static BoardConfig getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<BoardConfig>(create);
+  static BoardConfig getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BoardConfig>(
+          BoardConfig.$_createMessage);
   static BoardConfig? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -533,7 +550,7 @@ class SingleDartScore extends $pb.GeneratedMessage {
     Coordinate? coords,
     $core.List<$core.int>? hitZoomJpeg,
   }) {
-    final result = create();
+    final result = SingleDartScore._();
     if (multiplicity != null) result.multiplicity = multiplicity;
     if (section != null) result.section = section;
     if (coords != null) result.coords = coords;
@@ -545,21 +562,21 @@ class SingleDartScore extends $pb.GeneratedMessage {
 
   factory SingleDartScore.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SingleDartScore()..mergeFromBuffer(data, registry);
   factory SingleDartScore.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SingleDartScore()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SingleDartScore',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: SingleDartScore.$_createMessage)
     ..aE<Multiplicity>(1, _omitFieldNames ? '' : 'multiplicity',
         enumValues: Multiplicity.values)
     ..aE<Field>(2, _omitFieldNames ? '' : 'section', enumValues: Field.values)
     ..aOM<Coordinate>(3, _omitFieldNames ? '' : 'coords',
-        subBuilder: Coordinate.create)
+        subBuilder: Coordinate.$_createMessage)
     ..a<$core.List<$core.int>>(
         4, _omitFieldNames ? '' : 'hitZoomJpeg', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
@@ -575,12 +592,15 @@ class SingleDartScore extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SingleDartScore() / SingleDartScore.new instead')
   static SingleDartScore create() => SingleDartScore._();
+  static $pb.GeneratedMessage $_createMessage() => SingleDartScore._();
   @$core.override
-  SingleDartScore createEmptyInstance() => create();
+  SingleDartScore createEmptyInstance() => SingleDartScore._();
   @$core.pragma('dart2js:noInline')
-  static SingleDartScore getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SingleDartScore>(create);
+  static SingleDartScore getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SingleDartScore>(
+          SingleDartScore.$_createMessage);
   static SingleDartScore? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -623,22 +643,22 @@ class SingleDartScore extends $pb.GeneratedMessage {
 }
 
 class ConnectRequest extends $pb.GeneratedMessage {
-  factory ConnectRequest() => create();
+  factory ConnectRequest() => ConnectRequest._();
 
   ConnectRequest._();
 
   factory ConnectRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ConnectRequest()..mergeFromBuffer(data, registry);
   factory ConnectRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ConnectRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ConnectRequest',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: ConnectRequest.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -652,12 +672,15 @@ class ConnectRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ConnectRequest() / ConnectRequest.new instead')
   static ConnectRequest create() => ConnectRequest._();
+  static $pb.GeneratedMessage $_createMessage() => ConnectRequest._();
   @$core.override
-  ConnectRequest createEmptyInstance() => create();
+  ConnectRequest createEmptyInstance() => ConnectRequest._();
   @$core.pragma('dart2js:noInline')
-  static ConnectRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ConnectRequest>(create);
+  static ConnectRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ConnectRequest>(
+          ConnectRequest.$_createMessage);
   static ConnectRequest? _defaultInstance;
 }
 
@@ -666,7 +689,7 @@ class ConfigStatus extends $pb.GeneratedMessage {
     StatusType? status,
     $core.String? statusText,
   }) {
-    final result = create();
+    final result = ConfigStatus._();
     if (status != null) result.status = status;
     if (statusText != null) result.statusText = statusText;
     return result;
@@ -676,16 +699,16 @@ class ConfigStatus extends $pb.GeneratedMessage {
 
   factory ConfigStatus.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ConfigStatus()..mergeFromBuffer(data, registry);
   factory ConfigStatus.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ConfigStatus()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ConfigStatus',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: ConfigStatus.$_createMessage)
     ..aE<StatusType>(1, _omitFieldNames ? '' : 'status',
         enumValues: StatusType.values)
     ..aOS(2, _omitFieldNames ? '' : 'statusText')
@@ -702,12 +725,15 @@ class ConfigStatus extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ConfigStatus() / ConfigStatus.new instead')
   static ConfigStatus create() => ConfigStatus._();
+  static $pb.GeneratedMessage $_createMessage() => ConfigStatus._();
   @$core.override
-  ConfigStatus createEmptyInstance() => create();
+  ConfigStatus createEmptyInstance() => ConfigStatus._();
   @$core.pragma('dart2js:noInline')
-  static ConfigStatus getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ConfigStatus>(create);
+  static ConfigStatus getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ConfigStatus>(
+          ConfigStatus.$_createMessage);
   static ConfigStatus? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -730,22 +756,22 @@ class ConfigStatus extends $pb.GeneratedMessage {
 }
 
 class GetBoardConfigMessage extends $pb.GeneratedMessage {
-  factory GetBoardConfigMessage() => create();
+  factory GetBoardConfigMessage() => GetBoardConfigMessage._();
 
   GetBoardConfigMessage._();
 
   factory GetBoardConfigMessage.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetBoardConfigMessage()..mergeFromBuffer(data, registry);
   factory GetBoardConfigMessage.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetBoardConfigMessage()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetBoardConfigMessage',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: GetBoardConfigMessage.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -760,12 +786,16 @@ class GetBoardConfigMessage extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetBoardConfigMessage() / GetBoardConfigMessage.new instead')
   static GetBoardConfigMessage create() => GetBoardConfigMessage._();
+  static $pb.GeneratedMessage $_createMessage() => GetBoardConfigMessage._();
   @$core.override
-  GetBoardConfigMessage createEmptyInstance() => create();
+  GetBoardConfigMessage createEmptyInstance() => GetBoardConfigMessage._();
   @$core.pragma('dart2js:noInline')
   static GetBoardConfigMessage getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GetBoardConfigMessage>(create);
+      $pb.GeneratedMessage.$_defaultFor<GetBoardConfigMessage>(
+          GetBoardConfigMessage.$_createMessage);
   static GetBoardConfigMessage? _defaultInstance;
 }
 
@@ -773,7 +803,7 @@ class CameraImageRequest extends $pb.GeneratedMessage {
   factory CameraImageRequest({
     $core.String? camId,
   }) {
-    final result = create();
+    final result = CameraImageRequest._();
     if (camId != null) result.camId = camId;
     return result;
   }
@@ -782,16 +812,16 @@ class CameraImageRequest extends $pb.GeneratedMessage {
 
   factory CameraImageRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CameraImageRequest()..mergeFromBuffer(data, registry);
   factory CameraImageRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CameraImageRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CameraImageRequest',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: CameraImageRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'camId')
     ..hasRequiredFields = false;
 
@@ -806,12 +836,15 @@ class CameraImageRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CameraImageRequest() / CameraImageRequest.new instead')
   static CameraImageRequest create() => CameraImageRequest._();
+  static $pb.GeneratedMessage $_createMessage() => CameraImageRequest._();
   @$core.override
-  CameraImageRequest createEmptyInstance() => create();
+  CameraImageRequest createEmptyInstance() => CameraImageRequest._();
   @$core.pragma('dart2js:noInline')
   static CameraImageRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CameraImageRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<CameraImageRequest>(
+          CameraImageRequest.$_createMessage);
   static CameraImageRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -829,7 +862,7 @@ class CameraImage extends $pb.GeneratedMessage {
     $core.String? camId,
     Picture? image,
   }) {
-    final result = create();
+    final result = CameraImage._();
     if (camId != null) result.camId = camId;
     if (image != null) result.image = image;
     return result;
@@ -839,19 +872,19 @@ class CameraImage extends $pb.GeneratedMessage {
 
   factory CameraImage.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CameraImage()..mergeFromBuffer(data, registry);
   factory CameraImage.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CameraImage()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CameraImage',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: CameraImage.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'camId')
     ..aOM<Picture>(2, _omitFieldNames ? '' : 'image',
-        subBuilder: Picture.create)
+        subBuilder: Picture.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -865,12 +898,15 @@ class CameraImage extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CameraImage() / CameraImage.new instead')
   static CameraImage create() => CameraImage._();
+  static $pb.GeneratedMessage $_createMessage() => CameraImage._();
   @$core.override
-  CameraImage createEmptyInstance() => create();
+  CameraImage createEmptyInstance() => CameraImage._();
   @$core.pragma('dart2js:noInline')
-  static CameraImage getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CameraImage>(create);
+  static CameraImage getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CameraImage>(
+          CameraImage.$_createMessage);
   static CameraImage? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -902,7 +938,7 @@ class SystemStatus extends $pb.GeneratedMessage {
     $core.String? message,
     $fixnum.Int64? timestampMs,
   }) {
-    final result = create();
+    final result = SystemStatus._();
     if (state != null) result.state = state;
     if (systemFps != null) result.systemFps = systemFps;
     if (cameraStatuses != null) result.cameraStatuses.addAll(cameraStatuses);
@@ -915,21 +951,21 @@ class SystemStatus extends $pb.GeneratedMessage {
 
   factory SystemStatus.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SystemStatus()..mergeFromBuffer(data, registry);
   factory SystemStatus.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SystemStatus()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SystemStatus',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: SystemStatus.$_createMessage)
     ..aE<SystemStatus_State>(1, _omitFieldNames ? '' : 'state',
         enumValues: SystemStatus_State.values)
     ..aD(2, _omitFieldNames ? '' : 'systemFps', fieldType: $pb.PbFieldType.OF)
     ..pPM<CameraStatus>(3, _omitFieldNames ? '' : 'cameraStatuses',
-        subBuilder: CameraStatus.create)
+        subBuilder: CameraStatus.$_createMessage)
     ..aOS(4, _omitFieldNames ? '' : 'message')
     ..aInt64(5, _omitFieldNames ? '' : 'timestampMs')
     ..hasRequiredFields = false;
@@ -945,12 +981,15 @@ class SystemStatus extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SystemStatus() / SystemStatus.new instead')
   static SystemStatus create() => SystemStatus._();
+  static $pb.GeneratedMessage $_createMessage() => SystemStatus._();
   @$core.override
-  SystemStatus createEmptyInstance() => create();
+  SystemStatus createEmptyInstance() => SystemStatus._();
   @$core.pragma('dart2js:noInline')
-  static SystemStatus getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SystemStatus>(create);
+  static SystemStatus getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SystemStatus>(
+          SystemStatus.$_createMessage);
   static SystemStatus? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1000,7 +1039,7 @@ class CameraStatus extends $pb.GeneratedMessage {
     $core.double? fps,
     $core.int? droppedFrames,
   }) {
-    final result = create();
+    final result = CameraStatus._();
     if (camId != null) result.camId = camId;
     if (connected != null) result.connected = connected;
     if (fps != null) result.fps = fps;
@@ -1012,16 +1051,16 @@ class CameraStatus extends $pb.GeneratedMessage {
 
   factory CameraStatus.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CameraStatus()..mergeFromBuffer(data, registry);
   factory CameraStatus.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CameraStatus()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CameraStatus',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: CameraStatus.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'camId')
     ..aOB(2, _omitFieldNames ? '' : 'connected')
     ..aD(3, _omitFieldNames ? '' : 'fps', fieldType: $pb.PbFieldType.OF)
@@ -1039,12 +1078,15 @@ class CameraStatus extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CameraStatus() / CameraStatus.new instead')
   static CameraStatus create() => CameraStatus._();
+  static $pb.GeneratedMessage $_createMessage() => CameraStatus._();
   @$core.override
-  CameraStatus createEmptyInstance() => create();
+  CameraStatus createEmptyInstance() => CameraStatus._();
   @$core.pragma('dart2js:noInline')
-  static CameraStatus getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CameraStatus>(create);
+  static CameraStatus getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CameraStatus>(
+          CameraStatus.$_createMessage);
   static CameraStatus? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1093,7 +1135,7 @@ class DebugImageInfo extends $pb.GeneratedMessage {
     $core.int? width,
     $core.int? height,
   }) {
-    final result = create();
+    final result = DebugImageInfo._();
     if (camId != null) result.camId = camId;
     if (imageId != null) result.imageId = imageId;
     if (imageType != null) result.imageType = imageType;
@@ -1107,16 +1149,16 @@ class DebugImageInfo extends $pb.GeneratedMessage {
 
   factory DebugImageInfo.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DebugImageInfo()..mergeFromBuffer(data, registry);
   factory DebugImageInfo.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DebugImageInfo()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DebugImageInfo',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: DebugImageInfo.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'camId')
     ..aOS(2, _omitFieldNames ? '' : 'imageId')
     ..aOS(3, _omitFieldNames ? '' : 'imageType')
@@ -1136,12 +1178,15 @@ class DebugImageInfo extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DebugImageInfo() / DebugImageInfo.new instead')
   static DebugImageInfo create() => DebugImageInfo._();
+  static $pb.GeneratedMessage $_createMessage() => DebugImageInfo._();
   @$core.override
-  DebugImageInfo createEmptyInstance() => create();
+  DebugImageInfo createEmptyInstance() => DebugImageInfo._();
   @$core.pragma('dart2js:noInline')
-  static DebugImageInfo getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DebugImageInfo>(create);
+  static DebugImageInfo getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DebugImageInfo>(
+          DebugImageInfo.$_createMessage);
   static DebugImageInfo? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1206,7 +1251,7 @@ class CameraCalibration extends $pb.GeneratedMessage {
     $core.Iterable<$core.double>? rvec,
     $core.Iterable<$core.double>? tvec,
   }) {
-    final result = create();
+    final result = CameraCalibration._();
     if (cameraMatrix != null) result.cameraMatrix.addAll(cameraMatrix);
     if (distCoeffs != null) result.distCoeffs.addAll(distCoeffs);
     if (rvec != null) result.rvec.addAll(rvec);
@@ -1218,16 +1263,16 @@ class CameraCalibration extends $pb.GeneratedMessage {
 
   factory CameraCalibration.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CameraCalibration()..mergeFromBuffer(data, registry);
   factory CameraCalibration.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CameraCalibration()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CameraCalibration',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: CameraCalibration.$_createMessage)
     ..p<$core.double>(
         1, _omitFieldNames ? '' : 'cameraMatrix', $pb.PbFieldType.KF)
     ..p<$core.double>(
@@ -1247,12 +1292,15 @@ class CameraCalibration extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CameraCalibration() / CameraCalibration.new instead')
   static CameraCalibration create() => CameraCalibration._();
+  static $pb.GeneratedMessage $_createMessage() => CameraCalibration._();
   @$core.override
-  CameraCalibration createEmptyInstance() => create();
+  CameraCalibration createEmptyInstance() => CameraCalibration._();
   @$core.pragma('dart2js:noInline')
-  static CameraCalibration getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CameraCalibration>(create);
+  static CameraCalibration getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CameraCalibration>(
+          CameraCalibration.$_createMessage);
   static CameraCalibration? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1287,7 +1335,7 @@ class CameraAnalysisData extends $pb.GeneratedMessage {
     $core.String? beforeFramePath,
     $core.String? currentFramePath,
   }) {
-    final result = create();
+    final result = CameraAnalysisData._();
     if (camId != null) result.camId = camId;
     if (timestampMs != null) result.timestampMs = timestampMs;
     if (cameraConfig != null) result.cameraConfig = cameraConfig;
@@ -1311,34 +1359,34 @@ class CameraAnalysisData extends $pb.GeneratedMessage {
 
   factory CameraAnalysisData.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CameraAnalysisData()..mergeFromBuffer(data, registry);
   factory CameraAnalysisData.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CameraAnalysisData()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CameraAnalysisData',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: CameraAnalysisData.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'camId')
     ..aInt64(2, _omitFieldNames ? '' : 'timestampMs')
     ..aOM<CameraConfig>(3, _omitFieldNames ? '' : 'cameraConfig',
-        subBuilder: CameraConfig.create)
+        subBuilder: CameraConfig.$_createMessage)
     ..aOM<CameraCalibration>(4, _omitFieldNames ? '' : 'calibration',
-        subBuilder: CameraCalibration.create)
+        subBuilder: CameraCalibration.$_createMessage)
     ..aOB(5, _omitFieldNames ? '' : 'motionDetected')
     ..aI(6, _omitFieldNames ? '' : 'changedPixels')
     ..aD(7, _omitFieldNames ? '' : 'percentChange',
         fieldType: $pb.PbFieldType.OF)
     ..aOM<Line>(8, _omitFieldNames ? '' : 'detectedDartLine',
-        subBuilder: Line.create)
+        subBuilder: Line.$_createMessage)
     ..pPM<NamedLine>(9, _omitFieldNames ? '' : 'candidateLines',
-        subBuilder: NamedLine.create)
+        subBuilder: NamedLine.$_createMessage)
     ..pPM<Line>(10, _omitFieldNames ? '' : 'projectedWires',
-        subBuilder: Line.create)
+        subBuilder: Line.$_createMessage)
     ..pPM<DebugImageInfo>(11, _omitFieldNames ? '' : 'images',
-        subBuilder: DebugImageInfo.create)
+        subBuilder: DebugImageInfo.$_createMessage)
     ..aD(12, _omitFieldNames ? '' : 'confidence', fieldType: $pb.PbFieldType.OF)
     ..aD(13, _omitFieldNames ? '' : 'inlierRatio',
         fieldType: $pb.PbFieldType.OF)
@@ -1358,12 +1406,15 @@ class CameraAnalysisData extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CameraAnalysisData() / CameraAnalysisData.new instead')
   static CameraAnalysisData create() => CameraAnalysisData._();
+  static $pb.GeneratedMessage $_createMessage() => CameraAnalysisData._();
   @$core.override
-  CameraAnalysisData createEmptyInstance() => create();
+  CameraAnalysisData createEmptyInstance() => CameraAnalysisData._();
   @$core.pragma('dart2js:noInline')
   static CameraAnalysisData getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CameraAnalysisData>(create);
+      $pb.GeneratedMessage.$_defaultFor<CameraAnalysisData>(
+          CameraAnalysisData.$_createMessage);
   static CameraAnalysisData? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1510,7 +1561,7 @@ class CvDebugEvent extends $pb.GeneratedMessage {
     SingleDartScore? dartScore,
     $core.Iterable<CameraAnalysisData>? cameraAnalyses,
   }) {
-    final result = create();
+    final result = CvDebugEvent._();
     if (eventId != null) result.eventId = eventId;
     if (timestampMs != null) result.timestampMs = timestampMs;
     if (stageName != null) result.stageName = stageName;
@@ -1526,27 +1577,27 @@ class CvDebugEvent extends $pb.GeneratedMessage {
 
   factory CvDebugEvent.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CvDebugEvent()..mergeFromBuffer(data, registry);
   factory CvDebugEvent.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CvDebugEvent()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CvDebugEvent',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: CvDebugEvent.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'eventId')
     ..aInt64(2, _omitFieldNames ? '' : 'timestampMs')
     ..aOS(3, _omitFieldNames ? '' : 'stageName')
     ..aOM<Coordinate>(4, _omitFieldNames ? '' : 'board2dPoint',
-        protoName: 'board_2d_point', subBuilder: Coordinate.create)
+        protoName: 'board_2d_point', subBuilder: Coordinate.$_createMessage)
     ..aD(5, _omitFieldNames ? '' : 'confidence', fieldType: $pb.PbFieldType.OF)
     ..aOB(6, _omitFieldNames ? '' : 'hasDisagreement')
     ..aOM<SingleDartScore>(7, _omitFieldNames ? '' : 'dartScore',
-        subBuilder: SingleDartScore.create)
+        subBuilder: SingleDartScore.$_createMessage)
     ..pPM<CameraAnalysisData>(8, _omitFieldNames ? '' : 'cameraAnalyses',
-        subBuilder: CameraAnalysisData.create)
+        subBuilder: CameraAnalysisData.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1560,12 +1611,15 @@ class CvDebugEvent extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CvDebugEvent() / CvDebugEvent.new instead')
   static CvDebugEvent create() => CvDebugEvent._();
+  static $pb.GeneratedMessage $_createMessage() => CvDebugEvent._();
   @$core.override
-  CvDebugEvent createEmptyInstance() => create();
+  CvDebugEvent createEmptyInstance() => CvDebugEvent._();
   @$core.pragma('dart2js:noInline')
-  static CvDebugEvent getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CvDebugEvent>(create);
+  static CvDebugEvent getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CvDebugEvent>(
+          CvDebugEvent.$_createMessage);
   static CvDebugEvent? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1643,7 +1697,7 @@ class DebugImageRequest extends $pb.GeneratedMessage {
   factory DebugImageRequest({
     $core.String? imageId,
   }) {
-    final result = create();
+    final result = DebugImageRequest._();
     if (imageId != null) result.imageId = imageId;
     return result;
   }
@@ -1652,16 +1706,16 @@ class DebugImageRequest extends $pb.GeneratedMessage {
 
   factory DebugImageRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DebugImageRequest()..mergeFromBuffer(data, registry);
   factory DebugImageRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DebugImageRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DebugImageRequest',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: DebugImageRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'imageId')
     ..hasRequiredFields = false;
 
@@ -1676,12 +1730,15 @@ class DebugImageRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DebugImageRequest() / DebugImageRequest.new instead')
   static DebugImageRequest create() => DebugImageRequest._();
+  static $pb.GeneratedMessage $_createMessage() => DebugImageRequest._();
   @$core.override
-  DebugImageRequest createEmptyInstance() => create();
+  DebugImageRequest createEmptyInstance() => DebugImageRequest._();
   @$core.pragma('dart2js:noInline')
-  static DebugImageRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DebugImageRequest>(create);
+  static DebugImageRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DebugImageRequest>(
+          DebugImageRequest.$_createMessage);
   static DebugImageRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1699,7 +1756,7 @@ class StreamCvDebugRequest extends $pb.GeneratedMessage {
     $core.bool? includeMotionEvents,
     $core.bool? includeTriangulation,
   }) {
-    final result = create();
+    final result = StreamCvDebugRequest._();
     if (includeMotionEvents != null)
       result.includeMotionEvents = includeMotionEvents;
     if (includeTriangulation != null)
@@ -1711,16 +1768,16 @@ class StreamCvDebugRequest extends $pb.GeneratedMessage {
 
   factory StreamCvDebugRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      StreamCvDebugRequest()..mergeFromBuffer(data, registry);
   factory StreamCvDebugRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      StreamCvDebugRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'StreamCvDebugRequest',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: StreamCvDebugRequest.$_createMessage)
     ..aOB(1, _omitFieldNames ? '' : 'includeMotionEvents')
     ..aOB(2, _omitFieldNames ? '' : 'includeTriangulation')
     ..hasRequiredFields = false;
@@ -1736,12 +1793,16 @@ class StreamCvDebugRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use StreamCvDebugRequest() / StreamCvDebugRequest.new instead')
   static StreamCvDebugRequest create() => StreamCvDebugRequest._();
+  static $pb.GeneratedMessage $_createMessage() => StreamCvDebugRequest._();
   @$core.override
-  StreamCvDebugRequest createEmptyInstance() => create();
+  StreamCvDebugRequest createEmptyInstance() => StreamCvDebugRequest._();
   @$core.pragma('dart2js:noInline')
   static StreamCvDebugRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<StreamCvDebugRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<StreamCvDebugRequest>(
+          StreamCvDebugRequest.$_createMessage);
   static StreamCvDebugRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1764,22 +1825,22 @@ class StreamCvDebugRequest extends $pb.GeneratedMessage {
 }
 
 class ListCamerasRequest extends $pb.GeneratedMessage {
-  factory ListCamerasRequest() => create();
+  factory ListCamerasRequest() => ListCamerasRequest._();
 
   ListCamerasRequest._();
 
   factory ListCamerasRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ListCamerasRequest()..mergeFromBuffer(data, registry);
   factory ListCamerasRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ListCamerasRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ListCamerasRequest',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: ListCamerasRequest.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1793,12 +1854,15 @@ class ListCamerasRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListCamerasRequest() / ListCamerasRequest.new instead')
   static ListCamerasRequest create() => ListCamerasRequest._();
+  static $pb.GeneratedMessage $_createMessage() => ListCamerasRequest._();
   @$core.override
-  ListCamerasRequest createEmptyInstance() => create();
+  ListCamerasRequest createEmptyInstance() => ListCamerasRequest._();
   @$core.pragma('dart2js:noInline')
   static ListCamerasRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ListCamerasRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<ListCamerasRequest>(
+          ListCamerasRequest.$_createMessage);
   static ListCamerasRequest? _defaultInstance;
 }
 
@@ -1809,7 +1873,7 @@ class CameraInfo extends $pb.GeneratedMessage {
     $core.bool? connected,
     $core.bool? configured,
   }) {
-    final result = create();
+    final result = CameraInfo._();
     if (camId != null) result.camId = camId;
     if (devPath != null) result.devPath = devPath;
     if (connected != null) result.connected = connected;
@@ -1821,16 +1885,16 @@ class CameraInfo extends $pb.GeneratedMessage {
 
   factory CameraInfo.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CameraInfo()..mergeFromBuffer(data, registry);
   factory CameraInfo.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CameraInfo()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CameraInfo',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: CameraInfo.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'camId')
     ..aOS(2, _omitFieldNames ? '' : 'devPath')
     ..aOB(3, _omitFieldNames ? '' : 'connected')
@@ -1847,12 +1911,14 @@ class CameraInfo extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CameraInfo() / CameraInfo.new instead')
   static CameraInfo create() => CameraInfo._();
+  static $pb.GeneratedMessage $_createMessage() => CameraInfo._();
   @$core.override
-  CameraInfo createEmptyInstance() => create();
+  CameraInfo createEmptyInstance() => CameraInfo._();
   @$core.pragma('dart2js:noInline')
   static CameraInfo getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CameraInfo>(create);
+      $pb.GeneratedMessage.$_defaultFor<CameraInfo>(CameraInfo.$_createMessage);
   static CameraInfo? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1896,7 +1962,7 @@ class ListCamerasResponse extends $pb.GeneratedMessage {
   factory ListCamerasResponse({
     $core.Iterable<CameraInfo>? cameras,
   }) {
-    final result = create();
+    final result = ListCamerasResponse._();
     if (cameras != null) result.cameras.addAll(cameras);
     return result;
   }
@@ -1905,18 +1971,18 @@ class ListCamerasResponse extends $pb.GeneratedMessage {
 
   factory ListCamerasResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ListCamerasResponse()..mergeFromBuffer(data, registry);
   factory ListCamerasResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ListCamerasResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ListCamerasResponse',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: ListCamerasResponse.$_createMessage)
     ..pPM<CameraInfo>(1, _omitFieldNames ? '' : 'cameras',
-        subBuilder: CameraInfo.create)
+        subBuilder: CameraInfo.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1930,12 +1996,16 @@ class ListCamerasResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use ListCamerasResponse() / ListCamerasResponse.new instead')
   static ListCamerasResponse create() => ListCamerasResponse._();
+  static $pb.GeneratedMessage $_createMessage() => ListCamerasResponse._();
   @$core.override
-  ListCamerasResponse createEmptyInstance() => create();
+  ListCamerasResponse createEmptyInstance() => ListCamerasResponse._();
   @$core.pragma('dart2js:noInline')
   static ListCamerasResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ListCamerasResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<ListCamerasResponse>(
+          ListCamerasResponse.$_createMessage);
   static ListCamerasResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1951,7 +2021,7 @@ class CalibrationWireframe extends $pb.GeneratedMessage {
     $core.Iterable<Coordinate>? trebleInnerRing,
     $core.String? errorMessage,
   }) {
-    final result = create();
+    final result = CalibrationWireframe._();
     if (valid != null) result.valid = valid;
     if (radialLines != null) result.radialLines.addAll(radialLines);
     if (outerRing != null) result.outerRing.addAll(outerRing);
@@ -1965,25 +2035,25 @@ class CalibrationWireframe extends $pb.GeneratedMessage {
 
   factory CalibrationWireframe.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CalibrationWireframe()..mergeFromBuffer(data, registry);
   factory CalibrationWireframe.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CalibrationWireframe()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CalibrationWireframe',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'app.henrix.treble.server'),
-      createEmptyInstance: create)
+      createEmptyInstance: CalibrationWireframe.$_createMessage)
     ..aOB(1, _omitFieldNames ? '' : 'valid')
     ..pPM<Line>(2, _omitFieldNames ? '' : 'radialLines',
-        subBuilder: Line.create)
+        subBuilder: Line.$_createMessage)
     ..pPM<Coordinate>(3, _omitFieldNames ? '' : 'outerRing',
-        subBuilder: Coordinate.create)
+        subBuilder: Coordinate.$_createMessage)
     ..pPM<Coordinate>(4, _omitFieldNames ? '' : 'trebleOuterRing',
-        subBuilder: Coordinate.create)
+        subBuilder: Coordinate.$_createMessage)
     ..pPM<Coordinate>(5, _omitFieldNames ? '' : 'trebleInnerRing',
-        subBuilder: Coordinate.create)
+        subBuilder: Coordinate.$_createMessage)
     ..aOS(6, _omitFieldNames ? '' : 'errorMessage')
     ..hasRequiredFields = false;
 
@@ -1998,12 +2068,16 @@ class CalibrationWireframe extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use CalibrationWireframe() / CalibrationWireframe.new instead')
   static CalibrationWireframe create() => CalibrationWireframe._();
+  static $pb.GeneratedMessage $_createMessage() => CalibrationWireframe._();
   @$core.override
-  CalibrationWireframe createEmptyInstance() => create();
+  CalibrationWireframe createEmptyInstance() => CalibrationWireframe._();
   @$core.pragma('dart2js:noInline')
   static CalibrationWireframe getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CalibrationWireframe>(create);
+      $pb.GeneratedMessage.$_defaultFor<CalibrationWireframe>(
+          CalibrationWireframe.$_createMessage);
   static CalibrationWireframe? _defaultInstance;
 
   @$pb.TagNumber(1)

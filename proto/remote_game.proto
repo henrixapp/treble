@@ -48,46 +48,13 @@ message GetProfileRequest {
   string player_id = 1; // empty for currently authenticated player
 }
 
-// --- Game Rules & Dynamic Configuration ---
-
-enum GameType {
-  GAME_TYPE_X01 = 0;
-  GAME_TYPE_CRICKET = 1;
-}
-
-enum InOutRule {
-  SINGLE = 0;
-  DOUBLE = 1;
-  MASTER = 2;
-}
-
-enum StartPlayerRule {
-  RANDOM = 0;
-  LOSER_STARTS = 1;
-  FIXED_ORDER = 2;
-}
-
-message X01Config {
-  int32 starting_score = 1; // 301, 501, 701
-  InOutRule in_rule = 2;
-  InOutRule out_rule = 3;
-  int32 legs_to_win = 4;
-  int32 sets_to_win = 5;
-}
-
-message CricketConfig {
-  repeated int32 targets = 1;    // e.g. [15, 16, 17, 18, 19, 20, 25] or any custom subset of 1-20 and Bull
-  int32 needed_to_open = 2;      // hits required to open/close (e.g. 3, or dynamic >= 1)
-  StartPlayerRule start_player = 3;
-  int32 legs_to_win = 4;
-}
+// --- Rule-Agnostic Game Configuration ---
 
 message GameConfig {
-  GameType game_type = 1;
-  oneof config {
-    X01Config x01 = 2;
-    CricketConfig cricket = 3;
-  }
+  string game_mode = 1;        // e.g. "x01", "cricket", "half_it", "checkout_practice"
+  string ruleset_version = 2;  // e.g. "1.0.0"
+  string settings_json = 3;    // JSON-serialized mode parameters
+  string display_name = 4;     // Human-readable title (e.g. "501 Double Out")
 }
 
 // --- Match Lobby ---
@@ -124,38 +91,62 @@ message DartThrow {
   int32 multiplier = 3; // 0 (Miss), 1 (Single), 2 (Double), 3 (Treble)
   double coord_x = 4;   // normalized board coordinate X
   double coord_y = 5;   // normalized board coordinate Y
+  int32 score_value = 6;// points contributed by this throw
 }
 
-message PlayerScoreState {
+message TurnCommit {
+  int32 turn_index = 1;
+  string player_id = 2;
+  repeated DartThrow throws = 3;
+  string state_hash = 4;
+  int32 leg_index = 5;
+}
+
+message TurnBroadcast {
+  int32 turn_index = 1;
+  string player_id = 2;
+  repeated DartThrow throws = 3;
+  string state_hash = 4;
+  int32 leg_index = 5;
+  int64 timestamp_ms = 6;
+}
+
+message HostRecoverySnapshot {
+  int32 turn_index = 1;
+  string state_json = 2;
+  string state_hash = 3;
+}
+
+message PlayerMatchStats {
   string player_id = 1;
-  int32 current_score = 2;            // remaining points in X01, or accumulated points in Cricket
-  int32 legs_won = 3;
-  int32 sets_won = 4;
-  map<int32, int32> cricket_hits = 5; // target_sector -> hits count (for Cricket)
-  repeated DartThrow current_turn_throws = 6;
-  bool is_turn = 7;
-  string display_name = 8;
-  float average = 9;
-  float first_nine_average = 10;
-  float checkout_percentage = 11;
-  int32 plus_60 = 12;
-  int32 plus_80 = 13;
-  int32 plus_100 = 14;
-  int32 plus_140 = 15;
-  int32 plus_180 = 16;
-  repeated DartThrow match_throws = 17;
+  float average = 2;
+  float first_nine_average = 3;
+  float checkout_percentage = 4;
+  int32 plus_60 = 5;
+  int32 plus_80 = 6;
+  int32 plus_100 = 7;
+  int32 plus_140 = 8;
+  int32 plus_180 = 9;
+  int64 total_points = 10;
+  int32 total_throws = 11;
+  string stats_json = 12; // mode-specific extra metrics (e.g. MPR, hits)
 }
 
-message MatchSnapshot {
-  string match_id = 1;
-  string match_code = 2;
-  GameConfig config = 3;
-  string active_player_id = 4;
-  repeated PlayerScoreState players = 5;
-  int32 current_leg = 6;
-  int32 current_set = 7;
-  bool is_finished = 8;
-  string winner_player_id = 9;
+message FinishMatchRequest {
+  string winner_player_id = 1;
+  repeated PlayerMatchStats player_stats = 2;
+  string match_summary_json = 3;
+}
+
+message MatchFinishedEvent {
+  string winner_player_id = 1;
+  repeated PlayerMatchStats player_stats = 2;
+}
+
+message ReplayTurnsResponse {
+  GameConfig config = 1;
+  repeated TurnBroadcast turns = 2;
+  repeated string player_ids = 3;
 }
 
 // WebRTC Signaling payload
@@ -183,38 +174,39 @@ message ClientMatchEvent {
     string join_token = 2;
 
     // In-match actions
-    DartThrow stage_throw = 3;       // Live throw staging (uncommitted)
-    int32 clear_slot = 4;            // Slot correction (0, 1, 2)
-    bool commit_turn = 5;            // Auto or manual turn confirmation
+    DartThrow stage_throw = 3;             // Live throw staging (uncommitted)
+    int32 clear_slot = 4;                  // Slot correction (0, 1, 2)
+    TurnCommit commit_turn = 5;            // Committed turn with state hash
+    HostRecoverySnapshot recovery_snapshot = 6; // Host tie-breaker snapshot on hash mismatch
+    FinishMatchRequest finish_match = 7;   // Match conclusion reported by host
 
     // P2P Signaling & Media
-    WebRtcSignal webrtc_signal = 6;
-    HitZoomData hit_zoom = 7;        // Relaying hit zoom snapshot to peer
+    WebRtcSignal webrtc_signal = 8;
+    HitZoomData hit_zoom = 9;              // Relaying hit zoom snapshot to peer
 
     // Keep-alive
-    int64 ping_timestamp_ms = 8;
+    int64 ping_timestamp_ms = 10;
   }
 }
 
 // Bidirectional Streaming Envelope: Server -> Client
 message ServerMatchEvent {
   oneof event {
-    MatchSnapshot snapshot = 1;       // Full state on join/reconnect
-    DartThrow throw_staged = 2;       // Opponent's staged throw preview
-    int32 slot_cleared = 3;           // Opponent cleared a staged slot
-    MatchSnapshot turn_committed = 4; // Turn committed & advanced to next player
-    string bust_occurred = 5;         // Player ID who busted
-    string leg_won = 6;               // Player ID who won leg
-    string match_won = 7;             // Player ID who won match
+    ReplayTurnsResponse replay_turns = 1;  // Turn history & config on join/reconnect
+    DartThrow throw_staged = 2;            // Opponent's staged throw preview
+    int32 slot_cleared = 3;                // Opponent cleared a staged slot
+    TurnBroadcast turn_committed = 4;      // Turn committed & relayed to all clients
+    HostRecoverySnapshot recovery_snapshot = 5; // Host recovery snapshot relayed to clients
+    MatchFinishedEvent match_finished = 6; // Match finished with final player stats
 
-    WebRtcSignal webrtc_signal = 8;   // Forwarded peer signaling
-    HitZoomData hit_zoom = 9;         // Opponent's hit zoom snapshot
+    WebRtcSignal webrtc_signal = 7;        // Forwarded peer signaling
+    HitZoomData hit_zoom = 8;              // Opponent's hit zoom snapshot
 
-    string player_disconnected = 10;  // Grace period active
-    string player_reconnected = 11;
+    string player_disconnected = 9;        // Grace period active
+    string player_reconnected = 10;
 
-    int64 pong_timestamp_ms = 12;
-    string error_message = 13;
+    int64 pong_timestamp_ms = 11;
+    string error_message = 12;
   }
 }
 

@@ -10,9 +10,20 @@ abstract class RemoteMatchEvent extends Equatable {
 class StartRemoteMatch extends RemoteMatchEvent {
   final String matchId;
   final String myPlayerId;
-  const StartRemoteMatch({required this.matchId, required this.myPlayerId});
+  final GameConfig? config;
+  final List<String>? playerIds;
+  final List<LobbyParticipant>? participants;
+
+  const StartRemoteMatch({
+    required this.matchId,
+    required this.myPlayerId,
+    this.config,
+    this.playerIds,
+    this.participants,
+  });
+
   @override
-  List<Object?> get props => [matchId, myPlayerId];
+  List<Object?> get props => [matchId, myPlayerId, config, playerIds, participants];
 }
 
 class StageThrowEvent extends RemoteMatchEvent {
@@ -21,6 +32,7 @@ class StageThrowEvent extends RemoteMatchEvent {
   final int multiplier;
   final double coordX;
   final double coordY;
+
   const StageThrowEvent({
     required this.slotIndex,
     required this.sector,
@@ -28,6 +40,7 @@ class StageThrowEvent extends RemoteMatchEvent {
     this.coordX = 0.0,
     this.coordY = 0.0,
   });
+
   @override
   List<Object?> get props => [slotIndex, sector, multiplier, coordX, coordY];
 }

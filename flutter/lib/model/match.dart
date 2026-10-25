@@ -15,6 +15,8 @@ class DMtchs extends Table {
   DateTimeColumn get endDate => dateTime().nullable()();
   IntColumn get winnerId => integer().nullable()();
   IntColumn get baseScore => integer().nullable()();
+  BoolColumn get isRemote => boolean().withDefault(const Constant(false))();
+  TextColumn get remoteMatchId => text().nullable()();
   /*
   @override
   List<Object> get props => [id, turn, ...games];

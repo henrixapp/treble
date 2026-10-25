@@ -26,6 +26,7 @@ func InitDB(dbPath string) (*gorm.DB, error) {
 		&PlayerIdentity{},
 		&PlayerStats{},
 		&MatchRecord{},
+		&TurnRecord{},
 		&LegRecord{},
 	); err != nil {
 		return nil, fmt.Errorf("failed to auto-migrate database: %w", err)

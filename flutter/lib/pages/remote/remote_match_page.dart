@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -46,7 +47,11 @@ class RemoteMatchPage extends StatelessWidget {
     return BlocProvider(
       create: (context) => RemoteMatchBloc(
         repository: context.read<RemoteGameRepository>(),
-      )..add(StartRemoteMatch(matchId: matchId, myPlayerId: myPlayerId)),
+      )..add(StartRemoteMatch(
+          matchId: matchId,
+          myPlayerId: myPlayerId,
+          config: config,
+        )),
       child: _RemoteMatchView(
         matchId: matchId,
         myPlayerId: myPlayerId,
@@ -735,7 +740,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
   Widget _buildCurrentPlayerNextToBoard(
     BuildContext context,
     RemoteMatchInProgress state,
-    PlayerScoreState? activePlayer,
+    RemotePlayerState? activePlayer,
     String activeName,
     List<DartThrow> activeThrows,
   ) {
@@ -746,7 +751,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
       0,
       (sum, t) => sum + _dartThrowPoints(t),
     );
-    final isX01 = state.snapshot.config.gameType == GameType.GAME_TYPE_X01;
+    final isX01 = state.snapshot.config.gameMode.toLowerCase() != 'cricket';
     final liveRemaining = isX01
         ? (currentScore - turnStagedScore).clamp(0, currentScore)
         : currentScore + turnStagedScore;
@@ -1484,9 +1489,36 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
     );
   }
 
+  int _getCricketNeeded(GameConfig config) {
+    if (config.settingsJson.isNotEmpty) {
+      try {
+        final s = jsonDecode(config.settingsJson);
+        if (s is Map && s['needed_to_open'] != null) {
+          return (s['needed_to_open'] as num).toInt();
+        }
+      } catch (_) {}
+    }
+    return 3;
+  }
+
+  InOutType _getOutType(GameConfig config) {
+    if (config.settingsJson.isNotEmpty) {
+      try {
+        final s = jsonDecode(config.settingsJson);
+        if (s is Map) {
+          final rule =
+              (s['out_rule'] ?? s['outType'])?.toString().toLowerCase();
+          if (rule == 'single') return InOutType.single;
+          if (rule == 'master') return InOutType.master;
+        }
+      } catch (_) {}
+    }
+    return InOutType.double;
+  }
+
   Widget _buildScoreboardStrip(RemoteMatchInProgress state) {
     final isCricket =
-        state.snapshot.config.gameType == GameType.GAME_TYPE_CRICKET;
+        state.snapshot.config.gameMode.toLowerCase() == 'cricket';
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -1563,9 +1595,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
                   Wrap(
                     spacing: 3,
                     children: p.cricketHits.entries.map((entry) {
-                      final needed = state.snapshot.config.cricket.neededToOpen > 0
-                          ? state.snapshot.config.cricket.neededToOpen
-                          : 3;
+                      final needed = _getCricketNeeded(state.snapshot.config);
                       final isClosed = entry.value >= needed;
                       return Container(
                         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
@@ -1612,7 +1642,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
     BuildContext context,
     RemoteMatchInProgress state,
   ) {
-    final isX01 = state.snapshot.config.gameType == GameType.GAME_TYPE_X01;
+    final isX01 = state.snapshot.config.gameMode.toLowerCase() != 'cricket';
     final currentThrws = state.myStagedThrows.map((t) => Thrw(
       id: const drift.Value.absent(),
       section: t.sector,
@@ -1674,11 +1704,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
               return ["", "", ""];
             },
             remainingScore: isX01 ? state.myScoreState?.currentScore : null,
-            outType: state.snapshot.config.x01.outRule == InOutRule.SINGLE
-                ? InOutType.single
-                : (state.snapshot.config.x01.outRule == InOutRule.MASTER
-                    ? InOutType.master
-                    : InOutType.double),
+            outType: _getOutType(state.snapshot.config),
           ),
         );
       },
@@ -1859,7 +1885,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
     );
   }
 
-  void _showStatsModal(BuildContext context, List<PlayerScoreState> players) {
+  void _showStatsModal(BuildContext context, List<RemotePlayerState> players) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,

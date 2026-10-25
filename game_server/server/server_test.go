@@ -144,7 +144,14 @@ func TestServer_LobbyManagement(t *testing.T) {
 	ctx2 := authContext(ctx, u2.Token)
 
 	// Host creates lobby
-	lobbyState, err := client.CreateLobby(ctx1, &remotegame.CreateLobbyRequest{})
+	lobbyState, err := client.CreateLobby(ctx1, &remotegame.CreateLobbyRequest{
+		Config: &remotegame.GameConfig{
+			GameMode:       "x01",
+			RulesetVersion: "1.0.0",
+			SettingsJson:   `{"starting_score":501}`,
+			DisplayName:    "501 Double Out",
+		},
+	})
 	if err != nil {
 		t.Fatalf("create lobby failed: %v", err)
 	}
@@ -215,20 +222,22 @@ func TestServer_StreamMatch_FullFlow(t *testing.T) {
 	ctx2 := authContext(ctx, u2.Token)
 
 	// Create & join lobby
-	lobby, _ := client.CreateLobby(ctx1, &remotegame.CreateLobbyRequest{
+	lobby, err := client.CreateLobby(ctx1, &remotegame.CreateLobbyRequest{
 		Config: &remotegame.GameConfig{
-			GameType: remotegame.GameType_GAME_TYPE_X01,
-			Config: &remotegame.GameConfig_X01{
-				X01: &remotegame.X01Config{
-					StartingScore: 301,
-					InRule:        remotegame.InOutRule_SINGLE,
-					OutRule:       remotegame.InOutRule_SINGLE,
-					LegsToWin:     1,
-				},
-			},
+			GameMode:       "x01",
+			RulesetVersion: "1.0.0",
+			SettingsJson:   `{"starting_score":301,"in_rule":"single","out_rule":"single","legs_to_win":1}`,
+			DisplayName:    "301 Open Out",
 		},
 	})
-	client.JoinLobby(ctx2, &remotegame.JoinLobbyRequest{MatchCode: lobby.MatchCode})
+	if err != nil {
+		t.Fatalf("failed to create lobby: %v", err)
+	}
+
+	_, err = client.JoinLobby(ctx2, &remotegame.JoinLobbyRequest{MatchCode: lobby.MatchCode})
+	if err != nil {
+		t.Fatalf("failed to join lobby: %v", err)
+	}
 
 	internalLobby, _ := srv.GetLobbyManager().GetLobbyByCode(lobby.MatchCode)
 	matchID := internalLobby.MatchID
@@ -253,21 +262,24 @@ func TestServer_StreamMatch_FullFlow(t *testing.T) {
 		Event:   &remotegame.ClientMatchEvent_JoinToken{JoinToken: u2.Token},
 	})
 
-	// Both should receive initial snapshot
+	// Both should receive initial replay turns
 	init1, err := stream1.Recv()
-	if err != nil || init1.GetSnapshot() == nil {
-		t.Fatalf("stream1 initial snapshot failed: %v", err)
+	if err != nil || init1.GetReplayTurns() == nil {
+		t.Fatalf("stream1 initial replay_turns failed: %v", err)
 	}
 	init2, err := stream2.Recv()
-	if err != nil || init2.GetSnapshot() == nil {
-		t.Fatalf("stream2 initial snapshot failed: %v", err)
+	if err != nil || init2.GetReplayTurns() == nil {
+		t.Fatalf("stream2 initial replay_turns failed: %v", err)
 	}
 
-	if init1.GetSnapshot().ActivePlayerId != u1.Profile.PlayerId {
-		t.Errorf("expected player1 to be active player initially")
+	if init1.GetReplayTurns().Config.GameMode != "x01" {
+		t.Errorf("expected game_mode x01, got %s", init1.GetReplayTurns().Config.GameMode)
+	}
+	if len(init1.GetReplayTurns().Turns) != 0 {
+		t.Errorf("expected 0 turns initially, got %d", len(init1.GetReplayTurns().Turns))
 	}
 
-	// 1. StageThrow: Player 1 stages throw 1 (T20)
+	// 1. StageThrow: Player 1 stages throw 0 (T20)
 	stream1.Send(&remotegame.ClientMatchEvent{
 		MatchId: matchID,
 		Event: &remotegame.ClientMatchEvent_StageThrow{
@@ -275,6 +287,7 @@ func TestServer_StreamMatch_FullFlow(t *testing.T) {
 				SlotIndex:  0,
 				Sector:     20,
 				Multiplier: 3,
+				ScoreValue: 60,
 			},
 		},
 	})
@@ -309,7 +322,7 @@ func TestServer_StreamMatch_FullFlow(t *testing.T) {
 	stream1.Send(&remotegame.ClientMatchEvent{
 		MatchId: matchID,
 		Event: &remotegame.ClientMatchEvent_StageThrow{
-			StageThrow: &remotegame.DartThrow{SlotIndex: 0, Sector: 20, Multiplier: 3},
+			StageThrow: &remotegame.DartThrow{SlotIndex: 0, Sector: 20, Multiplier: 3, ScoreValue: 60},
 		},
 	})
 	stream2.Recv() // drain staged
@@ -317,7 +330,7 @@ func TestServer_StreamMatch_FullFlow(t *testing.T) {
 	stream1.Send(&remotegame.ClientMatchEvent{
 		MatchId: matchID,
 		Event: &remotegame.ClientMatchEvent_StageThrow{
-			StageThrow: &remotegame.DartThrow{SlotIndex: 1, Sector: 20, Multiplier: 3},
+			StageThrow: &remotegame.DartThrow{SlotIndex: 1, Sector: 20, Multiplier: 3, ScoreValue: 60},
 		},
 	})
 	stream2.Recv() // drain staged
@@ -325,38 +338,68 @@ func TestServer_StreamMatch_FullFlow(t *testing.T) {
 	stream1.Send(&remotegame.ClientMatchEvent{
 		MatchId: matchID,
 		Event: &remotegame.ClientMatchEvent_StageThrow{
-			StageThrow: &remotegame.DartThrow{SlotIndex: 2, Sector: 20, Multiplier: 3},
+			StageThrow: &remotegame.DartThrow{SlotIndex: 2, Sector: 20, Multiplier: 3, ScoreValue: 60},
 		},
 	})
 	stream2.Recv() // drain staged
 
-	// 4. CommitTurn: Player 1 commits
+	// 4. CommitTurn: Player 1 commits turn with state hash
 	stream1.Send(&remotegame.ClientMatchEvent{
 		MatchId: matchID,
 		Event: &remotegame.ClientMatchEvent_CommitTurn{
-			CommitTurn: true,
+			CommitTurn: &remotegame.TurnCommit{
+				TurnIndex: 0,
+				PlayerId:  u1.Profile.PlayerId,
+				Throws: []*remotegame.DartThrow{
+					{SlotIndex: 0, Sector: 20, Multiplier: 3, ScoreValue: 60},
+					{SlotIndex: 1, Sector: 20, Multiplier: 3, ScoreValue: 60},
+					{SlotIndex: 2, Sector: 20, Multiplier: 3, ScoreValue: 60},
+				},
+				StateHash: "hash_turn_0",
+				LegIndex:  0,
+			},
 		},
 	})
 
 	// Both receive TurnCommitted
-	tc1, _ := stream1.Recv()
-	tc2, _ := stream2.Recv()
-
-	if tc1.GetTurnCommitted() == nil || tc2.GetTurnCommitted() == nil {
-		t.Fatalf("expected TurnCommitted event")
+	tc1, err := stream1.Recv()
+	if err != nil || tc1.GetTurnCommitted() == nil {
+		t.Fatalf("stream1 failed receiving TurnCommitted: %v", err)
+	}
+	tc2, err := stream2.Recv()
+	if err != nil || tc2.GetTurnCommitted() == nil {
+		t.Fatalf("stream2 failed receiving TurnCommitted: %v", err)
 	}
 
-	// Player 1 remaining score: 301 - 180 = 121
-	snap := tc1.GetTurnCommitted()
-	if snap.Players[0].CurrentScore != 121 {
-		t.Errorf("expected player 1 score 121, got %d", snap.Players[0].CurrentScore)
+	bcast := tc1.GetTurnCommitted()
+	if bcast.TurnIndex != 0 || bcast.PlayerId != u1.Profile.PlayerId || bcast.StateHash != "hash_turn_0" {
+		t.Errorf("unexpected turn broadcast: %+v", bcast)
 	}
-	// Active player is now player 2!
-	if snap.ActivePlayerId != u2.Profile.PlayerId {
-		t.Errorf("expected active player to advance to player 2, got %s", snap.ActivePlayerId)
+	if len(bcast.Throws) != 3 {
+		t.Errorf("expected 3 throws in broadcast, got %d", len(bcast.Throws))
 	}
 
-	// 5. WebRTC signal relay: Player 2 sends offer to Player 1
+	// 5. RecoverySnapshot relay: Player 1 (Host) broadcasts state recovery snapshot
+	stream1.Send(&remotegame.ClientMatchEvent{
+		MatchId: matchID,
+		Event: &remotegame.ClientMatchEvent_RecoverySnapshot{
+			RecoverySnapshot: &remotegame.HostRecoverySnapshot{
+				TurnIndex: 0,
+				StateJson: `{"p1_remaining":121,"p2_remaining":301}`,
+				StateHash: "hash_turn_0",
+			},
+		},
+	})
+
+	recEvt, err := stream2.Recv()
+	if err != nil || recEvt.GetRecoverySnapshot() == nil {
+		t.Fatalf("stream2 failed receiving RecoverySnapshot: %v", err)
+	}
+	if recEvt.GetRecoverySnapshot().StateHash != "hash_turn_0" {
+		t.Errorf("unexpected recovery state hash: %s", recEvt.GetRecoverySnapshot().StateHash)
+	}
+
+	// 6. WebRTC signal relay: Player 2 sends offer to Player 1
 	stream2.Send(&remotegame.ClientMatchEvent{
 		MatchId: matchID,
 		Event: &remotegame.ClientMatchEvent_WebrtcSignal{
@@ -377,7 +420,7 @@ func TestServer_StreamMatch_FullFlow(t *testing.T) {
 		t.Errorf("unexpected sdp offer content: %s", rtcEvt.GetWebrtcSignal().GetSdpOffer())
 	}
 
-	// 6. HitZoom relay: Player 2 sends HitZoom snapshot
+	// 7. HitZoom relay: Player 2 sends HitZoom snapshot
 	stream2.Send(&remotegame.ClientMatchEvent{
 		MatchId: matchID,
 		Event: &remotegame.ClientMatchEvent_HitZoom{
@@ -397,7 +440,7 @@ func TestServer_StreamMatch_FullFlow(t *testing.T) {
 		t.Errorf("expected sector 20 in hit zoom")
 	}
 
-	// 7. Ping / Pong
+	// 8. Ping / Pong
 	stream1.Send(&remotegame.ClientMatchEvent{
 		MatchId: matchID,
 		Event: &remotegame.ClientMatchEvent_PingTimestampMs{
@@ -407,6 +450,49 @@ func TestServer_StreamMatch_FullFlow(t *testing.T) {
 	pongEvt, err := stream1.Recv()
 	if err != nil || pongEvt.GetPongTimestampMs() != 123456789 {
 		t.Errorf("expected pong timestamp 123456789, got %v", pongEvt)
+	}
+
+	// 9. FinishMatch: Host signals match completion with final stats
+	stream1.Send(&remotegame.ClientMatchEvent{
+		MatchId: matchID,
+		Event: &remotegame.ClientMatchEvent_FinishMatch{
+			FinishMatch: &remotegame.FinishMatchRequest{
+				WinnerPlayerId: u1.Profile.PlayerId,
+				PlayerStats: []*remotegame.PlayerMatchStats{
+					{
+						PlayerId:           u1.Profile.PlayerId,
+						Average:            100.2,
+						CheckoutPercentage: 50.0,
+						TotalPoints:        301,
+						TotalThrows:        9,
+					},
+					{
+						PlayerId:           u2.Profile.PlayerId,
+						Average:            60.0,
+						CheckoutPercentage: 0.0,
+						TotalPoints:        180,
+						TotalThrows:        9,
+					},
+				},
+				MatchSummaryJson: `{"mode":"x01","legs_played":1}`,
+			},
+		},
+	})
+
+	fin1, err := stream1.Recv()
+	if err != nil || fin1.GetMatchFinished() == nil {
+		t.Fatalf("stream1 expected match finished event: %v", err)
+	}
+	fin2, err := stream2.Recv()
+	if err != nil || fin2.GetMatchFinished() == nil {
+		t.Fatalf("stream2 expected match finished event: %v", err)
+	}
+
+	if fin1.GetMatchFinished().WinnerPlayerId != u1.Profile.PlayerId {
+		t.Errorf("expected winner %s, got %s", u1.Profile.PlayerId, fin1.GetMatchFinished().WinnerPlayerId)
+	}
+	if len(fin1.GetMatchFinished().PlayerStats) != 2 {
+		t.Errorf("expected 2 player stats in finished event")
 	}
 }
 
@@ -438,14 +524,14 @@ func TestServer_StreamMatch_GraceWindowAndForfeit(t *testing.T) {
 		MatchId: "match_" + lobby.MatchCode,
 		Event:   &remotegame.ClientMatchEvent_JoinToken{JoinToken: u1.Token},
 	})
-	stream1.Recv() // initial snapshot
+	stream1.Recv() // initial replay turns
 
 	// Stream 2 joins
 	stream2.Send(&remotegame.ClientMatchEvent{
 		MatchId: "match_" + lobby.MatchCode,
 		Event:   &remotegame.ClientMatchEvent_JoinToken{JoinToken: u2.Token},
 	})
-	stream2.Recv() // initial snapshot
+	stream2.Recv() // initial replay turns
 
 	// Player 2 closes stream (disconnects)
 	stream2.CloseSend()
@@ -459,10 +545,13 @@ func TestServer_StreamMatch_GraceWindowAndForfeit(t *testing.T) {
 	// Wait for grace window (100ms) to expire
 	time.Sleep(150 * time.Millisecond)
 
-	// Player 1 should receive MatchWon because Player 2 forfeited
+	// Player 1 should receive MatchFinished because Player 2 forfeited
 	wonEvt, err := stream1.Recv()
-	if err != nil || wonEvt.GetMatchWon() != u1.Profile.PlayerId {
-		t.Fatalf("expected MatchWon for player 1 after grace timeout: %v, evt: %v", err, wonEvt)
+	if err != nil || wonEvt.GetMatchFinished() == nil {
+		t.Fatalf("expected MatchFinished for player 1 after grace timeout: %v, evt: %v", err, wonEvt)
+	}
+	if wonEvt.GetMatchFinished().WinnerPlayerId != u1.Profile.PlayerId {
+		t.Errorf("expected winner %s, got %s", u1.Profile.PlayerId, wonEvt.GetMatchFinished().WinnerPlayerId)
 	}
 }
 
@@ -495,13 +584,13 @@ func TestServer_StreamMatch_ReconnectWithinGraceWindow(t *testing.T) {
 		MatchId: matchID,
 		Event:   &remotegame.ClientMatchEvent_JoinToken{JoinToken: u1.Token},
 	})
-	stream1.Recv() // snapshot
+	stream1.Recv() // replay turns
 
 	stream2.Send(&remotegame.ClientMatchEvent{
 		MatchId: matchID,
 		Event:   &remotegame.ClientMatchEvent_JoinToken{JoinToken: u2.Token},
 	})
-	stream2.Recv() // snapshot
+	stream2.Recv() // replay turns
 
 	// Player 2 disconnects
 	stream2.CloseSend()
@@ -525,10 +614,10 @@ func TestServer_StreamMatch_ReconnectWithinGraceWindow(t *testing.T) {
 		Event:   &remotegame.ClientMatchEvent_JoinToken{JoinToken: u2.Token},
 	})
 
-	// Reconnected player 2 gets fresh snapshot
-	snapEvt, err := reconnectedStream2.Recv()
-	if err != nil || snapEvt.GetSnapshot() == nil {
-		t.Fatalf("reconnected player 2 failed to receive snapshot: %v, evt: %v", err, snapEvt)
+	// Reconnected player 2 gets fresh replay turns
+	replayEvt, err := reconnectedStream2.Recv()
+	if err != nil || replayEvt.GetReplayTurns() == nil {
+		t.Fatalf("reconnected player 2 failed to receive replay turns: %v, evt: %v", err, replayEvt)
 	}
 
 	// Player 1 receives PlayerReconnected
@@ -539,10 +628,4 @@ func TestServer_StreamMatch_ReconnectWithinGraceWindow(t *testing.T) {
 
 	// Sleep past the initial grace window duration to ensure no forfeit occurred
 	time.Sleep(550 * time.Millisecond)
-
-	// Verify that match is still ongoing (not forfeited)
-	if snapEvt.GetSnapshot().IsFinished {
-		t.Errorf("match should not be finished after timely reconnection")
-	}
 }
-

@@ -160,15 +160,10 @@ func (s *Server) CreateLobby(ctx context.Context, req *remotegame.CreateLobbyReq
 	cfg := req.Config
 	if cfg == nil {
 		cfg = &remotegame.GameConfig{
-			GameType: remotegame.GameType_GAME_TYPE_X01,
-			Config: &remotegame.GameConfig_X01{
-				X01: &remotegame.X01Config{
-					StartingScore: 501,
-					InRule:        remotegame.InOutRule_SINGLE,
-					OutRule:       remotegame.InOutRule_DOUBLE,
-					LegsToWin:     1,
-				},
-			},
+			GameMode:       "x01",
+			RulesetVersion: "1.0.0",
+			SettingsJson:   `{"starting_score":501,"in_rule":"single","out_rule":"double","legs_to_win":1}`,
+			DisplayName:    "501 Double Out",
 		}
 	}
 
@@ -279,7 +274,7 @@ func (s *Server) StartLobbyMatch(ctx context.Context, req *remotegame.JoinLobbyR
 	if sess, err := s.sessionManager.GetOrCreateSession(matchID, lobbyState.MatchCode, lobbyState.Config, playerIDs); err == nil {
 		for _, p := range lobbyState.Participants {
 			if p.DisplayName != "" {
-				sess.engine.SetPlayerDisplayName(p.PlayerId, p.DisplayName)
+				sess.SetPlayerDisplayName(p.PlayerId, p.DisplayName)
 			}
 		}
 	}
@@ -339,7 +334,7 @@ func (s *Server) RematchLobby(ctx context.Context, req *remotegame.JoinLobbyRequ
 	if sess, err := s.sessionManager.GetOrCreateSession(matchID, lobbyState.MatchCode, lobbyState.Config, playerIDs); err == nil {
 		for _, p := range lobbyState.Participants {
 			if p.DisplayName != "" {
-				sess.engine.SetPlayerDisplayName(p.PlayerId, p.DisplayName)
+				sess.SetPlayerDisplayName(p.PlayerId, p.DisplayName)
 			}
 		}
 	}
@@ -408,7 +403,6 @@ func (s *Server) StreamMatch(stream remotegame.RemoteGameService_StreamMatchServ
 		switch evt := clientEvent.Event.(type) {
 		case *remotegame.ClientMatchEvent_StageThrow:
 			if err := activeSession.StageThrow(playerID, evt.StageThrow); err != nil {
-				// Send error feedback if not active player
 				stream.Send(&remotegame.ServerMatchEvent{
 					Event: &remotegame.ServerMatchEvent_ErrorMessage{
 						ErrorMessage: err.Error(),
@@ -426,7 +420,19 @@ func (s *Server) StreamMatch(stream remotegame.RemoteGameService_StreamMatchServ
 			}
 
 		case *remotegame.ClientMatchEvent_CommitTurn:
-			if _, err := activeSession.CommitTurn(playerID); err != nil {
+			if _, err := activeSession.CommitTurn(playerID, evt.CommitTurn); err != nil {
+				stream.Send(&remotegame.ServerMatchEvent{
+					Event: &remotegame.ServerMatchEvent_ErrorMessage{
+						ErrorMessage: err.Error(),
+					},
+				})
+			}
+
+		case *remotegame.ClientMatchEvent_RecoverySnapshot:
+			activeSession.HandleRecoverySnapshot(playerID, evt.RecoverySnapshot)
+
+		case *remotegame.ClientMatchEvent_FinishMatch:
+			if err := activeSession.FinishMatch(playerID, evt.FinishMatch); err != nil {
 				stream.Send(&remotegame.ServerMatchEvent{
 					Event: &remotegame.ServerMatchEvent_ErrorMessage{
 						ErrorMessage: err.Error(),
@@ -467,15 +473,10 @@ func (s *Server) resolveSession(matchID, playerID, displayName string) (*MatchSe
 	if err != nil {
 		// Fallback: create ad-hoc 501 session with this player
 		cfg := &remotegame.GameConfig{
-			GameType: remotegame.GameType_GAME_TYPE_X01,
-			Config: &remotegame.GameConfig_X01{
-				X01: &remotegame.X01Config{
-					StartingScore: 501,
-					InRule:        remotegame.InOutRule_SINGLE,
-					OutRule:       remotegame.InOutRule_DOUBLE,
-					LegsToWin:     1,
-				},
-			},
+			GameMode:       "x01",
+			RulesetVersion: "1.0.0",
+			SettingsJson:   `{"starting_score":501,"in_rule":"single","out_rule":"double","legs_to_win":1}`,
+			DisplayName:    "501 Double Out",
 		}
 		return s.sessionManager.GetOrCreateSession(matchID, "DRT-100", cfg, []string{playerID})
 	}
@@ -493,7 +494,7 @@ func (s *Server) resolveSession(matchID, playerID, displayName string) (*MatchSe
 	sess, err := s.sessionManager.GetOrCreateSession(lobby.MatchID, lobby.MatchCode, lobby.Config, playerIDs)
 	if err == nil {
 		for _, p := range lobby.Participants {
-			sess.engine.SetPlayerDisplayName(p.PlayerId, p.DisplayName)
+			sess.SetPlayerDisplayName(p.PlayerId, p.DisplayName)
 		}
 	}
 	return sess, err

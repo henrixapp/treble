@@ -200,6 +200,54 @@ class RemoteGameRepository {
     return client.streamMatch(clientStream, options: _authCallOptions);
   }
 
+  StreamController<ClientMatchEvent>? matchEventSink;
+  String? currentMatchId;
+
+  void attachMatchEventSink(StreamController<ClientMatchEvent> sink, {String? matchId}) {
+    matchEventSink = sink;
+    if (matchId != null) currentMatchId = matchId;
+  }
+
+  void detachMatchEventSink() {
+    matchEventSink = null;
+    currentMatchId = null;
+  }
+
+  void stageThrow(DartThrow dartThrow, {String? matchId}) {
+    matchEventSink?.add(ClientMatchEvent(
+      matchId: matchId ?? currentMatchId ?? '',
+      stageThrow: dartThrow,
+    ));
+  }
+
+  void clearSlot(int slotIndex, {String? matchId}) {
+    matchEventSink?.add(ClientMatchEvent(
+      matchId: matchId ?? currentMatchId ?? '',
+      clearSlot: slotIndex,
+    ));
+  }
+
+  void commitTurn(TurnCommit commit, {String? matchId}) {
+    matchEventSink?.add(ClientMatchEvent(
+      matchId: matchId ?? currentMatchId ?? '',
+      commitTurn: commit,
+    ));
+  }
+
+  void sendRecoverySnapshot(HostRecoverySnapshot snapshot, {String? matchId}) {
+    matchEventSink?.add(ClientMatchEvent(
+      matchId: matchId ?? currentMatchId ?? '',
+      recoverySnapshot: snapshot,
+    ));
+  }
+
+  void finishMatch(FinishMatchRequest request, {String? matchId}) {
+    matchEventSink?.add(ClientMatchEvent(
+      matchId: matchId ?? currentMatchId ?? '',
+      finishMatch: request,
+    ));
+  }
+
   Future<void> logout() async {
     _jwtToken = null;
     _cachedProfile = null;

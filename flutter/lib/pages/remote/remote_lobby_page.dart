@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:chips_choice/chips_choice.dart';
@@ -21,6 +22,9 @@ class RemoteLobbyPage extends StatefulWidget {
   State<RemoteLobbyPage> createState() => _RemoteLobbyPageState();
 }
 
+enum RemoteGameFormat { x01, cricket }
+enum RemoteInOutRule { single, double, master }
+
 class _RemoteLobbyPageState extends State<RemoteLobbyPage>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
@@ -29,14 +33,13 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
 
   // X01 config
   int _startingScore = 501;
-  InOutRule _outRule = InOutRule.DOUBLE;
+  RemoteInOutRule _outRule = RemoteInOutRule.double;
   int _legsToWin = 3;
 
   // Dynamic Cricket config
-  GameType _gameType = GameType.GAME_TYPE_X01;
+  RemoteGameFormat _gameType = RemoteGameFormat.x01;
   List<int> _cricketTargets = [15, 16, 17, 18, 19, 20, 25];
   int _cricketNeededToOpen = 3;
-  final StartPlayerRule _startPlayerRule = StartPlayerRule.RANDOM;
 
   @override
   void initState() {
@@ -190,14 +193,14 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
           children: [
             Text("GAME FORMAT", style: AppTheme.sectionLabel()),
             const SizedBox(height: 12),
-            SegmentedButton<GameType>(
+            SegmentedButton<RemoteGameFormat>(
               segments: const [
                 ButtonSegment(
-                  value: GameType.GAME_TYPE_X01,
+                  value: RemoteGameFormat.x01,
                   label: Text('X01 (501 / 301)'),
                 ),
                 ButtonSegment(
-                  value: GameType.GAME_TYPE_CRICKET,
+                  value: RemoteGameFormat.cricket,
                   label: Text('Cricket'),
                 ),
               ],
@@ -206,7 +209,7 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
                   setState(() => _gameType = set.first),
             ),
             const SizedBox(height: 20),
-            if (_gameType == GameType.GAME_TYPE_X01) ...[
+            if (_gameType == RemoteGameFormat.x01) ...[
               DropdownButtonFormField<int>(
                 initialValue: _startingScore,
                 dropdownColor: AppTheme.surfaceElevated,
@@ -219,26 +222,26 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
                 onChanged: (v) => setState(() => _startingScore = v ?? 501),
               ),
               const SizedBox(height: 14),
-              DropdownButtonFormField<InOutRule>(
+              DropdownButtonFormField<RemoteInOutRule>(
                 initialValue: _outRule,
                 dropdownColor: AppTheme.surfaceElevated,
                 decoration: const InputDecoration(labelText: 'Checkout Rule'),
                 items: const [
                   DropdownMenuItem(
-                    value: InOutRule.SINGLE,
+                    value: RemoteInOutRule.single,
                     child: Text('Single Out'),
                   ),
                   DropdownMenuItem(
-                    value: InOutRule.DOUBLE,
+                    value: RemoteInOutRule.double,
                     child: Text('Double Out (Standard)'),
                   ),
                   DropdownMenuItem(
-                    value: InOutRule.MASTER,
+                    value: RemoteInOutRule.master,
                     child: Text('Master Out (Double / Treble)'),
                   ),
                 ],
                 onChanged: (v) =>
-                    setState(() => _outRule = v ?? InOutRule.DOUBLE),
+                    setState(() => _outRule = v ?? RemoteInOutRule.double),
               ),
             ] else ...[
               Text('TARGET SECTORS', style: AppTheme.sectionLabel()),
@@ -302,21 +305,24 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
               icon: const Icon(Icons.bolt_rounded),
               label: const Text('Create Match Room'),
               onPressed: () {
-                final config = GameConfig(gameType: _gameType);
-                if (_gameType == GameType.GAME_TYPE_X01) {
-                  config.x01 = X01Config(
-                    startingScore: _startingScore,
-                    outRule: _outRule,
-                    legsToWin: _legsToWin,
-                  );
-                } else {
-                  config.cricket = CricketConfig(
-                    targets: _cricketTargets,
-                    neededToOpen: _cricketNeededToOpen,
-                    startPlayer: _startPlayerRule,
-                    legsToWin: _legsToWin,
-                  );
-                }
+                final isX01 = _gameType == RemoteGameFormat.x01;
+                final config = GameConfig(
+                  gameMode: isX01 ? 'x01' : 'cricket',
+                  rulesetVersion: '1.0.0',
+                  displayName: isX01 ? '$_startingScore X01' : 'Cricket',
+                  settingsJson: jsonEncode(isX01
+                      ? {
+                          'starting_score': _startingScore,
+                          'out_rule': _outRule.name,
+                          'legs_to_win': _legsToWin,
+                        }
+                      : {
+                          'targets': _cricketTargets,
+                          'needed_to_open': _cricketNeededToOpen,
+                          'start_player': 'random',
+                          'legs_to_win': _legsToWin,
+                        }),
+                );
                 context.read<RemoteLobbyBloc>().add(
                   CreateLobbyRequested(config),
                 );

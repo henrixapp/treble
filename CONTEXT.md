@@ -174,8 +174,24 @@ _Avoid_: Ladder end, Target finish
 ## Remote Play & Streaming Domain
 
 ### Remote Match
-A match conducted between players at separate physical dartboards, synchronized through a centralized game state.
+A match conducted between players at separate physical dartboards, synchronized through client-replicated turn event relay and state hashing.
 _Avoid_: Online game, Network match, Cloud game
+
+### Replicated Turn Relay
+A lightweight synchronization architecture where the remote game server relays uncommitted throws, turn commitments, and state hashes between clients without running rules engines.
+_Avoid_: Centralized game engine, Authoritative server engine
+
+### State Hash
+A deterministic cryptographic checksum computed across a player's local game engine state after each turn, exchanged to verify lockstep synchronization between peer clients.
+_Avoid_: Checksum string, Game hash, Sync CRC
+
+### Host Tie-Breaker Snapshot
+An authoritative serialized state snapshot emitted exclusively by the match host to force-reconcile guest clients upon detection of a State Hash mismatch.
+_Avoid_: State overwrite, Host override dump
+
+### Turn Record
+A persisted server record storing an individual committed turn's sequence, player, slot throws, coordinates, and state hash for match replayability and player performance analysis.
+_Avoid_: Throw log row, Turn entry
 
 ### Match Lobby
 A coordinated staging area where players gather, configure game options, and establish connections before launching a Remote Match.

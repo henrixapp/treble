@@ -3,21 +3,20 @@ package server
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"sync"
 	"time"
 
 	"gorm.io/gorm"
 
 	"treble-game-server/database"
-	"treble-game-server/engine"
 	"treble-game-server/remotegame"
 )
 
 var (
-	ErrSessionNotFound   = errors.New("match session not found")
-	ErrNotActivePlayer   = errors.New("not the active player")
+	ErrSessionNotFound     = errors.New("match session not found")
+	ErrNotActivePlayer     = errors.New("not the active player")
 	ErrSlotIndexOutOfRange = errors.New("slot index must be between 0 and 2")
+	ErrMatchFinished       = errors.New("match has finished")
 )
 
 // StreamSender abstracts gRPC stream sending.
@@ -35,23 +34,23 @@ type participantConn struct {
 	doneCh          chan struct{}
 }
 
-// MatchSession controls the live state machine, real-time sync, and WebRTC relay for a match.
+// MatchSession controls the live replicated turn relay and real-time sync for a match.
 type MatchSession struct {
-	mu           sync.Mutex
-	matchID      string
-	matchCode    string
-	config       *remotegame.GameConfig
-	engine       engine.GameEngine
-	participants map[string]*participantConn
-	playerOrder  []string
-	stagedThrows map[int32]*remotegame.DartThrow
-	db           *gorm.DB
+	mu            sync.Mutex
+	matchID       string
+	matchCode     string
+	config        *remotegame.GameConfig
+	participants  map[string]*participantConn
+	playerOrder   []string
+	stagedThrows  map[int32]*remotegame.DartThrow
+	turns         []*remotegame.TurnBroadcast
+	db            *gorm.DB
 	graceDuration time.Duration
 
 	isClosed bool
 }
 
-// NewMatchSession creates an active match session with an authoritative engine.
+// NewMatchSession creates an active match session.
 func NewMatchSession(
 	matchID, matchCode string,
 	config *remotegame.GameConfig,
@@ -63,26 +62,14 @@ func NewMatchSession(
 		graceDuration = 60 * time.Second
 	}
 
-	var gameEng engine.GameEngine
-	var err error
-
-	if config.GetGameType() == remotegame.GameType_GAME_TYPE_CRICKET {
-		gameEng, err = engine.NewCricketEngine(matchID, matchCode, config, playerIDs)
-	} else {
-		gameEng, err = engine.NewX01Engine(matchID, matchCode, config, playerIDs)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to initialize game engine: %w", err)
-	}
-
 	session := &MatchSession{
 		matchID:       matchID,
 		matchCode:     matchCode,
 		config:        config,
-		engine:        gameEng,
 		participants:  make(map[string]*participantConn),
 		playerOrder:   playerIDs,
 		stagedThrows:  make(map[int32]*remotegame.DartThrow),
+		turns:         make([]*remotegame.TurnBroadcast, 0),
 		db:            db,
 		graceDuration: graceDuration,
 	}
@@ -99,6 +86,16 @@ func NewMatchSession(
 	return session, nil
 }
 
+// SetPlayerDisplayName updates the cached display name for a participant.
+func (s *MatchSession) SetPlayerDisplayName(playerID, displayName string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if part, ok := s.participants[playerID]; ok {
+		part.displayName = displayName
+	}
+}
+
 // RegisterConnection attaches a player's stream to this session.
 func (s *MatchSession) RegisterConnection(playerID, displayName string, sender StreamSender) error {
 	s.mu.Lock()
@@ -106,7 +103,6 @@ func (s *MatchSession) RegisterConnection(playerID, displayName string, sender S
 
 	part, exists := s.participants[playerID]
 	if !exists {
-		// New participant joining match
 		part = &participantConn{
 			playerID:    playerID,
 			displayName: displayName,
@@ -115,12 +111,8 @@ func (s *MatchSession) RegisterConnection(playerID, displayName string, sender S
 		}
 		s.participants[playerID] = part
 		s.playerOrder = append(s.playerOrder, playerID)
-	} else {
+	} else if displayName != "" {
 		part.displayName = displayName
-	}
-
-	if displayName != "" {
-		s.engine.SetPlayerDisplayName(playerID, displayName)
 	}
 
 	isReconnect := part.hasConnected && !part.isConnected
@@ -131,20 +123,21 @@ func (s *MatchSession) RegisterConnection(playerID, displayName string, sender S
 
 	part.hasConnected = true
 	part.isConnected = true
-	// Start sender pump
 	part.doneCh = make(chan struct{})
 	go s.runSenderPump(part, sender)
 
-	// Send initial MatchSnapshot
-	snapshot := s.engine.GetSnapshot()
+	// Send turn replay history and game configuration on join/reconnect
 	s.sendDirect(part, &remotegame.ServerMatchEvent{
-		Event: &remotegame.ServerMatchEvent_Snapshot{
-			Snapshot: snapshot,
+		Event: &remotegame.ServerMatchEvent_ReplayTurns{
+			ReplayTurns: &remotegame.ReplayTurnsResponse{
+				Config:    s.config,
+				Turns:     s.turns,
+				PlayerIds: s.playerOrder,
+			},
 		},
 	})
 
 	if isReconnect {
-		// Broadcast reconnect to opponents
 		s.broadcastToOthersLocked(playerID, &remotegame.ServerMatchEvent{
 			Event: &remotegame.ServerMatchEvent_PlayerReconnected{
 				PlayerReconnected: playerID,
@@ -155,7 +148,7 @@ func (s *MatchSession) RegisterConnection(playerID, displayName string, sender S
 	return nil
 }
 
-// OnDisconnect initiates the 60s Grace Window.
+// OnDisconnect initiates the Grace Window for disconnected player.
 func (s *MatchSession) OnDisconnect(playerID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -168,18 +161,16 @@ func (s *MatchSession) OnDisconnect(playerID string) {
 	part.isConnected = false
 	close(part.doneCh)
 
-	if s.engine.IsFinished() {
+	if s.isClosed {
 		return
 	}
 
-	// Broadcast player disconnected event
 	s.broadcastToOthersLocked(playerID, &remotegame.ServerMatchEvent{
 		Event: &remotegame.ServerMatchEvent_PlayerDisconnected{
 			PlayerDisconnected: playerID,
 		},
 	})
 
-	// Start Grace Window timer
 	part.disconnectTimer = time.AfterFunc(s.graceDuration, func() {
 		s.handleGraceWindowExpired(playerID)
 	})
@@ -190,20 +181,20 @@ func (s *MatchSession) handleGraceWindowExpired(playerID string) {
 	defer s.mu.Unlock()
 
 	part, exists := s.participants[playerID]
-	if !exists || part.isConnected || s.engine.IsFinished() {
+	if !exists || part.isConnected || s.isClosed {
 		return
 	}
 
-	// Player forfeited
-	res, err := s.engine.Forfeit(playerID)
-	if err == nil && res != nil {
-		s.broadcastAllLocked(&remotegame.ServerMatchEvent{
-			Event: &remotegame.ServerMatchEvent_MatchWon{
-				MatchWon: res.WinnerID,
-			},
-		})
-		s.persistMatchRecordLocked(res.WinnerID)
+	// Forfeit to the first connected opponent
+	var winnerID string
+	for _, pid := range s.playerOrder {
+		if pid != playerID {
+			winnerID = pid
+			break
+		}
 	}
+
+	s.finishMatchInternalLocked(winnerID, nil, "{\"forfeit\":true}")
 }
 
 // StageThrow previews a throw before commit.
@@ -211,19 +202,15 @@ func (s *MatchSession) StageThrow(playerID string, throw *remotegame.DartThrow) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.engine.IsFinished() {
-		return engine.ErrMatchFinished
+	if s.isClosed {
+		return ErrMatchFinished
 	}
-	if s.engine.GetActivePlayerID() != playerID {
-		return ErrNotActivePlayer
-	}
-	if throw.SlotIndex < 0 || throw.SlotIndex > 2 {
+	if throw == nil || throw.SlotIndex < 0 || throw.SlotIndex > 2 {
 		return ErrSlotIndexOutOfRange
 	}
 
 	s.stagedThrows[throw.SlotIndex] = throw
 
-	// Broadcast staged throw preview to opponent immediately
 	s.broadcastToOthersLocked(playerID, &remotegame.ServerMatchEvent{
 		Event: &remotegame.ServerMatchEvent_ThrowStaged{
 			ThrowStaged: throw,
@@ -238,11 +225,8 @@ func (s *MatchSession) ClearSlot(playerID string, slotIndex int32) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.engine.IsFinished() {
-		return engine.ErrMatchFinished
-	}
-	if s.engine.GetActivePlayerID() != playerID {
-		return ErrNotActivePlayer
+	if s.isClosed {
+		return ErrMatchFinished
 	}
 	if slotIndex < 0 || slotIndex > 2 {
 		return ErrSlotIndexOutOfRange
@@ -250,7 +234,6 @@ func (s *MatchSession) ClearSlot(playerID string, slotIndex int32) error {
 
 	delete(s.stagedThrows, slotIndex)
 
-	// Broadcast slot cleared to opponent
 	s.broadcastToOthersLocked(playerID, &remotegame.ServerMatchEvent{
 		Event: &remotegame.ServerMatchEvent_SlotCleared{
 			SlotCleared: slotIndex,
@@ -260,67 +243,144 @@ func (s *MatchSession) ClearSlot(playerID string, slotIndex int32) error {
 	return nil
 }
 
-// CommitTurn finalizes the active turn with the authoritative game engine.
-func (s *MatchSession) CommitTurn(playerID string) (*remotegame.MatchSnapshot, error) {
+// CommitTurn commits a completed turn and broadcasts it to all participants.
+func (s *MatchSession) CommitTurn(playerID string, commit *remotegame.TurnCommit) (*remotegame.TurnBroadcast, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.engine.IsFinished() {
-		return nil, engine.ErrMatchFinished
-	}
-	if s.engine.GetActivePlayerID() != playerID {
-		return nil, ErrNotActivePlayer
+	if s.isClosed {
+		return nil, ErrMatchFinished
 	}
 
-	// Order throws by slot index (0, 1, 2)
-	orderedThrows := make([]*remotegame.DartThrow, 0, len(s.stagedThrows))
-	for i := int32(0); i < 3; i++ {
-		if t, ok := s.stagedThrows[i]; ok {
-			orderedThrows = append(orderedThrows, t)
-		}
+	if commit == nil {
+		return nil, errors.New("empty turn commit")
 	}
 
-	res, err := s.engine.ProcessTurn(playerID, orderedThrows)
-	if err != nil {
-		return nil, err
+	if commit.PlayerId == "" {
+		commit.PlayerId = playerID
 	}
 
 	// Reset staged throws
 	s.stagedThrows = make(map[int32]*remotegame.DartThrow)
 
-	if res.IsBust {
-		s.broadcastAllLocked(&remotegame.ServerMatchEvent{
-			Event: &remotegame.ServerMatchEvent_BustOccurred{
-				BustOccurred: playerID,
-			},
-		})
+	now := time.Now().UnixMilli()
+	throwsBytes, _ := json.Marshal(commit.Throws)
+
+	if s.db != nil {
+		turnRec := database.TurnRecord{
+			MatchID:     s.matchID,
+			PlayerID:    commit.PlayerId,
+			TurnIndex:   commit.TurnIndex,
+			LegIndex:    commit.LegIndex,
+			ThrowsJSON:  string(throwsBytes),
+			StateHash:   commit.StateHash,
+			TimestampMS: now,
+			CreatedAt:   time.Now(),
+		}
+		s.db.Create(&turnRec)
 	}
 
-	if res.IsLegWon {
-		s.broadcastAllLocked(&remotegame.ServerMatchEvent{
-			Event: &remotegame.ServerMatchEvent_LegWon{
-				LegWon: playerID,
-			},
-		})
+	broadcast := &remotegame.TurnBroadcast{
+		TurnIndex:   commit.TurnIndex,
+		PlayerId:    commit.PlayerId,
+		Throws:      commit.Throws,
+		StateHash:   commit.StateHash,
+		LegIndex:    commit.LegIndex,
+		TimestampMs: now,
 	}
 
-	if res.IsMatchWon {
-		s.broadcastAllLocked(&remotegame.ServerMatchEvent{
-			Event: &remotegame.ServerMatchEvent_MatchWon{
-				MatchWon: res.WinnerID,
-			},
-		})
-		s.persistMatchRecordLocked(res.WinnerID)
-	}
+	s.turns = append(s.turns, broadcast)
 
-	// Broadcast updated turn committed snapshot to all players
 	s.broadcastAllLocked(&remotegame.ServerMatchEvent{
 		Event: &remotegame.ServerMatchEvent_TurnCommitted{
-			TurnCommitted: res.Snapshot,
+			TurnCommitted: broadcast,
 		},
 	})
 
-	return res.Snapshot, nil
+	return broadcast, nil
+}
+
+// HandleRecoverySnapshot relays a host state recovery snapshot to all other participants.
+func (s *MatchSession) HandleRecoverySnapshot(fromPlayerID string, snapshot *remotegame.HostRecoverySnapshot) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.broadcastToOthersLocked(fromPlayerID, &remotegame.ServerMatchEvent{
+		Event: &remotegame.ServerMatchEvent_RecoverySnapshot{
+			RecoverySnapshot: snapshot,
+		},
+	})
+}
+
+// FinishMatch concludes a match session, records stats, and broadcasts the finished event.
+func (s *MatchSession) FinishMatch(playerID string, req *remotegame.FinishMatchRequest) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.isClosed {
+		return nil
+	}
+
+	if req == nil {
+		return errors.New("empty finish match request")
+	}
+
+	s.finishMatchInternalLocked(req.WinnerPlayerId, req.PlayerStats, req.MatchSummaryJson)
+	return nil
+}
+
+func (s *MatchSession) finishMatchInternalLocked(winnerID string, playerStats []*remotegame.PlayerMatchStats, summaryJSON string) {
+	if s.isClosed {
+		return
+	}
+	s.isClosed = true
+
+	for _, part := range s.participants {
+		if part.disconnectTimer != nil {
+			part.disconnectTimer.Stop()
+			part.disconnectTimer = nil
+		}
+	}
+
+	if s.db != nil {
+		configBytes, _ := json.Marshal(s.config)
+		gameMode := ""
+		rulesetVer := ""
+		if s.config != nil {
+			gameMode = s.config.GameMode
+			rulesetVer = s.config.RulesetVersion
+		}
+
+		record := database.MatchRecord{
+			ID:               s.matchID,
+			MatchCode:        s.matchCode,
+			GameMode:         gameMode,
+			RulesetVersion:   rulesetVer,
+			ConfigJSON:       string(configBytes),
+			WinnerID:         winnerID,
+			IsFinished:       true,
+			StatsSummaryJSON: summaryJSON,
+		}
+		s.db.Save(&record)
+
+		statsToRecord := playerStats
+		if len(statsToRecord) == 0 {
+			for _, pid := range s.playerOrder {
+				statsToRecord = append(statsToRecord, &remotegame.PlayerMatchStats{PlayerId: pid})
+			}
+		}
+
+		_ = database.UpdatePlayerStats(s.db, winnerID, statsToRecord)
+	}
+
+	s.broadcastAllLocked(&remotegame.ServerMatchEvent{
+		Event: &remotegame.ServerMatchEvent_MatchFinished{
+			MatchFinished: &remotegame.MatchFinishedEvent{
+				WinnerPlayerId: winnerID,
+				PlayerStats:    playerStats,
+			},
+		},
+	})
 }
 
 // RelayWebRtcSignal forwards WebRTC signaling data between opponents.
@@ -343,7 +403,6 @@ func (s *MatchSession) RelayWebRtcSignal(fromPlayerID string, signal *remotegame
 		}
 	}
 
-	// Default: send to all other participants
 	s.broadcastToOthersLocked(fromPlayerID, event)
 }
 
@@ -371,6 +430,13 @@ func (s *MatchSession) RespondPing(playerID string, pingMs int64) {
 			},
 		})
 	}
+}
+
+// IsFinished returns whether the match session has concluded.
+func (s *MatchSession) IsFinished() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.isClosed
 }
 
 func (s *MatchSession) runSenderPump(part *participantConn, sender StreamSender) {
@@ -409,38 +475,6 @@ func (s *MatchSession) broadcastAllLocked(event *remotegame.ServerMatchEvent) {
 	for _, part := range s.participants {
 		if part.isConnected {
 			s.sendDirect(part, event)
-		}
-	}
-}
-
-func (s *MatchSession) persistMatchRecordLocked(winnerID string) {
-	if s.db == nil {
-		return
-	}
-
-	configBytes, _ := json.Marshal(s.config)
-	gameType := int32(s.config.GetGameType())
-
-	record := database.MatchRecord{
-		ID:         s.matchID,
-		MatchCode:  s.matchCode,
-		GameType:   gameType,
-		ConfigJSON: string(configBytes),
-		WinnerID:   winnerID,
-		IsFinished: true,
-	}
-
-	s.db.Save(&record)
-
-	// Update stats for all participating players
-	for _, pid := range s.playerOrder {
-		var stats database.PlayerStats
-		if err := s.db.Where("user_id = ?", pid).First(&stats).Error; err == nil {
-			stats.MatchesPlayed++
-			if pid == winnerID {
-				stats.MatchesWon++
-			}
-			s.db.Save(&stats)
 		}
 	}
 }
