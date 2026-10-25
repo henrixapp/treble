@@ -164,7 +164,7 @@ class DartLineDetector:
         u: np.ndarray,
         n: np.ndarray,
         s_max: float,
-        max_search_px: float = 25.0,
+        max_search_px: float = 40.0,
     ) -> float:
         h_img, w_img = raw_delta.shape[:2]
         best_s_tip = s_max
@@ -193,12 +193,17 @@ class DartLineDetector:
 
             c_max = max(corridor_vals) if corridor_vals else 0.0
             f_mean = float(np.mean(flank_vals)) if flank_vals else 0.0
-            if c_max >= 12.0 and c_max > f_mean + 7.5:
+            is_strong = c_max >= 11.0 and c_max > f_mean + 5.0
+            is_bridge = c_max >= 5.0 and c_max > f_mean + 2.0
+
+            if is_strong:
                 best_s_tip = s_probe
                 gap_count = 0
+            elif is_bridge:
+                gap_count = max(0, gap_count - 1)
             else:
                 gap_count += 1
-                if gap_count > 16:
+                if gap_count > 24:
                     break
 
         return best_s_tip

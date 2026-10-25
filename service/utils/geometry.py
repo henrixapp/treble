@@ -1,3 +1,4 @@
+import itertools
 import numpy as np
 try:
     import service.settings as settings
@@ -20,6 +21,23 @@ def points_to_line(points):
 
     # Normalize (optional, but good for stability)
     return line / np.linalg.norm(line[:2])
+
+
+def undistort_line_points(points, camera_matrix, dist_coeffs):
+    """
+    Undistorts 2D image points into linear pinhole camera coordinates matching P = K @ [R | t].
+    """
+    if (
+        camera_matrix is None
+        or dist_coeffs is None
+        or not np.any(np.abs(dist_coeffs) > 1e-6)
+    ):
+        return np.asarray(points, dtype=np.float32)
+
+    import cv2
+    pts = np.asarray(points, dtype=np.float32).reshape(-1, 1, 2)
+    undist = cv2.undistortPoints(pts, camera_matrix, dist_coeffs, P=camera_matrix)
+    return undist.reshape(-1, 2)
 
 
 def reprojection_error_2d(line_params, proj_matrix, point1_3d, point2_3d) -> float:
@@ -51,20 +69,54 @@ def reprojection_error_2d(line_params, proj_matrix, point1_3d, point2_3d) -> flo
 
 
 def compute_3d_line(lines):
+    """
+    Triangulates 3D line from per-camera 2D lines and projection matrices
+    via normalized Euclidean plane intersection.
+    Returns (point1, point2) spanning the 3D ray segment near the board.
+    """
+    normals = []
+    distances = []
+    for l, M in lines:
+        plane = M.T @ l
+        n = plane[:3]
+        norm = np.linalg.norm(n)
+        if norm < 1e-9:
+            continue
+        normals.append(n / norm)
+        distances.append(plane[3] / norm)
 
-    A = np.vstack([M.T @ l for l, M in lines])
-    # 3. Use SVD to find the null space (the 3D line)
-    # The last two rows of Vh (or last two columns of V) span the 3D line
-    _, _, Vh = np.linalg.svd(A)
+    if len(normals) < 2:
+        return np.array([0.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0])
 
-    # Two points in homogeneous coordinates that define the 3D line
-    X1 = Vh[2, :]
-    X2 = Vh[3, :]
+    N = np.array(normals)
+    d = np.array(distances)
 
-    # Convert from homogeneous to Euclidean coordinates (x, y, z)
-    point1 = X1[:3] / X1[3]
-    point2 = X2[:3] / X2[3]
+    # 3D line direction: nullspace of plane normals
+    _, _, Vh = np.linalg.svd(N)
+    v = Vh[-1, :]
+    norm_v = np.linalg.norm(v)
+    if norm_v > 1e-9:
+        v = v / norm_v
+    if v[2] < 0:
+        v = -v
 
+    # Solve for board plane intersection point (z=0) in least-squares
+    A_2d = N[:, :2]
+    b_2d = -d
+    try:
+        sol, residuals, rank, s = np.linalg.lstsq(A_2d, b_2d, rcond=None)
+        if rank >= 2 and np.all(np.isfinite(sol)):
+            p_board = np.array([sol[0], sol[1], 0.0])
+        else:
+            raise ValueError("Ill-conditioned board intersection")
+    except Exception:
+        # Fallback: point closest to origin orthogonal to v
+        M_full = np.vstack([N, v])
+        b_full = np.append(-d, 0.0)
+        p_board = np.linalg.lstsq(M_full, b_full, rcond=None)[0]
+
+    point1 = p_board
+    point2 = p_board + 0.5 * v
     return point1, point2
 
 
@@ -79,13 +131,45 @@ def compute_3d_line_robust(
     if len(lines) < 2:
         return None, None, []
 
-    point1, point2 = compute_3d_line(lines)
+    n_cams = len(lines)
+    best_inliers: List[int] = []
+    best_err_sum = float("inf")
 
+    # Evaluate combinations of size >= 2 (all subsets for small camera counts, full + pairs for larger)
+    subsets_to_try = []
+    if n_cams <= 5:
+        for r in range(2, n_cams + 1):
+            for combo in itertools.combinations(range(n_cams), r):
+                subsets_to_try.append(combo)
+    else:
+        subsets_to_try.append(tuple(range(n_cams)))
+        for combo in itertools.combinations(range(n_cams), 2):
+            subsets_to_try.append(combo)
+
+    for combo in subsets_to_try:
+        sub_lines = [lines[i] for i in combo]
+        p1_cand, p2_cand = compute_3d_line(sub_lines)
+        errors = [reprojection_error_2d(l, M, p1_cand, p2_cand) for l, M in lines]
+        inliers = [i for i, err in enumerate(errors) if err <= max_reprojection_error_px]
+        if len(inliers) > len(best_inliers) or (
+            len(inliers) == len(best_inliers)
+            and sum(errors[i] for i in inliers) < best_err_sum
+        ):
+            best_inliers = inliers
+            best_err_sum = sum(errors[i] for i in inliers)
+
+    if len(best_inliers) >= 2:
+        refined_lines = [lines[i] for i in best_inliers]
+        p1_final, p2_final = compute_3d_line(refined_lines)
+        final_indices = [camera_indices[i] for i in best_inliers]
+        return p1_final, p2_final, final_indices
+
+    # Fallback to greedy backward elimination
+    point1, point2 = compute_3d_line(lines)
     errors = [
         reprojection_error_2d(l_params, proj_mat, point1, point2)
         for l_params, proj_mat in lines
     ]
-
     max_err = max(errors) if errors else 0.0
 
     if max_err > max_reprojection_error_px and len(lines) > 2:

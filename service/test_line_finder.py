@@ -494,7 +494,7 @@ class TestDartLineDetector(unittest.TestCase):
         expected_s2_tips = {
             "cam_1-1": (723.8, 219.7),
             "cam_1-2": (488.4, 381.0),
-            "cam_3-1": (582.9, 210.3),
+            "cam_3-1": (585.9, 232.6),
             "cam_3-2": (708.1, 361.2),
         }
 

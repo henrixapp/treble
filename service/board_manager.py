@@ -300,9 +300,14 @@ class BoardManager(object):
                     cam.current_dart_line[0] - cam.current_dart_line[1]
                 )
                 self.logger.debug(f"Camera {id} found line with length {dist}")
+                triangulation_line = (
+                    cam.get_undistorted_dart_line()
+                    if hasattr(cam, "get_undistorted_dart_line")
+                    else cam.current_dart_line
+                )
                 lines.append(
                     (
-                        points_to_line(cam.current_dart_line),
+                        points_to_line(triangulation_line),
                         cam.get_projection_matrix(),
                     )
                 )

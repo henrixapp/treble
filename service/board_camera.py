@@ -333,6 +333,23 @@ class DartCamera(object):
         P = self.camera_matrix @ Extrinsic_Matrix
         return P
 
+    def get_undistorted_dart_line(self) -> np.ndarray | None:
+        if self.current_dart_line is None or len(self.current_dart_line) < 2:
+            return None
+        p1, p2 = self.current_dart_line[0], self.current_dart_line[1]
+        if (
+            self.configured
+            and self.camera_matrix is not None
+            and self.dist_coeffs is not None
+            and np.any(np.abs(self.dist_coeffs) > 1e-6)
+        ):
+            pts = np.array([[p1], [p2]], dtype=np.float32)
+            undist = cv2.undistortPoints(
+                pts, self.camera_matrix, self.dist_coeffs, P=self.camera_matrix
+            ).reshape(-1, 2)
+            return undist
+        return np.array([p1, p2], dtype=np.float32)
+
     def project_board_point(self, point_3d: np.ndarray) -> np.ndarray | None:
         return darts.project_board_point(
             point_3d,
