@@ -47,6 +47,18 @@ abstract class GameLogicEngine {
   List<String> shortStatistics();
   List<String> hints(Mtch m, List<Score> scoreBoard, List<Thrw> input);
 
+  /// Persists the computed [score] onto the most recent turn for [currP] in [m].
+  void assignLastTurnScore(Mtch m, int currP, Value<int?> score) {
+    for (var g in m.games) {
+      if (g.playerId.value == currP &&
+          g.legs.isNotEmpty &&
+          g.legs.last.turns.isNotEmpty) {
+        final turns = g.legs.last.turns;
+        turns[turns.length - 1] = turns.last.copy(score: score);
+      }
+    }
+  }
+
   /// Returns whether the current throw sequence constitutes a bust.
   bool isBust(
     List<Thrw> thrws, {
@@ -359,6 +371,7 @@ class ClassicalGameEngine extends GameLogicEngine {
                 turn = turn.copy(score: Value(0));
               }
             } else {
+              turn = turn.copy(score: Value(0));
               for (var thr in turn.thrws) {
                 // go each throw through
                 if ((engineSettings.inType != InOutType.single &&
@@ -799,6 +812,7 @@ class ClassicalGameEngine extends GameLogicEngine {
         turn = turn.copy(score: Value(0));
       }
     } else {
+      turn = turn.copy(score: Value(0));
       for (var thr in turn.thrws) {
         // go each throw through
         if ((engineSettings.inType != InOutType.single &&
@@ -821,8 +835,9 @@ class ClassicalGameEngine extends GameLogicEngine {
         }
       }
     }
+    assignLastTurnScore(m, currP, turn.score);
     //TODO(henrik): Check if calcs are correct
-    int turnScore = turn.simpleScore();
+    int turnScore = turn.score.present ? (turn.score.value ?? 0) : 0;
     if (turnScore >= 180) { plus180++; }
     else if (turnScore >= 140) { plus140++; }
     else if (turnScore >= 120) { plus120++; }

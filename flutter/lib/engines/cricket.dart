@@ -369,6 +369,7 @@ class CricketGameEngine extends GameLogicEngine {
       currentPlayerScore.score += pts;
     }
     turn = turn.copy(score: drift.Value(turnPoints));
+    assignLastTurnScore(m, currP, turn.score);
     values[currentPlayerScoreIdx] = currentPlayerScore;
     return values;
   }

@@ -198,7 +198,10 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text("PLAYER PROFILE COMPARISON", style: AppTheme.sectionLabel()),
+                          Text(
+                            "PLAYER PROFILE COMPARISON",
+                            style: AppTheme.sectionLabel(),
+                          ),
                           const SizedBox(height: 20),
                           SizedBox(
                             height: 310,
@@ -218,7 +221,10 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text("VISIT SCORING TRAJECTORY", style: AppTheme.sectionLabel()),
+                          Text(
+                            "VISIT SCORING TRAJECTORY",
+                            style: AppTheme.sectionLabel(),
+                          ),
                           const SizedBox(height: 20),
                           SizedBox(
                             height: 280,
@@ -453,7 +459,7 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
 
       List<FlSpot> spots = [];
       for (int i = 0; i < turns.length; i++) {
-        final score = turns[i].simpleScore().toDouble();
+        final score = (turns[i].score.value ?? 0).toDouble();
         spots.add(FlSpot(i.toDouble() + 1, score));
       }
 

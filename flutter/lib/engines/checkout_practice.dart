@@ -232,7 +232,8 @@ class CheckoutPracticeGameEngine extends GameLogicEngine {
         int turnsInLeg = 0;
         var leg = m.games[gId].legs[l];
 
-        for (var turn in leg.turns) {
+        for (int tIdx = 0; tIdx < leg.turns.length; tIdx++) {
+          var turn = leg.turns[tIdx];
           turnsInLeg++;
           dartsInLeg += turn.thrws.length;
           int prev = sb[gId].score;
@@ -264,6 +265,9 @@ class CheckoutPracticeGameEngine extends GameLogicEngine {
           if (counted) {
             sumAvgLeg += turn.simpleScore();
           }
+          leg.turns[tIdx] = turn.copy(
+            score: Value(counted ? turn.simpleScore() : 0),
+          );
         }
 
         totalDartsGame[gId] += dartsInLeg;

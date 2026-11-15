@@ -344,6 +344,7 @@ class HalfGameEngine extends GameLogicEngine {
       );
     }
 
+    assignLastTurnScore(m, currP, turn.score);
     turnId++;
     currentPlayerScore.statistics["turn_count"] = turnId;
     values[currentPlayerScoreIdx] = currentPlayerScore;
