@@ -155,6 +155,13 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
                 id: Value.absent(),
                 turn: Value(0),
                 date: Value(DateTime.now()),
+                baseScore: state.engine is ClassicalGameEngine
+                    ? Value(
+                        (state.engine as ClassicalGameEngine)
+                            .engineSettings
+                            .legStart,
+                      )
+                    : Value.absent(),
               ),
             ),
             syncScores: [],
@@ -189,6 +196,11 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
           id: Value<int>.absent(),
           turn: Value(0),
           date: Value(DateTime.now()),
+          baseScore: event.engine is ClassicalGameEngine
+              ? Value(
+                  (event.engine as ClassicalGameEngine).engineSettings.legStart,
+                )
+              : Value.absent(),
           games: g,
         ),
       );

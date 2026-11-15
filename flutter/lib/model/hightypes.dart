@@ -241,6 +241,12 @@ class Mtch extends DMtchsCompanion implements Equatable {
       gameType: gameType.value,
       gameMode: gameMode.value,
       turn: Value(turn.value ?? 0 + 1),
+      date: date,
+      endDate: endDate,
+      winnerId: winnerId,
+      baseScore: baseScore,
+      isRemote: isRemote,
+      remoteMatchId: remoteMatchId,
       games: games,
     ));
   }

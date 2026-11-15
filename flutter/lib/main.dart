@@ -398,7 +398,9 @@ class _HomePageState extends State<HomePage> {
               match.gameType.present ? match.gameType.value : 0,
               winnerPlayer,
               players,
-              match.baseScore.present ? match.baseScore.value! : 501,
+              match.baseScore.present && match.baseScore.value != null
+                  ? match.baseScore.value!
+                  : 501,
             ),
           );
         }
