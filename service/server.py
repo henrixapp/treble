@@ -29,11 +29,11 @@ import time
 import threading
 try:
     from service.board_manager import BoardManager
-    from service.utils.debug_storage import get_debug_frame
+    from service.utils.debug_storage import get_debug_frame, promote_staged_event
     from service.mjpeg_server import start_mjpeg_server
 except ImportError:
     from board_manager import BoardManager
-    from utils.debug_storage import get_debug_frame
+    from utils.debug_storage import get_debug_frame, promote_staged_event
     from mjpeg_server import start_mjpeg_server
 
 try:
@@ -205,6 +205,36 @@ class TrebleServer(_BaseServicer):
                 context.set_details(f"Camera {request.cam_id} not found")
             return service_pb2.CameraConfig(cam_id=request.cam_id, corners=[])
         return self.board_manager.auto_detect_corners(request.cam_id)
+
+    def SubmitTurnFeedback(self, request, context):
+        promoted = 0
+        pruned = 0
+        missing = 0
+        for item in request.outcomes:
+            if not item.event_id:
+                missing += 1
+                continue
+            try:
+                result = promote_staged_event(
+                    event_id=item.event_id,
+                    outcome_type=item.outcome,
+                    corrected_multiplicity=item.corrected_multiplicity,
+                    corrected_section=item.corrected_section,
+                )
+                if result == "promoted":
+                    promoted += 1
+                elif result == "pruned":
+                    pruned += 1
+                else:
+                    missing += 1
+            except Exception as e:
+                logger.warning(f"Failed to process feedback for {item.event_id}: {e}")
+                missing += 1
+
+        return service_pb2.ConfigStatus(
+            status=service_pb2.StatusType.SUCCESS,
+            status_text=f"promoted={promoted} pruned={pruned} missing={missing}",
+        )
 
 
 

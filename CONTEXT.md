@@ -256,3 +256,21 @@ _Avoid_: Disconnect timer, Timeout window, Reconnect buffer
 ### MJPEG Board Endpoint
 The HTTP multipart streaming endpoint on the board server serving real-time JPEG frames from Dart Cameras over the local area network.
 _Avoid_: Video URL, Cam HTTP feed, MJPEG URL
+
+## Dataset Collection & Feedback Domain
+
+### Throw Staging Buffer
+Temporary storage holding newly detected Throw events and their raw frames while awaiting human verification at Turn commit, before either promotion to the Dataset Store or expiration.
+_Avoid_: Temp dataset, pending throws dir
+
+### Turn Feedback
+The batch of human-verified Throw Outcomes reported by the client upon Turn commit for all camera-detected Throws in that Turn.
+_Avoid_: Score correction batch, turn review
+
+### Throw Outcome
+The human-verified classification result for a single detected Throw, categorized as Confirmed (accepted as-is), Corrected (re-labeled with ground-truth sector and multiplicity), or False Positive (cleared phantom detection).
+_Avoid_: Feedback status, label result
+
+### False Positive Throw
+A spurious vision detection triggered without a physical dart landing on the board, cleared by the player during Turn Input.
+_Avoid_: Ghost dart, phantom throw, noise hit

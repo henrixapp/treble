@@ -109,6 +109,13 @@ class TrebleServiceClient extends $grpc.Client {
     return $createUnaryCall(_$autoDetectCorners, request, options: options);
   }
 
+  $grpc.ResponseFuture<$0.ConfigStatus> submitTurnFeedback(
+    $0.SubmitTurnFeedbackRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$submitTurnFeedback, request, options: options);
+  }
+
   // method descriptors
 
   static final _$getBoardConfig =
@@ -161,6 +168,11 @@ class TrebleServiceClient extends $grpc.Client {
           '/app.henrix.treble.server.TrebleService/AutoDetectCorners',
           ($0.CameraImageRequest value) => value.writeToBuffer(),
           $0.CameraConfig.fromBuffer);
+  static final _$submitTurnFeedback =
+      $grpc.ClientMethod<$0.SubmitTurnFeedbackRequest, $0.ConfigStatus>(
+          '/app.henrix.treble.server.TrebleService/SubmitTurnFeedback',
+          ($0.SubmitTurnFeedbackRequest value) => value.writeToBuffer(),
+          $0.ConfigStatus.fromBuffer);
 }
 
 @$pb.GrpcServiceName('app.henrix.treble.server.TrebleService')
@@ -244,6 +256,15 @@ abstract class TrebleServiceBase extends $grpc.Service {
         ($core.List<$core.int> value) =>
             $0.CameraImageRequest.fromBuffer(value),
         ($0.CameraConfig value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.SubmitTurnFeedbackRequest, $0.ConfigStatus>(
+            'SubmitTurnFeedback',
+            submitTurnFeedback_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.SubmitTurnFeedbackRequest.fromBuffer(value),
+            ($0.ConfigStatus value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.BoardConfig> getBoardConfig_Pre($grpc.ServiceCall $call,
@@ -325,4 +346,12 @@ abstract class TrebleServiceBase extends $grpc.Service {
 
   $async.Future<$0.CameraConfig> autoDetectCorners(
       $grpc.ServiceCall call, $0.CameraImageRequest request);
+
+  $async.Future<$0.ConfigStatus> submitTurnFeedback_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.SubmitTurnFeedbackRequest> $request) async {
+    return submitTurnFeedback($call, await $request);
+  }
+
+  $async.Future<$0.ConfigStatus> submitTurnFeedback(
+      $grpc.ServiceCall call, $0.SubmitTurnFeedbackRequest request);
 }

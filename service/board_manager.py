@@ -9,7 +9,11 @@ try:
     from .board_camera import DartCamera
     from . import service_pb2, settings
     from .utils.darts import coords_to_score
-    from .utils.debug_storage import save_dataset_event
+    from .utils.debug_storage import (
+        cleanup_expired_staging,
+        save_dataset_event,
+        stage_dataset_event,
+    )
     from .utils.geometry import compute_3d_line_robust, intersect_line_plane, points_to_line
     from .utils.queue import OneInputQueue, TopicBroadcaster
     from .utils.udev import get_camera_usb_slot
@@ -18,7 +22,11 @@ except ImportError:
     import service_pb2
     import settings
     from utils.darts import coords_to_score
-    from utils.debug_storage import save_dataset_event
+    from utils.debug_storage import (
+        cleanup_expired_staging,
+        save_dataset_event,
+        stage_dataset_event,
+    )
     from utils.geometry import compute_3d_line_robust, intersect_line_plane, points_to_line
     from utils.queue import OneInputQueue, TopicBroadcaster
     from utils.udev import get_camera_usb_slot
@@ -372,6 +380,7 @@ class BoardManager(object):
             section=section,
             multiplicity=mult,
             hit_zoom_jpeg=hit_zoom_bytes,
+            event_id=event_id,
         )
         self.publish_score(score_obj)
 
@@ -389,19 +398,19 @@ class BoardManager(object):
         )
         self.publish_cv_debug(cv_debug_evt)
 
-        # Archive complete throw event into dataset subfolder
+        # Stage complete throw event into _staging awaiting Turn Feedback
         try:
             raw_frames = {
                 cid: (cam.data.get("before_frame"), cam.data.get("frame"))
                 for cid, cam in self.cameras.items()
             }
-            camera_configs = [cam.get_config() for cam in self.cameras.values()]
-            save_dataset_event(
+            stage_dataset_event(
                 cv_debug_evt,
                 raw_frames=raw_frames,
             )
+            cleanup_expired_staging()
         except Exception as e:
-            self.logger.error(f"Failed to archive dataset event: {e}")
+            self.logger.error(f"Failed to stage dataset event: {e}")
 
     def process(self):
         self.set_state(service_pb2.SystemStatus.IDLE)

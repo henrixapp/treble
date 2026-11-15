@@ -1,4 +1,7 @@
 import os
+import json
+import random
+import shutil
 import time
 import uuid
 import threading
@@ -217,16 +220,43 @@ def cleanup_old_frames() -> int:
     return get_default_manager().cleanup_old_frames()
 
 
-def get_datasets_dir() -> str:
-    try:
-        import settings
+def _sanitize_id(value: str) -> str:
+    return str(value).replace("/", "_").replace(":", "_")
 
-        base_dir = getattr(settings, "DEBUG_DIR", "debug")
+
+def _get_pb2():
+    try:
+        from .. import service_pb2
     except ImportError:
-        base_dir = "debug"
+        import service_pb2
+    return service_pb2
+
+
+def _get_settings():
+    try:
+        from .. import settings
+        return settings
+    except ImportError:
+        try:
+            import settings
+            return settings
+        except ImportError:
+            return None
+
+
+def get_datasets_dir() -> str:
+    settings = _get_settings()
+    base_dir = getattr(settings, "DEBUG_DIR", "debug") if settings else "debug"
     datasets_dir = os.path.join(base_dir, "datasets")
     os.makedirs(datasets_dir, exist_ok=True)
     return datasets_dir
+
+
+def get_staging_dir(datasets_dir: str | None = None) -> str:
+    base = datasets_dir or get_datasets_dir()
+    staging_dir = os.path.join(base, "_staging")
+    os.makedirs(staging_dir, exist_ok=True)
+    return staging_dir
 
 
 def save_camera_analysis_frames(
@@ -235,15 +265,15 @@ def save_camera_analysis_frames(
     current_frame: np.ndarray | None,
     event_id: str,
     timestamp_ms: int | None = None,
+    target_dir: str | None = None,
 ) -> tuple[str, str]:
     if timestamp_ms is None:
         timestamp_ms = int(time.time() * 1000)
 
-    datasets_dir = get_datasets_dir()
-    safe_cam = str(cam_id).replace("/", "_").replace(":", "_")
-    safe_event = str(event_id).replace("/", "_").replace(":", "_")
+    safe_cam = _sanitize_id(cam_id)
+    safe_event = _sanitize_id(event_id)
 
-    event_dir = os.path.join(datasets_dir, safe_event)
+    event_dir = target_dir or os.path.join(get_datasets_dir(), safe_event)
     os.makedirs(event_dir, exist_ok=True)
 
     before_fname = f"cam_{safe_cam}_before.png"
@@ -262,9 +292,37 @@ def save_camera_analysis_frames(
     return rel_before, rel_current
 
 
+def _write_event_dir(
+    event_dir: str,
+    event,
+    raw_frames: dict | None = None,
+) -> str:
+    from google.protobuf.json_format import MessageToJson
+
+    os.makedirs(event_dir, exist_ok=True)
+
+    if raw_frames is not None:
+        for cam_id, (before, current) in raw_frames.items():
+            save_camera_analysis_frames(
+                cam_id,
+                before,
+                current,
+                event.event_id,
+                target_dir=event_dir,
+            )
+
+    json_path = os.path.join(event_dir, "event.json")
+    json_str = MessageToJson(event, indent=2)
+    with open(json_path, "w", encoding="utf-8") as f:
+        f.write(json_str)
+
+    return event_dir
+
+
 def save_dataset_event(
     event,
     raw_frames: dict | None = None,
+    datasets_dir: str | None = None,
 ) -> str:
     """
     Saves complete event into a dedicated dataset subfolder:
@@ -273,24 +331,124 @@ def save_dataset_event(
       ├── cam_{cam_id}_before.png
       └── cam_{cam_id}_current.png
     """
-    from google.protobuf.json_format import MessageToJson
-
-    datasets_dir = get_datasets_dir()
-    safe_event = str(event.event_id).replace("/", "_").replace(":", "_")
-    event_dir = os.path.join(datasets_dir, safe_event)
-    os.makedirs(event_dir, exist_ok=True)
-
-    if raw_frames is not None:
-        for cam_id, (before, current) in raw_frames.items():
-            save_camera_analysis_frames(cam_id, before, current, safe_event)
+    base = datasets_dir or get_datasets_dir()
+    safe_event = _sanitize_id(event.event_id)
+    event_dir = os.path.join(base, safe_event)
+    return _write_event_dir(event_dir, event, raw_frames=raw_frames)
 
 
-    json_path = os.path.join(event_dir, "event.json")
-    json_str = MessageToJson(event, indent=2)
-    with open(json_path, "w", encoding="utf-8") as f:
-        f.write(json_str)
+def stage_dataset_event(
+    event,
+    raw_frames: dict | None = None,
+    datasets_dir: str | None = None,
+) -> str:
+    """
+    Stages a detected throw event in datasets/_staging/{event_id}/ while
+    awaiting Turn Feedback from the client.
+    """
+    staging_dir = get_staging_dir(datasets_dir=datasets_dir)
+    safe_event = _sanitize_id(event.event_id)
+    event_dir = os.path.join(staging_dir, safe_event)
+    return _write_event_dir(event_dir, event, raw_frames=raw_frames)
 
-    return event_dir
+
+def cleanup_expired_staging(
+    ttl_seconds: float | None = None,
+    datasets_dir: str | None = None,
+    now: float | None = None,
+) -> int:
+    """Removes staged throw directories older than ttl_seconds."""
+    if ttl_seconds is None:
+        settings = _get_settings()
+        ttl_seconds = float(getattr(settings, "DATASET_STAGING_TTL_SECONDS", 3600.0)) if settings else 3600.0
+
+    staging_dir = get_staging_dir(datasets_dir=datasets_dir)
+    current_time = time.time() if now is None else now
+    removed = 0
+
+    for entry in os.scandir(staging_dir):
+        if not entry.is_dir():
+            continue
+        try:
+            age = current_time - entry.stat().st_mtime
+            if age > ttl_seconds:
+                shutil.rmtree(entry.path, ignore_errors=True)
+                removed += 1
+        except OSError as e:
+            logger.warning(f"Failed to inspect/remove staged dir {entry.path}: {e}")
+    return removed
+
+
+def promote_staged_event(
+    event_id: str,
+    outcome_type: int,
+    corrected_multiplicity: int | None = None,
+    corrected_section: int | None = None,
+    sample_rate: float | None = None,
+    datasets_dir: str | None = None,
+    rng: random.Random | None = None,
+) -> str:
+    """
+    Resolves a staged throw according to Turn Feedback:
+    - CORRECTED / FALSE_POSITIVE: always promoted to datasets/{event_id}/.
+    - CONFIRMED: promoted with probability sample_rate; otherwise pruned.
+    Writes ground_truth.json in benchmark.py's schema on promotion.
+    Returns 'promoted', 'pruned', or 'missing'.
+    """
+    pb2 = _get_pb2()
+    base = datasets_dir or get_datasets_dir()
+    staging_dir = get_staging_dir(datasets_dir=base)
+    safe_event = _sanitize_id(event_id)
+    staged_event_dir = os.path.join(staging_dir, safe_event)
+
+    if not os.path.isdir(staged_event_dir):
+        logger.info(f"Staged event {event_id} not found in {staging_dir}; skipping.")
+        return "missing"
+
+    if sample_rate is None:
+        settings = _get_settings()
+        sample_rate = float(getattr(settings, "DATASET_CONFIRMED_SAMPLE_RATE", 0.10)) if settings else 0.10
+
+    rand_val = rng.random() if rng is not None else random.random()
+
+    if outcome_type == pb2.ThrowOutcomeType.CONFIRMED and rand_val >= sample_rate:
+        shutil.rmtree(staged_event_dir, ignore_errors=True)
+        return "pruned"
+
+    event = load_dataset_event(staged_event_dir)
+
+    dest_dir = os.path.join(base, safe_event)
+    if os.path.exists(dest_dir):
+        shutil.rmtree(dest_dir, ignore_errors=True)
+    shutil.move(staged_event_dir, dest_dir)
+
+    outcome_name = pb2.ThrowOutcomeType.Name(outcome_type)
+    gt_payload: dict = {
+        "eventId": event.event_id or event_id,
+        "type": "THROW",
+        "status": "FALSE_POSITIVE" if outcome_type == pb2.ThrowOutcomeType.FALSE_POSITIVE else "HIT",
+        "outcome": outcome_name,
+        "feedbackSource": "user",
+    }
+
+    if outcome_type == pb2.ThrowOutcomeType.CORRECTED:
+        mult = corrected_multiplicity if corrected_multiplicity is not None else pb2.Multiplicity.MISS
+        sec = corrected_section if corrected_section is not None else pb2.Field.MISSFIELD
+        gt_payload["score"] = {
+            "multiplicity": pb2.Multiplicity.Name(mult),
+            "section": pb2.Field.Name(sec),
+        }
+    elif outcome_type == pb2.ThrowOutcomeType.CONFIRMED:
+        gt_payload["score"] = {
+            "multiplicity": pb2.Multiplicity.Name(event.dart_score.multiplicity),
+            "section": pb2.Field.Name(event.dart_score.section),
+        }
+
+    gt_path = os.path.join(dest_dir, "ground_truth.json")
+    with open(gt_path, "w", encoding="utf-8") as f:
+        json.dump(gt_payload, f, indent=2)
+
+    return "promoted"
 
 
 def load_dataset_event(event_dir_or_json_path: str):

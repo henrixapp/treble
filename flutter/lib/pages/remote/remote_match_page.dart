@@ -19,6 +19,7 @@ import '../../components/mjpeg_stream_view.dart';
 import '../../components/turn_select_dialog.dart';
 import '../../data/repositories/dartboard_repository.dart';
 import '../../data/repositories/remote_game_repository.dart';
+import '../../data/turn_feedback_tracker.dart';
 import '../../engines/checkouts.dart';
 import '../../engines/game_logic_engine.dart';
 import '../../generated/remote_game.pb.dart';
@@ -82,6 +83,7 @@ class _RemoteMatchView extends StatefulWidget {
 
 class _RemoteMatchViewState extends State<_RemoteMatchView> {
   final WebRtcSessionManager _webrtc = WebRtcSessionManager();
+  final TurnFeedbackTracker _feedbackTracker = TurnFeedbackTracker();
   bool _webrtcStarted = false;
   bool _showLiveStreamPanel = false;
   bool _showMjpegBoard = false;
@@ -167,6 +169,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
         if (state is RemoteMatchInProgress && state.isMyTurn) {
           final slotIndex = state.myStagedThrows.length;
           if (slotIndex < 3) {
+            _feedbackTracker.recordCameraScore(slotIndex, score);
             context.read<RemoteMatchBloc>().add(
               StageThrowEvent(
                 slotIndex: slotIndex,
@@ -194,6 +197,26 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
     } catch (_) {}
   }
 
+  void _submitRemoteTurnFeedback(RemoteMatchInProgress state) {
+    if (_feedbackTracker.isEmpty) return;
+    try {
+      final dartboardRepo = context.read<DartboardRepository>();
+      final slots = state.myStagedThrows
+          .map(
+            (t) => (
+              section: t.sector,
+              multiplicity: Multiplicity.values[t.multiplier],
+            ),
+          )
+          .toList();
+      final outcomes = _feedbackTracker.buildOutcomes(slots);
+      _feedbackTracker.clear();
+      unawaited(dartboardRepo.submitTurnFeedback(outcomes));
+    } catch (_) {
+      _feedbackTracker.clear();
+    }
+  }
+
   void _listenToDartRetrieval() {
     try {
       final dartboardRepo = context.read<DartboardRepository>();
@@ -203,6 +226,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
           if (state is RemoteMatchInProgress &&
               state.isMyTurn &&
               state.myStagedThrows.isNotEmpty) {
+            _submitRemoteTurnFeedback(state);
             context.read<RemoteMatchBloc>().add(const CommitTurnEvent());
           }
         }
@@ -1659,9 +1683,20 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
             showBoardToggle: false,
             thrws: currentThrws,
             turnSelect: (_) {
+              _submitRemoteTurnFeedback(state);
               context.read<RemoteMatchBloc>().add(const CommitTurnEvent());
             },
             syncThrws: (thrws) {
+              _feedbackTracker.onSlotsUpdated(
+                thrws
+                    .map(
+                      (t) => (
+                        section: t.section.value,
+                        multiplicity: t.multiplicity,
+                      ),
+                    )
+                    .toList(),
+              );
               for (int i = 0; i < 3; i++) {
                 if (i < thrws.length) {
                   final t = thrws[i];

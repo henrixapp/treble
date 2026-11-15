@@ -1,6 +1,7 @@
 import 'package:treble/engines/game_logic_engine.dart';
 import 'package:treble/model/db.dart';
 import 'package:equatable/equatable.dart';
+import '../generated/service.pb.dart';
 
 abstract class GameEvent extends Equatable {
   @override
@@ -39,8 +40,9 @@ class ConnectTo extends GameEvent {
 
 class ScoreAlternatives extends GameEvent {
   final List<Thrw> thrws;
+  final SingleDartScore? sourceScore;
 
-  ScoreAlternatives(this.thrws);
+  ScoreAlternatives(this.thrws, {this.sourceScore});
 }
 
 class SelectedScoreAlternative extends GameEvent {

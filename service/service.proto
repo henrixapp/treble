@@ -74,6 +74,24 @@ message SingleDartScore {
   Field        section        = 2;
   Coordinate   coords       = 3;
   bytes        hit_zoom_jpeg = 4;
+  string       event_id     = 5;
+}
+
+enum ThrowOutcomeType {
+  CONFIRMED      = 0;
+  CORRECTED      = 1;
+  FALSE_POSITIVE = 2;
+}
+
+message ThrowOutcome {
+  string           event_id               = 1;
+  ThrowOutcomeType outcome                = 2;
+  Multiplicity     corrected_multiplicity = 3;
+  Field            corrected_section      = 4;
+}
+
+message SubmitTurnFeedbackRequest {
+  repeated ThrowOutcome outcomes = 1;
 }
 
 message ConnectRequest {}
@@ -216,4 +234,5 @@ service TrebleService {
   rpc ListCameras(ListCamerasRequest) returns (ListCamerasResponse) {}
   rpc GetCalibrationWireframe(CameraConfig) returns (CalibrationWireframe) {}
   rpc AutoDetectCorners(CameraImageRequest) returns (CameraConfig) {}
+  rpc SubmitTurnFeedback(SubmitTurnFeedbackRequest) returns (ConfigStatus) {}
 }

@@ -68,6 +68,21 @@ final $typed_data.Uint8List fieldDescriptor = $convert.base64Decode(
     'JURUVOEA4SCwoHRklGVEVFThAPEgsKB1NJWFRFRU4QEBINCglTRVZFTlRFRU4QERIMCghFSUdI'
     'VEVFThASEgwKCE5JTkVURUVOEBMSCgoGVFdFTlRZEBQSDgoKU0lOR0xFQlVMTBAZ');
 
+@$core.Deprecated('Use throwOutcomeTypeDescriptor instead')
+const ThrowOutcomeType$json = {
+  '1': 'ThrowOutcomeType',
+  '2': [
+    {'1': 'CONFIRMED', '2': 0},
+    {'1': 'CORRECTED', '2': 1},
+    {'1': 'FALSE_POSITIVE', '2': 2},
+  ],
+};
+
+/// Descriptor for `ThrowOutcomeType`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List throwOutcomeTypeDescriptor = $convert.base64Decode(
+    'ChBUaHJvd091dGNvbWVUeXBlEg0KCUNPTkZJUk1FRBAAEg0KCUNPUlJFQ1RFRBABEhIKDkZBTF'
+    'NFX1BPU0lUSVZFEAI=');
+
 @$core.Deprecated('Use statusTypeDescriptor instead')
 const StatusType$json = {
   '1': 'StatusType',
@@ -262,6 +277,7 @@ const SingleDartScore$json = {
       '10': 'coords'
     },
     {'1': 'hit_zoom_jpeg', '3': 4, '4': 1, '5': 12, '10': 'hitZoomJpeg'},
+    {'1': 'event_id', '3': 5, '4': 1, '5': 9, '10': 'eventId'},
   ],
 };
 
@@ -271,7 +287,70 @@ final $typed_data.Uint8List singleDartScoreDescriptor = $convert.base64Decode(
     'J0b24uc2VydmVyLk11bHRpcGxpY2l0eVIMbXVsdGlwbGljaXR5EjkKB3NlY3Rpb24YAiABKA4y'
     'Hy5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuRmllbGRSB3NlY3Rpb24SPAoGY29vcmRzGAMgAS'
     'gLMiQuYXBwLmhlbnJpeC5kYXJ0b24uc2VydmVyLkNvb3JkaW5hdGVSBmNvb3JkcxIiCg1oaXRf'
-    'em9vbV9qcGVnGAQgASgMUgtoaXRab29tSnBlZw==');
+    'em9vbV9qcGVnGAQgASgMUgtoaXRab29tSnBlZxIZCghldmVudF9pZBgFIAEoCVIHZXZlbnRJZA'
+    '==');
+
+@$core.Deprecated('Use throwOutcomeDescriptor instead')
+const ThrowOutcome$json = {
+  '1': 'ThrowOutcome',
+  '2': [
+    {'1': 'event_id', '3': 1, '4': 1, '5': 9, '10': 'eventId'},
+    {
+      '1': 'outcome',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.app.henrix.treble.server.ThrowOutcomeType',
+      '10': 'outcome'
+    },
+    {
+      '1': 'corrected_multiplicity',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.app.henrix.treble.server.Multiplicity',
+      '10': 'correctedMultiplicity'
+    },
+    {
+      '1': 'corrected_section',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.app.henrix.treble.server.Field',
+      '10': 'correctedSection'
+    },
+  ],
+};
+
+/// Descriptor for `ThrowOutcome`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List throwOutcomeDescriptor = $convert.base64Decode(
+    'CgxUaHJvd091dGNvbWUSGQoIZXZlbnRfaWQYASABKAlSB2V2ZW50SWQSRAoHb3V0Y29tZRgCIA'
+    'EoDjIqLmFwcC5oZW5yaXguZGFydG9uLnNlcnZlci5UaHJvd091dGNvbWVUeXBlUgdvdXRjb21l'
+    'El0KFmNvcnJlY3RlZF9tdWx0aXBsaWNpdHkYAyABKA4yJi5hcHAuaGVucml4LmRhcnRvbi5zZX'
+    'J2ZXIuTXVsdGlwbGljaXR5UhVjb3JyZWN0ZWRNdWx0aXBsaWNpdHkSTAoRY29ycmVjdGVkX3Nl'
+    'Y3Rpb24YBCABKA4yHy5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuRmllbGRSEGNvcnJlY3RlZF'
+    'NlY3Rpb24=');
+
+@$core.Deprecated('Use submitTurnFeedbackRequestDescriptor instead')
+const SubmitTurnFeedbackRequest$json = {
+  '1': 'SubmitTurnFeedbackRequest',
+  '2': [
+    {
+      '1': 'outcomes',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.app.henrix.treble.server.ThrowOutcome',
+      '10': 'outcomes'
+    },
+  ],
+};
+
+/// Descriptor for `SubmitTurnFeedbackRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List submitTurnFeedbackRequestDescriptor =
+    $convert.base64Decode(
+        'ChlTdWJtaXRUdXJuRmVlZGJhY2tSZXF1ZXN0EkIKCG91dGNvbWVzGAEgAygLMiYuYXBwLmhlbn'
+        'JpeC5kYXJ0b24uc2VydmVyLlRocm93T3V0Y29tZVIIb3V0Y29tZXM=');
 
 @$core.Deprecated('Use connectRequestDescriptor instead')
 const ConnectRequest$json = {

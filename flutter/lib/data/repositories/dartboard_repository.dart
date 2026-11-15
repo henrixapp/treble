@@ -262,6 +262,18 @@ class DartboardRepository {
     }
   }
 
+  /// Best-effort submission of human-verified Turn Feedback to the board server.
+  Future<ConfigStatus?> submitTurnFeedback(List<ThrowOutcome> outcomes) async {
+    if (_client == null || outcomes.isEmpty) return null;
+    try {
+      return await _client!.submitTurnFeedback(
+        SubmitTurnFeedbackRequest(outcomes: outcomes),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _checkClient() {
     if (_client == null) {
       throw Exception('DartboardRepository is not connected to a server.');

@@ -97,6 +97,28 @@ class Field extends $pb.ProtobufEnum {
   const Field._(super.value, super.name);
 }
 
+class ThrowOutcomeType extends $pb.ProtobufEnum {
+  static const ThrowOutcomeType CONFIRMED =
+      ThrowOutcomeType._(0, _omitEnumNames ? '' : 'CONFIRMED');
+  static const ThrowOutcomeType CORRECTED =
+      ThrowOutcomeType._(1, _omitEnumNames ? '' : 'CORRECTED');
+  static const ThrowOutcomeType FALSE_POSITIVE =
+      ThrowOutcomeType._(2, _omitEnumNames ? '' : 'FALSE_POSITIVE');
+
+  static const $core.List<ThrowOutcomeType> values = <ThrowOutcomeType>[
+    CONFIRMED,
+    CORRECTED,
+    FALSE_POSITIVE,
+  ];
+
+  static final $core.List<ThrowOutcomeType?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static ThrowOutcomeType? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ThrowOutcomeType._(super.value, super.name);
+}
+
 class StatusType extends $pb.ProtobufEnum {
   static const StatusType FAIL = StatusType._(0, _omitEnumNames ? '' : 'FAIL');
   static const StatusType SUCCESS =

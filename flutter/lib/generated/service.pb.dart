@@ -549,12 +549,14 @@ class SingleDartScore extends $pb.GeneratedMessage {
     Field? section,
     Coordinate? coords,
     $core.List<$core.int>? hitZoomJpeg,
+    $core.String? eventId,
   }) {
     final result = SingleDartScore._();
     if (multiplicity != null) result.multiplicity = multiplicity;
     if (section != null) result.section = section;
     if (coords != null) result.coords = coords;
     if (hitZoomJpeg != null) result.hitZoomJpeg = hitZoomJpeg;
+    if (eventId != null) result.eventId = eventId;
     return result;
   }
 
@@ -579,6 +581,7 @@ class SingleDartScore extends $pb.GeneratedMessage {
         subBuilder: Coordinate.$_createMessage)
     ..a<$core.List<$core.int>>(
         4, _omitFieldNames ? '' : 'hitZoomJpeg', $pb.PbFieldType.OY)
+    ..aOS(5, _omitFieldNames ? '' : 'eventId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -640,6 +643,170 @@ class SingleDartScore extends $pb.GeneratedMessage {
   $core.bool hasHitZoomJpeg() => $_has(3);
   @$pb.TagNumber(4)
   void clearHitZoomJpeg() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get eventId => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set eventId($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasEventId() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearEventId() => $_clearField(5);
+}
+
+class ThrowOutcome extends $pb.GeneratedMessage {
+  factory ThrowOutcome({
+    $core.String? eventId,
+    ThrowOutcomeType? outcome,
+    Multiplicity? correctedMultiplicity,
+    Field? correctedSection,
+  }) {
+    final result = ThrowOutcome._();
+    if (eventId != null) result.eventId = eventId;
+    if (outcome != null) result.outcome = outcome;
+    if (correctedMultiplicity != null)
+      result.correctedMultiplicity = correctedMultiplicity;
+    if (correctedSection != null) result.correctedSection = correctedSection;
+    return result;
+  }
+
+  ThrowOutcome._();
+
+  factory ThrowOutcome.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ThrowOutcome()..mergeFromBuffer(data, registry);
+  factory ThrowOutcome.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ThrowOutcome()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ThrowOutcome',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: ThrowOutcome.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'eventId')
+    ..aE<ThrowOutcomeType>(2, _omitFieldNames ? '' : 'outcome',
+        enumValues: ThrowOutcomeType.values)
+    ..aE<Multiplicity>(3, _omitFieldNames ? '' : 'correctedMultiplicity',
+        enumValues: Multiplicity.values)
+    ..aE<Field>(4, _omitFieldNames ? '' : 'correctedSection',
+        enumValues: Field.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ThrowOutcome clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ThrowOutcome copyWith(void Function(ThrowOutcome) updates) =>
+      super.copyWith((message) => updates(message as ThrowOutcome))
+          as ThrowOutcome;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ThrowOutcome() / ThrowOutcome.new instead')
+  static ThrowOutcome create() => ThrowOutcome._();
+  static $pb.GeneratedMessage $_createMessage() => ThrowOutcome._();
+  @$core.override
+  ThrowOutcome createEmptyInstance() => ThrowOutcome._();
+  @$core.pragma('dart2js:noInline')
+  static ThrowOutcome getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ThrowOutcome>(
+          ThrowOutcome.$_createMessage);
+  static ThrowOutcome? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get eventId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set eventId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEventId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEventId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  ThrowOutcomeType get outcome => $_getN(1);
+  @$pb.TagNumber(2)
+  set outcome(ThrowOutcomeType value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOutcome() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOutcome() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  Multiplicity get correctedMultiplicity => $_getN(2);
+  @$pb.TagNumber(3)
+  set correctedMultiplicity(Multiplicity value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasCorrectedMultiplicity() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearCorrectedMultiplicity() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  Field get correctedSection => $_getN(3);
+  @$pb.TagNumber(4)
+  set correctedSection(Field value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasCorrectedSection() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearCorrectedSection() => $_clearField(4);
+}
+
+class SubmitTurnFeedbackRequest extends $pb.GeneratedMessage {
+  factory SubmitTurnFeedbackRequest({
+    $core.Iterable<ThrowOutcome>? outcomes,
+  }) {
+    final result = SubmitTurnFeedbackRequest._();
+    if (outcomes != null) result.outcomes.addAll(outcomes);
+    return result;
+  }
+
+  SubmitTurnFeedbackRequest._();
+
+  factory SubmitTurnFeedbackRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SubmitTurnFeedbackRequest()..mergeFromBuffer(data, registry);
+  factory SubmitTurnFeedbackRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SubmitTurnFeedbackRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SubmitTurnFeedbackRequest',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: SubmitTurnFeedbackRequest.$_createMessage)
+    ..pPM<ThrowOutcome>(1, _omitFieldNames ? '' : 'outcomes',
+        subBuilder: ThrowOutcome.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SubmitTurnFeedbackRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SubmitTurnFeedbackRequest copyWith(
+          void Function(SubmitTurnFeedbackRequest) updates) =>
+      super.copyWith((message) => updates(message as SubmitTurnFeedbackRequest))
+          as SubmitTurnFeedbackRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SubmitTurnFeedbackRequest() / SubmitTurnFeedbackRequest.new instead')
+  static SubmitTurnFeedbackRequest create() => SubmitTurnFeedbackRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SubmitTurnFeedbackRequest._();
+  @$core.override
+  SubmitTurnFeedbackRequest createEmptyInstance() =>
+      SubmitTurnFeedbackRequest._();
+  @$core.pragma('dart2js:noInline')
+  static SubmitTurnFeedbackRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SubmitTurnFeedbackRequest>(
+          SubmitTurnFeedbackRequest.$_createMessage);
+  static SubmitTurnFeedbackRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<ThrowOutcome> get outcomes => $_getList(0);
 }
 
 class ConnectRequest extends $pb.GeneratedMessage {

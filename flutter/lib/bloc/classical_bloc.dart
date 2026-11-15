@@ -16,6 +16,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../data/repositories/dartboard_repository.dart';
+import '../data/turn_feedback_tracker.dart';
 import '../generated/service.pb.dart';
 import 'package:grpc/grpc.dart';
 
@@ -27,9 +28,14 @@ import 'game_event.dart';
 class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
   final Repository rep;
   final DartboardRepository dartboardRepository;
+  final TurnFeedbackTracker _feedbackTracker = TurnFeedbackTracker();
   StreamSubscription<SingleDartScore>? _scoreSub;
   StreamSubscription<BoardConnectionState>? _connSub;
   StreamSubscription<SystemStatus>? _statusSub;
+
+  List<TurnSlotSnapshot> _toSlotSnapshots(List<Thrw> thrws) => thrws
+      .map((t) => (section: t.section.value, multiplicity: t.multiplicity))
+      .toList();
 
   ClassicalBloc(this.rep, this.dartboardRepository)
       : super(GameNotStarted(dartboardRepository.isConnected)) {
@@ -43,7 +49,7 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
             xCoord: Value<double>(message.coords.x),
             yCoord: Value<double>(message.coords.y),
           ),
-        ]),
+        ], sourceScore: message),
       );
     });
 
@@ -206,6 +212,11 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
       syncScoreToWatch();
     });
     on<ScoreCommited>((event, emit) async {
+      final feedbackOutcomes =
+          _feedbackTracker.buildOutcomes(_toSlotSnapshots(event.thrws));
+      _feedbackTracker.clear();
+      unawaited(dartboardRepository.submitTurnFeedback(feedbackOutcomes));
+
       // if (channelWeb != null) {
       //   channelWeb?.sink.add('commit');
       // }
@@ -343,7 +354,11 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
 
         List<Thrw> newSync = List<Thrw>.from(currentSync);
         if (newSync.length < 3 && event.thrws.isNotEmpty) {
+          final slotIndex = newSync.length;
           newSync.add(event.thrws.first);
+          if (event.sourceScore != null) {
+            _feedbackTracker.recordCameraScore(slotIndex, event.sourceScore!);
+          }
         }
 
         List<Thrw> newAlts = List<Thrw>.from(currentAlts)..addAll(event.thrws);
@@ -386,6 +401,7 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
     });
     on<ScoreSync>((event, emit) async {
       if (state is ClassicalInProgress) {
+        _feedbackTracker.onSlotsUpdated(_toSlotSnapshots(event.thrws));
         emit(
           ClassicalInProgress(
             state.engine,
@@ -415,6 +431,7 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
       }
     });
     on<GameAborted>((event, emit) async {
+      _feedbackTracker.clear();
       //end game on watch
       try {
         channel.invokeMethod("sendCurrentPlayerToWatch", -1);
