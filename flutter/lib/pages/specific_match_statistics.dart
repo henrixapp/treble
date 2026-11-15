@@ -3,8 +3,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import '../bloc/classical_bloc.dart';
-import '../model/db.dart';
 import '../components/glass_container.dart';
+import '../components/heatmap.dart';
+import '../model/db.dart';
+import '../repository.dart';
 import '../theme/app_theme.dart';
 
 class SpecificMatchStatistics extends StatefulWidget {
@@ -248,6 +250,7 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
                         stat,
                         playerMap[stat.playerId],
                         stats.indexOf(stat),
+                        turnData[stat.playerId] ?? const [],
                       ),
                     ),
                   ],
@@ -260,8 +263,78 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
     );
   }
 
-  Widget _buildPlayerStatCard(DMatchStatistic stat, Player? player, int index) {
+  List<ThrwStats> _buildThrowStats(List<Thrw> throws) {
+    final counts = <String, int>{};
+    final sampleByKey = <String, Thrw>{};
+    for (final thrw in throws) {
+      final key = '${thrw.section.value}_${thrw.multiplicity.value}';
+      counts[key] = (counts[key] ?? 0) + 1;
+      sampleByKey.putIfAbsent(key, () => thrw);
+    }
+    return [
+      for (final entry in counts.entries)
+        ThrwStats(entry.value, sampleByKey[entry.key]!),
+    ];
+  }
+
+  Widget _buildPlayerStatCard(
+    DMatchStatistic stat,
+    Player? player,
+    int index,
+    List<Turn> playerTurns,
+  ) {
     final color = _playerColors[index % _playerColors.length];
+    final throws = [for (final turn in playerTurns) ...turn.thrws];
+    final throwStats = _buildThrowStats(throws);
+
+    final statsColumn = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _buildStatValue("3-Dart Avg", stat.average.toStringAsFixed(1)),
+            _buildStatValue(
+              "First 9",
+              stat.firstNineAverage.toStringAsFixed(1),
+            ),
+            _buildStatValue(
+              "Checkout",
+              "${stat.checkoutPercentage.toStringAsFixed(1)}%",
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _buildStatValue("60+", stat.plus60.toString(), small: true),
+            _buildStatValue("80+", stat.plus80.toString(), small: true),
+            _buildStatValue("100+", stat.plus100.toString(), small: true),
+            _buildStatValue("140+", stat.plus140.toString(), small: true),
+            _buildStatValue("180", stat.plus180.toString(), small: true),
+          ],
+        ),
+      ],
+    );
+
+    final heatMapSection = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text("THROW DISPERSION", style: AppTheme.sectionLabel(fontSize: 10)),
+          const SizedBox(height: 8),
+          HeatMap(throwStats, throws),
+        ],
+      ),
+    );
+
     return GlassContainer(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -289,30 +362,27 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
             ],
           ),
           const Divider(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildStatValue("3-Dart Avg", stat.average.toStringAsFixed(1)),
-              _buildStatValue(
-                "First 9",
-                stat.firstNineAverage.toStringAsFixed(1),
-              ),
-              _buildStatValue(
-                "Checkout",
-                "${stat.checkoutPercentage.toStringAsFixed(1)}%",
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildStatValue("60+", stat.plus60.toString(), small: true),
-              _buildStatValue("80+", stat.plus80.toString(), small: true),
-              _buildStatValue("100+", stat.plus100.toString(), small: true),
-              _buildStatValue("140+", stat.plus140.toString(), small: true),
-              _buildStatValue("180", stat.plus180.toString(), small: true),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= 600) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: statsColumn),
+                    const SizedBox(width: 20),
+                    heatMapSection,
+                  ],
+                );
+              }
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  statsColumn,
+                  const SizedBox(height: 16),
+                  heatMapSection,
+                ],
+              );
+            },
           ),
         ],
       ),

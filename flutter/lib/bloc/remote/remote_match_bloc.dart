@@ -403,9 +403,7 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
 
     String? wonLegPlayerId;
     if (_engine!.onGoing(_match, _scoreBoard) == onGoingState.finishedLeg) {
-      _match = _engine!.orderGamesAtBeginOfLeg(_match!.addLeg());
-      _scoreBoard = _engine!.scoreBoard(_match);
-      _legIndex++;
+      _advanceToNextLeg();
       wonLegPlayerId = _myPlayerId;
     }
 
@@ -639,13 +637,22 @@ class RemoteMatchBloc extends Bloc<RemoteMatchEvent, RemoteMatchState> {
 
     String? wonLegId;
     if (_engine!.onGoing(_match, _scoreBoard) == onGoingState.finishedLeg) {
-      _match = _engine!.orderGamesAtBeginOfLeg(_match!.addLeg());
-      _scoreBoard = _engine!.scoreBoard(_match);
-      _legIndex++;
+      _advanceToNextLeg();
       wonLegId = tb.playerId;
     }
     _turnIndex = tb.turnIndex + 1;
     return wonLegId;
+  }
+
+  void _advanceToNextLeg() {
+    _match = _engine!.orderGamesAtBeginOfLeg(_match!.addLeg());
+    _scoreBoard = _engine!.scoreBoardUpdate(
+      _scoreBoard,
+      _match!,
+      Turn(id: const drift.Value.absent(), thrws: []),
+      -1,
+    );
+    _legIndex++;
   }
 
   Future<void> _handleMatchFinished(

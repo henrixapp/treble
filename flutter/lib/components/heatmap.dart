@@ -81,11 +81,11 @@ class HeatMapState extends State<HeatMap> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(10.0),
+      padding: const EdgeInsets.all(8.0),
       child: Center(
         child: CustomPaint(
-          size: const Size(260, 260),
-          foregroundPainter: LinePainter(mess, 200, widget.darts),
+          size: const Size(240, 240),
+          foregroundPainter: LinePainter(mess, 265, widget.darts),
         ),
       ),
     );

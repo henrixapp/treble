@@ -166,6 +166,8 @@ class MyDatabase extends _$MyDatabase {
                   multiplicity: Multiplicity.values[t.multiplicityy],
                   section: t.section,
                   turnId: Value(t.turnId),
+                  xCoord: Value(t.xCoord),
+                  yCoord: Value(t.yCoord),
                 ),
               )
               .toList();
