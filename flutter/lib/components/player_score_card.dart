@@ -45,7 +45,7 @@ class PlayerScoreCard extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(
         minHeight: 110.0,
-        maxHeight: 250.0,
+        maxHeight: 280.0,
         minWidth: 200.0,
         maxWidth: 400.0,
       ),
@@ -106,7 +106,7 @@ class PlayerScoreCard extends StatelessWidget {
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,
-                          fontSize: 16,
+                          fontSize: 18,
                           letterSpacing: -0.3,
                         ),
                         overflow: TextOverflow.ellipsis,
@@ -116,7 +116,7 @@ class PlayerScoreCard extends StatelessWidget {
                           "Current thrower",
                           style: TextStyle(
                             color: AppTheme.primaryCyan.withValues(alpha: 0.85),
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -139,7 +139,7 @@ class PlayerScoreCard extends StatelessWidget {
                     child: Text(
                       "${score.wonLeg} L",
                       style: AppTheme.monoMetric(
-                        fontSize: 12,
+                        fontSize: 13,
                         color: AppTheme.accentEmerald,
                         fontWeight: FontWeight.w700,
                       ),
@@ -151,96 +151,123 @@ class PlayerScoreCard extends StatelessWidget {
 
             // Cricket Targets or X01 Score Ring
             if (score.hits != null)
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                alignment: WrapAlignment.center,
-                children: [
-                  ...(engine as CricketGameEngine).engineSettings.targets.map(
-                    (entry) {
-                      final hitCount = score.hits![entry] ?? 0;
-                      final isClosed =
-                          hitCount >=
-                          (engine as CricketGameEngine)
-                              .engineSettings
-                              .neededToOpen;
-                      return Container(
+              Builder(
+                builder: (context) {
+                  final cricketEngine = engine as CricketGameEngine;
+                  final neededToOpen = cricketEngine.engineSettings.neededToOpen;
+                  return Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      ...cricketEngine.engineSettings.targets.map((entry) {
+                        final hitCount = score.hits![entry] ?? 0;
+                        final isOpened = hitCount >= neededToOpen;
+                        final isClosed =
+                            scores.isNotEmpty &&
+                            scores.every(
+                              (s) => (s.hits?[entry] ?? 0) >= neededToOpen,
+                            );
+
+                        final Color bgColor;
+                        final Color borderColor;
+                        final Color hitColor;
+                        final Color labelColor;
+                        if (isClosed) {
+                          bgColor = Colors.white.withValues(alpha: 0.02);
+                          borderColor = Colors.white.withValues(alpha: 0.10);
+                          hitColor = Colors.white38;
+                          labelColor = Colors.white38;
+                        } else if (isOpened) {
+                          bgColor = AppTheme.accentEmerald.withValues(
+                            alpha: 0.18,
+                          );
+                          borderColor = AppTheme.accentEmerald.withValues(
+                            alpha: 0.5,
+                          );
+                          hitColor = AppTheme.accentEmerald;
+                          labelColor = Colors.white70;
+                        } else {
+                          bgColor = Colors.white.withValues(alpha: 0.05);
+                          borderColor = AppTheme.borderSubtle;
+                          hitColor = Colors.white;
+                          labelColor = Colors.white54;
+                        }
+
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: bgColor,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: borderColor),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                "$hitCount",
+                                style: AppTheme.monoMetric(
+                                  fontSize: 16,
+                                  color: hitColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                entry == 25 ? "B" : "$entry",
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: labelColor,
+                                  fontWeight: FontWeight.w600,
+                                  decoration: isClosed
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                  decorationColor: Colors.white54,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                      Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+                          horizontal: 10,
+                          vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: isClosed
-                              ? AppTheme.accentEmerald.withValues(alpha: 0.18)
-                              : Colors.white.withValues(alpha: 0.05),
+                          color: AppTheme.primaryCyan.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: isClosed
-                                ? AppTheme.accentEmerald.withValues(alpha: 0.5)
-                                : AppTheme.borderSubtle,
+                            color: AppTheme.primaryCyan.withValues(alpha: 0.4),
                           ),
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              "$hitCount",
+                              "${score.score}",
                               style: AppTheme.monoMetric(
-                                fontSize: 13,
-                                color: isClosed
-                                    ? AppTheme.accentEmerald
-                                    : Colors.white,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                                color: AppTheme.primaryCyan,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                            Text(
-                              entry == 25 ? "B" : "$entry",
-                              style: const TextStyle(
-                                fontSize: 9,
-                                color: Colors.white54,
+                            const Text(
+                              "PTS",
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.white70,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
                         ),
-                      );
-                    },
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primaryCyan.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppTheme.primaryCyan.withValues(alpha: 0.4),
                       ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          "${score.score}",
-                          style: AppTheme.monoMetric(
-                            fontSize: 13,
-                            color: AppTheme.primaryCyan,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const Text(
-                          "PTS",
-                          style: TextStyle(
-                            fontSize: 9,
-                            color: Colors.white70,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                    ],
+                  );
+                },
               )
             else
               Padding(
@@ -266,7 +293,7 @@ class PlayerScoreCard extends StatelessWidget {
                       child: Text(
                         "${score.score}",
                         style: AppTheme.scoreDisplay(
-                          fontSize: 28,
+                          fontSize: 32,
                           color: Colors.white,
                         ),
                         textAlign: TextAlign.center,
@@ -318,12 +345,12 @@ class PlayerScoreCard extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             "$label: ",
-            style: const TextStyle(color: Colors.white54, fontSize: 11),
+            style: const TextStyle(color: Colors.white54, fontSize: 12),
           ),
           Text(
             value,
             style: AppTheme.monoMetric(
-              fontSize: 12,
+              fontSize: 14,
               color: Colors.white,
               fontWeight: FontWeight.w700,
             ),
