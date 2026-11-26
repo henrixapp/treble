@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:activity_ring/activity_ring.dart';
 import 'package:treble/engines/cricket.dart';
 import 'package:treble/engines/game_logic_engine.dart';
+import 'package:treble/engines/half_it.dart';
 import 'package:treble/model/db.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -18,6 +19,7 @@ class PlayerScoreCard extends StatelessWidget {
   final Player player;
   final GameLogicEngine engine;
   final Mtch mtch;
+  final List<Thrw> pendingThrws;
 
   PlayerScoreCard(
     this.score,
@@ -25,8 +27,9 @@ class PlayerScoreCard extends StatelessWidget {
     this.player,
     this.isCurrent,
     this.engine,
-    this.mtch,
-  );
+    this.mtch, {
+    this.pendingThrws = const [],
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +44,23 @@ class PlayerScoreCard extends StatelessWidget {
     final checkoutVal = score.statistics["checkout"] == null
         ? "--"
         : "${(score.statistics["checkout"] as double).toStringAsFixed(0)}%";
+
+    final activePending = isCurrent && pendingThrws.isNotEmpty
+        ? pendingThrws
+        : const <Thrw>[];
+    final int turnScore = activePending.isEmpty
+        ? 0
+        : engine.calculateTurnScore(
+            activePending,
+            match: mtch,
+            scoreBoard: scores,
+            playerId: score.playerId,
+            remainingScore: score.score,
+          );
+    final int displayScore =
+        (engine is CricketGameEngine || engine is HalfGameEngine)
+        ? score.score + turnScore
+        : score.score - turnScore;
 
     return ConstrainedBox(
       constraints: const BoxConstraints(
@@ -155,18 +175,58 @@ class PlayerScoreCard extends StatelessWidget {
                 builder: (context) {
                   final cricketEngine = engine as CricketGameEngine;
                   final neededToOpen = cricketEngine.engineSettings.neededToOpen;
+                  final displayHits = Map<int, int>.from(score.hits!);
+                  if (activePending.isNotEmpty) {
+                    final otherPlayersOpen = <int, int>{};
+                    for (final s in scores) {
+                      if (s.playerId == score.playerId) continue;
+                      s.hits?.forEach((target, hits) {
+                        if (hits >= neededToOpen) {
+                          otherPlayersOpen[target] =
+                              (otherPlayersOpen[target] ?? 0) + 1;
+                        }
+                      });
+                    }
+                    final totalPlayers = cricketEngine.playerIds_.isNotEmpty
+                        ? cricketEngine.playerIds_.length
+                        : scores.length;
+                    for (final thrw in activePending) {
+                      final section = thrw.section.value;
+                      if (!cricketEngine.engineSettings.targets.contains(
+                        section,
+                      )) {
+                        continue;
+                      }
+                      final beforeHits = displayHits[section] ?? 0;
+                      final newHits = beforeHits + thrw.multiplicity.value;
+                      final allOthersOpened =
+                          totalPlayers > 0 &&
+                          (otherPlayersOpen[section] ?? 0) >= totalPlayers - 1;
+                      if (newHits > neededToOpen && allOthersOpened) {
+                        displayHits[section] = beforeHits > neededToOpen
+                            ? beforeHits
+                            : neededToOpen;
+                      } else {
+                        displayHits[section] = newHits;
+                      }
+                    }
+                  }
                   return Wrap(
                     spacing: 4,
                     runSpacing: 4,
                     alignment: WrapAlignment.center,
                     children: [
                       ...cricketEngine.engineSettings.targets.map((entry) {
-                        final hitCount = score.hits![entry] ?? 0;
+                        final hitCount = displayHits[entry] ?? 0;
                         final isOpened = hitCount >= neededToOpen;
                         final isClosed =
                             scores.isNotEmpty &&
                             scores.every(
-                              (s) => (s.hits?[entry] ?? 0) >= neededToOpen,
+                              (s) =>
+                                  (s.playerId == score.playerId
+                                      ? hitCount
+                                      : (s.hits?[entry] ?? 0)) >=
+                                  neededToOpen,
                             );
 
                         final Color bgColor;
@@ -247,7 +307,7 @@ class PlayerScoreCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              "${score.score}",
+                              "$displayScore",
                               style: AppTheme.monoMetric(
                                 fontSize: 16,
                                 color: AppTheme.primaryCyan,
@@ -278,7 +338,7 @@ class PlayerScoreCard extends StatelessWidget {
                   child: Ring(
                     percent:
                         (100 *
-                                score.score.toDouble() /
+                                displayScore.toDouble() /
                                 engine.maxScore(mtch, scores))
                             .clamp(0.0, 100.0),
                     color: RingColorScheme(
@@ -291,7 +351,7 @@ class PlayerScoreCard extends StatelessWidget {
                     width: 8,
                     child: Center(
                       child: Text(
-                        "${score.score}",
+                        "$displayScore",
                         style: AppTheme.scoreDisplay(
                           fontSize: 32,
                           color: Colors.white,

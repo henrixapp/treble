@@ -498,6 +498,7 @@ class _HomePageState extends State<HomePage> {
                                   true,
                                   state.engine!,
                                   state.mtch_!,
+                                  pendingThrws: state.syncScores ?? [],
                                 ),
                                 SingleChildScrollView(
                                   controller: _scrollController,
