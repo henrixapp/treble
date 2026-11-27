@@ -78,6 +78,7 @@ rsync -avz --progress --delete \
   --exclude 'web/node_modules' \
   --exclude 'result' \
   --exclude '.scratch' \
+  --exclude 'debug' \
   ./ "${TARGET_HOST}:${REMOTE_DIR}/"
 
 # 3. Build on the Pi using Nix & install systemd service
