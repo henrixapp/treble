@@ -18,4 +18,6 @@ class DMatchStatistics extends Table {
   IntColumn get legStart => integer().withDefault(const Constant(501))();
   IntColumn get inType => integer().withDefault(const Constant(0))();
   IntColumn get outType => integer().withDefault(const Constant(1))();
+  TextColumn get extraStats => text().withDefault(const Constant('{}'))();
+  TextColumn get modeConfig => text().withDefault(const Constant('{}'))();
 }

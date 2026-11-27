@@ -2247,6 +2247,30 @@ class $DMatchStatisticsTable extends DMatchStatistics
     requiredDuringInsert: false,
     defaultValue: const Constant(1),
   );
+  static const VerificationMeta _extraStatsMeta = const VerificationMeta(
+    'extraStats',
+  );
+  @override
+  late final GeneratedColumn<String> extraStats = GeneratedColumn<String>(
+    'extra_stats',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _modeConfigMeta = const VerificationMeta(
+    'modeConfig',
+  );
+  @override
+  late final GeneratedColumn<String> modeConfig = GeneratedColumn<String>(
+    'mode_config',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2266,6 +2290,8 @@ class $DMatchStatisticsTable extends DMatchStatistics
     legStart,
     inType,
     outType,
+    extraStats,
+    modeConfig,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2396,6 +2422,18 @@ class $DMatchStatisticsTable extends DMatchStatistics
         outType.isAcceptableOrUnknown(data['out_type']!, _outTypeMeta),
       );
     }
+    if (data.containsKey('extra_stats')) {
+      context.handle(
+        _extraStatsMeta,
+        extraStats.isAcceptableOrUnknown(data['extra_stats']!, _extraStatsMeta),
+      );
+    }
+    if (data.containsKey('mode_config')) {
+      context.handle(
+        _modeConfigMeta,
+        modeConfig.isAcceptableOrUnknown(data['mode_config']!, _modeConfigMeta),
+      );
+    }
     return context;
   }
 
@@ -2473,6 +2511,14 @@ class $DMatchStatisticsTable extends DMatchStatistics
         DriftSqlType.int,
         data['${effectivePrefix}out_type'],
       )!,
+      extraStats: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}extra_stats'],
+      )!,
+      modeConfig: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mode_config'],
+      )!,
     );
   }
 
@@ -2500,6 +2546,8 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
   final int legStart;
   final int inType;
   final int outType;
+  final String extraStats;
+  final String modeConfig;
   const DMatchStatistic({
     required this.id,
     required this.playerId,
@@ -2518,6 +2566,8 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
     required this.legStart,
     required this.inType,
     required this.outType,
+    required this.extraStats,
+    required this.modeConfig,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2541,6 +2591,8 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
     map['leg_start'] = Variable<int>(legStart);
     map['in_type'] = Variable<int>(inType);
     map['out_type'] = Variable<int>(outType);
+    map['extra_stats'] = Variable<String>(extraStats);
+    map['mode_config'] = Variable<String>(modeConfig);
     return map;
   }
 
@@ -2565,6 +2617,8 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
       legStart: Value(legStart),
       inType: Value(inType),
       outType: Value(outType),
+      extraStats: Value(extraStats),
+      modeConfig: Value(modeConfig),
     );
   }
 
@@ -2593,6 +2647,8 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
       legStart: serializer.fromJson<int>(json['legStart']),
       inType: serializer.fromJson<int>(json['inType']),
       outType: serializer.fromJson<int>(json['outType']),
+      extraStats: serializer.fromJson<String>(json['extraStats']),
+      modeConfig: serializer.fromJson<String>(json['modeConfig']),
     );
   }
   @override
@@ -2616,6 +2672,8 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
       'legStart': serializer.toJson<int>(legStart),
       'inType': serializer.toJson<int>(inType),
       'outType': serializer.toJson<int>(outType),
+      'extraStats': serializer.toJson<String>(extraStats),
+      'modeConfig': serializer.toJson<String>(modeConfig),
     };
   }
 
@@ -2637,6 +2695,8 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
     int? legStart,
     int? inType,
     int? outType,
+    String? extraStats,
+    String? modeConfig,
   }) => DMatchStatistic(
     id: id ?? this.id,
     playerId: playerId ?? this.playerId,
@@ -2655,6 +2715,8 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
     legStart: legStart ?? this.legStart,
     inType: inType ?? this.inType,
     outType: outType ?? this.outType,
+    extraStats: extraStats ?? this.extraStats,
+    modeConfig: modeConfig ?? this.modeConfig,
   );
   DMatchStatistic copyWithCompanion(DMatchStatisticsCompanion data) {
     return DMatchStatistic(
@@ -2679,6 +2741,12 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
       legStart: data.legStart.present ? data.legStart.value : this.legStart,
       inType: data.inType.present ? data.inType.value : this.inType,
       outType: data.outType.present ? data.outType.value : this.outType,
+      extraStats: data.extraStats.present
+          ? data.extraStats.value
+          : this.extraStats,
+      modeConfig: data.modeConfig.present
+          ? data.modeConfig.value
+          : this.modeConfig,
     );
   }
 
@@ -2701,7 +2769,9 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
           ..write('plus180: $plus180, ')
           ..write('legStart: $legStart, ')
           ..write('inType: $inType, ')
-          ..write('outType: $outType')
+          ..write('outType: $outType, ')
+          ..write('extraStats: $extraStats, ')
+          ..write('modeConfig: $modeConfig')
           ..write(')'))
         .toString();
   }
@@ -2725,6 +2795,8 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
     legStart,
     inType,
     outType,
+    extraStats,
+    modeConfig,
   );
   @override
   bool operator ==(Object other) =>
@@ -2746,7 +2818,9 @@ class DMatchStatistic extends DataClass implements Insertable<DMatchStatistic> {
           other.plus180 == this.plus180 &&
           other.legStart == this.legStart &&
           other.inType == this.inType &&
-          other.outType == this.outType);
+          other.outType == this.outType &&
+          other.extraStats == this.extraStats &&
+          other.modeConfig == this.modeConfig);
 }
 
 class DMatchStatisticsCompanion extends UpdateCompanion<DMatchStatistic> {
@@ -2767,6 +2841,8 @@ class DMatchStatisticsCompanion extends UpdateCompanion<DMatchStatistic> {
   final Value<int> legStart;
   final Value<int> inType;
   final Value<int> outType;
+  final Value<String> extraStats;
+  final Value<String> modeConfig;
   const DMatchStatisticsCompanion({
     this.id = const Value.absent(),
     this.playerId = const Value.absent(),
@@ -2785,6 +2861,8 @@ class DMatchStatisticsCompanion extends UpdateCompanion<DMatchStatistic> {
     this.legStart = const Value.absent(),
     this.inType = const Value.absent(),
     this.outType = const Value.absent(),
+    this.extraStats = const Value.absent(),
+    this.modeConfig = const Value.absent(),
   });
   DMatchStatisticsCompanion.insert({
     this.id = const Value.absent(),
@@ -2804,6 +2882,8 @@ class DMatchStatisticsCompanion extends UpdateCompanion<DMatchStatistic> {
     this.legStart = const Value.absent(),
     this.inType = const Value.absent(),
     this.outType = const Value.absent(),
+    this.extraStats = const Value.absent(),
+    this.modeConfig = const Value.absent(),
   }) : playerId = Value(playerId),
        gameType = Value(gameType),
        date = Value(date),
@@ -2828,6 +2908,8 @@ class DMatchStatisticsCompanion extends UpdateCompanion<DMatchStatistic> {
     Expression<int>? legStart,
     Expression<int>? inType,
     Expression<int>? outType,
+    Expression<String>? extraStats,
+    Expression<String>? modeConfig,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2847,6 +2929,8 @@ class DMatchStatisticsCompanion extends UpdateCompanion<DMatchStatistic> {
       if (legStart != null) 'leg_start': legStart,
       if (inType != null) 'in_type': inType,
       if (outType != null) 'out_type': outType,
+      if (extraStats != null) 'extra_stats': extraStats,
+      if (modeConfig != null) 'mode_config': modeConfig,
     });
   }
 
@@ -2868,6 +2952,8 @@ class DMatchStatisticsCompanion extends UpdateCompanion<DMatchStatistic> {
     Value<int>? legStart,
     Value<int>? inType,
     Value<int>? outType,
+    Value<String>? extraStats,
+    Value<String>? modeConfig,
   }) {
     return DMatchStatisticsCompanion(
       id: id ?? this.id,
@@ -2887,6 +2973,8 @@ class DMatchStatisticsCompanion extends UpdateCompanion<DMatchStatistic> {
       legStart: legStart ?? this.legStart,
       inType: inType ?? this.inType,
       outType: outType ?? this.outType,
+      extraStats: extraStats ?? this.extraStats,
+      modeConfig: modeConfig ?? this.modeConfig,
     );
   }
 
@@ -2944,6 +3032,12 @@ class DMatchStatisticsCompanion extends UpdateCompanion<DMatchStatistic> {
     if (outType.present) {
       map['out_type'] = Variable<int>(outType.value);
     }
+    if (extraStats.present) {
+      map['extra_stats'] = Variable<String>(extraStats.value);
+    }
+    if (modeConfig.present) {
+      map['mode_config'] = Variable<String>(modeConfig.value);
+    }
     return map;
   }
 
@@ -2966,7 +3060,9 @@ class DMatchStatisticsCompanion extends UpdateCompanion<DMatchStatistic> {
           ..write('plus180: $plus180, ')
           ..write('legStart: $legStart, ')
           ..write('inType: $inType, ')
-          ..write('outType: $outType')
+          ..write('outType: $outType, ')
+          ..write('extraStats: $extraStats, ')
+          ..write('modeConfig: $modeConfig')
           ..write(')'))
         .toString();
   }
@@ -4155,6 +4251,8 @@ typedef $$DMatchStatisticsTableCreateCompanionBuilder =
       Value<int> legStart,
       Value<int> inType,
       Value<int> outType,
+      Value<String> extraStats,
+      Value<String> modeConfig,
     });
 typedef $$DMatchStatisticsTableUpdateCompanionBuilder =
     DMatchStatisticsCompanion Function({
@@ -4175,6 +4273,8 @@ typedef $$DMatchStatisticsTableUpdateCompanionBuilder =
       Value<int> legStart,
       Value<int> inType,
       Value<int> outType,
+      Value<String> extraStats,
+      Value<String> modeConfig,
     });
 
 class $$DMatchStatisticsTableFilterComposer
@@ -4268,6 +4368,16 @@ class $$DMatchStatisticsTableFilterComposer
 
   ColumnFilters<int> get outType => $composableBuilder(
     column: $table.outType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get extraStats => $composableBuilder(
+    column: $table.extraStats,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modeConfig => $composableBuilder(
+    column: $table.modeConfig,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4365,6 +4475,16 @@ class $$DMatchStatisticsTableOrderingComposer
     column: $table.outType,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get extraStats => $composableBuilder(
+    column: $table.extraStats,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modeConfig => $composableBuilder(
+    column: $table.modeConfig,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$DMatchStatisticsTableAnnotationComposer
@@ -4430,6 +4550,16 @@ class $$DMatchStatisticsTableAnnotationComposer
 
   GeneratedColumn<int> get outType =>
       $composableBuilder(column: $table.outType, builder: (column) => column);
+
+  GeneratedColumn<String> get extraStats => $composableBuilder(
+    column: $table.extraStats,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get modeConfig => $composableBuilder(
+    column: $table.modeConfig,
+    builder: (column) => column,
+  );
 }
 
 class $$DMatchStatisticsTableTableManager
@@ -4486,6 +4616,8 @@ class $$DMatchStatisticsTableTableManager
                 Value<int> legStart = const Value.absent(),
                 Value<int> inType = const Value.absent(),
                 Value<int> outType = const Value.absent(),
+                Value<String> extraStats = const Value.absent(),
+                Value<String> modeConfig = const Value.absent(),
               }) => DMatchStatisticsCompanion(
                 id: id,
                 playerId: playerId,
@@ -4504,6 +4636,8 @@ class $$DMatchStatisticsTableTableManager
                 legStart: legStart,
                 inType: inType,
                 outType: outType,
+                extraStats: extraStats,
+                modeConfig: modeConfig,
               ),
           createCompanionCallback:
               ({
@@ -4524,6 +4658,8 @@ class $$DMatchStatisticsTableTableManager
                 Value<int> legStart = const Value.absent(),
                 Value<int> inType = const Value.absent(),
                 Value<int> outType = const Value.absent(),
+                Value<String> extraStats = const Value.absent(),
+                Value<String> modeConfig = const Value.absent(),
               }) => DMatchStatisticsCompanion.insert(
                 id: id,
                 playerId: playerId,
@@ -4542,6 +4678,8 @@ class $$DMatchStatisticsTableTableManager
                 legStart: legStart,
                 inType: inType,
                 outType: outType,
+                extraStats: extraStats,
+                modeConfig: modeConfig,
               ),
           withReferenceMapper: (p0) => p0
               .map(

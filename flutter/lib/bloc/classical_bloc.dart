@@ -279,56 +279,12 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
         print("datae");
         print(match);
 
-        // Save statistics
-        if ((state as ClassicalInProgress).engine is ClassicalGameEngine) {
-          var engine =
-              (state as ClassicalInProgress).engine! as ClassicalGameEngine;
-          var settings = engine.engineSettings;
+        // Save statistics via unified GameLogicEngine interface
+        final engine = (state as ClassicalInProgress).engine;
+        if (engine != null) {
           for (var score in (scoreBoard ?? [])) {
-            double avgGame = (score.statistics["avg_game"] as double?) ?? 0.0;
-            double checkout = (score.statistics["checkout"] as double?) ?? 0.0;
-            double firstNine =
-                (score.statistics["firstNineAverage"] as double?) ?? 0.0;
             await rep.saveMatchStatistic(
-              DMatchStatisticsCompanion.insert(
-                playerId: score.playerId,
-                matchId: Value(matchId),
-                gameType: state.engine!.gameType(),
-                date: DateTime.now(),
-                average: avgGame,
-                firstNineAverage: firstNine,
-                checkoutPercentage: checkout,
-                legStart: Value(settings.legStart),
-                inType: Value(settings.inType.index),
-                outType: Value(settings.outType.index),
-                plus60: Value((score.statistics["plus60"] as int?) ?? 0),
-                plus80: Value((score.statistics["plus80"] as int?) ?? 0),
-                plus100: Value((score.statistics["plus100"] as int?) ?? 0),
-                plus120: Value((score.statistics["plus120"] as int?) ?? 0),
-                plus140: Value((score.statistics["plus140"] as int?) ?? 0),
-                plus180: Value((score.statistics["plus180"] as int?) ?? 0),
-              ),
-            );
-          }
-        } else if ((state as ClassicalInProgress).engine is CheckoutPracticeGameEngine) {
-          var engine =
-              (state as ClassicalInProgress).engine! as CheckoutPracticeGameEngine;
-          for (var score in (scoreBoard ?? [])) {
-            double avgGame = (score.statistics["avg_game"] as double?) ?? 0.0;
-            double checkout = (score.statistics["checkout"] as double?) ?? 0.0;
-            await rep.saveMatchStatistic(
-              DMatchStatisticsCompanion.insert(
-                playerId: score.playerId,
-                matchId: Value(matchId),
-                gameType: state.engine!.gameType(),
-                date: DateTime.now(),
-                average: avgGame,
-                firstNineAverage: 0.0,
-                checkoutPercentage: checkout,
-                legStart: Value(engine.engineSettings.targets.first),
-                inType: Value(InOutType.single.index),
-                outType: Value(InOutType.double.index),
-              ),
+              engine.buildMatchStatistic(score, matchId),
             );
           }
         }

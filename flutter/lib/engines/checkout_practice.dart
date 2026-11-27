@@ -49,6 +49,22 @@ class CheckoutPracticeGameEngine extends GameLogicEngine {
   List<String> shortStatistics() => ["checkout", "avg_game"];
 
   @override
+  Map<String, Object?> modeConfig() => {
+        'targets': engineSettings.targets,
+        if (engineSettings.turnLimit != null)
+          'turnLimit': engineSettings.turnLimit,
+      };
+
+  @override
+  DMatchStatisticsCompanion buildMatchStatistic(Score score, int matchId) {
+    return super.buildMatchStatistic(score, matchId).copyWith(
+          legStart: Value(engineSettings.targets.first),
+          inType: Value(InOutType.single.index),
+          outType: Value(InOutType.double.index),
+        );
+  }
+
+  @override
   int maxScore(Mtch m, List<Score> previous) {
     if (engineSettings.targets.isEmpty) return 60;
     return engineSettings.targets.reduce(max);

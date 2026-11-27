@@ -190,7 +190,7 @@ class MyDatabase extends _$MyDatabase {
   // Migrations are covered later in the documentation.
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration {
@@ -219,6 +219,10 @@ class MyDatabase extends _$MyDatabase {
         if (from < 7 && to >= 7) {
           await m.addColumn(dMtchs, dMtchs.isRemote);
           await m.addColumn(dMtchs, dMtchs.remoteMatchId);
+        }
+        if (from < 8 && to >= 8) {
+          await m.addColumn(dMatchStatistics, dMatchStatistics.extraStats);
+          await m.addColumn(dMatchStatistics, dMatchStatistics.modeConfig);
         }
       },
     );

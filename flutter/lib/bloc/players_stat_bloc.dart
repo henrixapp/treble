@@ -15,9 +15,21 @@ class PlayersStatBloc extends Bloc<PlayersStatEvent, PlayersStat> {
       print(event);
       var thrwsStatistics = await rep.loadHeatmap(event.player.id.value);
       var thrownDarts = await rep.loadThrownDarts(event.player.id.value);
-      var matchStats = await rep.getMatchStatistics(event.player.id.value, 0, 100);
+      var matchStats = await rep.getMatchStatistics(
+        event.player.id.value,
+        event.gameType,
+        100,
+      );
       print(thrwsStatistics);
-      emit(PlayersStatisticsState(event.player, thrwsStatistics, thrownDarts, matchStats));
+      emit(
+        PlayersStatisticsState(
+          event.player,
+          thrwsStatistics,
+          thrownDarts,
+          matchStats,
+          gameType: event.gameType,
+        ),
+      );
     });
   }
 }

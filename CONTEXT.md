@@ -171,6 +171,18 @@ _Avoid_: Draw leg, Tie leg, Void leg
 The end condition for a Checkout Practice match, reached when all target scores in the Target Score Sequence have been played; the player with the highest total legs won is declared the winner.
 _Avoid_: Ladder end, Target finish
 
+### Dead Target
+A configured Cricket target segment that has been opened by every participating player in the match, preventing any further points or Effective Marks from being scored on it.
+_Avoid_: Closed-out number, Locked segment
+
+### Effective Mark
+A mark (1 for Single, 2 for Double, 3 for Treble) scored on a configured Cricket target that either advances a player toward opening that target or scores points before it becomes a Dead Target.
+_Avoid_: Raw hit, Target hit
+
+### Marks Per Turn (MPR)
+The average number of Effective Marks scored per Turn in a Cricket match.
+_Avoid_: Marks per round, Marks per visit
+
 ## Remote Play & Streaming Domain
 
 ### Remote Match

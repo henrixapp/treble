@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:core';
 import 'dart:math';
 
@@ -6,6 +7,8 @@ import 'package:treble/repository.dart';
 import 'package:drift/drift.dart';
 import '../generated/service.pb.dart';
 import 'checkouts.dart';
+import 'game_statistics.dart';
+export 'game_statistics.dart';
 
 class Score {
   final int playerId;
@@ -44,8 +47,44 @@ abstract class GameLogicEngine {
   );
 
   int maxScore(Mtch m, List<Score> previous);
-  List<String> shortStatistics();
+  List<String> shortStatistics() =>
+      statDescriptors().where((d) => d.showInCard).map((d) => d.key).toList();
   List<String> hints(Mtch m, List<Score> scoreBoard, List<Thrw> input);
+
+  /// Declarative statistics descriptors for this engine's game mode.
+  List<StatDescriptor> statDescriptors() =>
+      GameStatRegistry.profileFor(gameType()).descriptors;
+
+  /// Mode-specific configuration persisted alongside match statistics.
+  Map<String, Object?> modeConfig() => const {};
+
+  /// Builds a [DMatchStatisticsCompanion] from [score] for persistence.
+  ///
+  /// Subclasses can override this to populate typed X01 columns in addition
+  /// to the generic `extraStats` and `modeConfig` JSON payloads.
+  DMatchStatisticsCompanion buildMatchStatistic(Score score, int matchId) {
+    final extra = <String, Object?>{};
+    score.statistics.forEach((key, value) {
+      if (value is num || value is String || value is bool || value is Map || value is List) {
+        extra[key] = value;
+      }
+    });
+    return DMatchStatisticsCompanion.insert(
+      playerId: score.playerId,
+      matchId: Value(matchId),
+      gameType: gameType(),
+      date: DateTime.now(),
+      average: (score.statistics['avg_game'] as num?)?.toDouble() ??
+          (score.statistics['mpr'] as num?)?.toDouble() ??
+          0.0,
+      firstNineAverage:
+          (score.statistics['firstNineAverage'] as num?)?.toDouble() ?? 0.0,
+      checkoutPercentage:
+          (score.statistics['checkout'] as num?)?.toDouble() ?? 0.0,
+      extraStats: Value(jsonEncode(extra)),
+      modeConfig: Value(jsonEncode(modeConfig())),
+    );
+  }
 
   /// Persists the computed [score] onto the most recent turn for [currP] in [m].
   void assignLastTurnScore(Mtch m, int currP, Value<int?> score) {
@@ -648,8 +687,46 @@ class ClassicalGameEngine extends GameLogicEngine {
 
   @override
   List<String> shortStatistics() {
-    // TODO: implement shortStatistics
     return ["avg_leg", "avg_game"];
+  }
+
+  @override
+  Map<String, Object?> modeConfig() => {
+        'legStart': engineSettings.legStart,
+        'inType': engineSettings.inType.index,
+        'outType': engineSettings.outType.index,
+      };
+
+  @override
+  DMatchStatisticsCompanion buildMatchStatistic(Score score, int matchId) {
+    final extra = <String, Object?>{};
+    score.statistics.forEach((key, value) {
+      if (value is num || value is String || value is bool) {
+        extra[key] = value;
+      }
+    });
+    return DMatchStatisticsCompanion.insert(
+      playerId: score.playerId,
+      matchId: Value(matchId),
+      gameType: gameType(),
+      date: DateTime.now(),
+      average: (score.statistics['avg_game'] as num?)?.toDouble() ?? 0.0,
+      firstNineAverage:
+          (score.statistics['firstNineAverage'] as num?)?.toDouble() ?? 0.0,
+      checkoutPercentage:
+          (score.statistics['checkout'] as num?)?.toDouble() ?? 0.0,
+      legStart: Value(engineSettings.legStart),
+      inType: Value(engineSettings.inType.index),
+      outType: Value(engineSettings.outType.index),
+      plus60: Value((score.statistics['plus60'] as int?) ?? 0),
+      plus80: Value((score.statistics['plus80'] as int?) ?? 0),
+      plus100: Value((score.statistics['plus100'] as int?) ?? 0),
+      plus120: Value((score.statistics['plus120'] as int?) ?? 0),
+      plus140: Value((score.statistics['plus140'] as int?) ?? 0),
+      plus180: Value((score.statistics['plus180'] as int?) ?? 0),
+      extraStats: Value(jsonEncode(extra)),
+      modeConfig: Value(jsonEncode(modeConfig())),
+    );
   }
 
   @override

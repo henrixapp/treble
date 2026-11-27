@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../bloc/classical_bloc.dart';
 import '../components/glass_container.dart';
 import '../components/heatmap.dart';
+import '../engines/game_statistics.dart';
 import '../model/db.dart';
 import '../repository.dart';
 import '../theme/app_theme.dart';
@@ -80,6 +81,7 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
             );
           }
 
+          final profile = GameStatRegistry.profileFor(widget.matchInfo.gameType);
           final Map<int, Player> playerMap = {
             for (var player in widget.matchInfo.players)
               player.id.value: player,
@@ -114,9 +116,10 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
                             ),
                             alignment: Alignment.center,
                             child: Text(
-                              widget.matchInfo.gameType == 0
+                              widget.matchInfo.gameType ==
+                                      GameStatRegistry.gameTypeX01
                                   ? "${widget.matchInfo.baseScore}"
-                                  : "CRK",
+                                  : profile.shortCode,
                               style: AppTheme.monoMetric(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
@@ -130,9 +133,10 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  widget.matchInfo.gameType == 0
+                                  widget.matchInfo.gameType ==
+                                          GameStatRegistry.gameTypeX01
                                       ? "X01 Match (${widget.matchInfo.baseScore})"
-                                      : "Cricket Match",
+                                      : "${profile.displayName} Match",
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 20,
@@ -195,27 +199,32 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
                     const SizedBox(height: 8),
 
                     // Radar Comparison
-                    GlassContainer(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "PLAYER PROFILE COMPARISON",
-                            style: AppTheme.sectionLabel(),
-                          ),
-                          const SizedBox(height: 20),
-                          SizedBox(
-                            height: 310,
-                            child: _buildRadarChart(stats, playerMap),
-                          ),
-                          const SizedBox(height: 16),
-                          Center(child: _buildLegend(stats, playerMap)),
-                        ],
+                    if (profile.radarDescriptors.length >= 3) ...[
+                      GlassContainer(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "PLAYER PROFILE COMPARISON",
+                              style: AppTheme.sectionLabel(),
+                            ),
+                            const SizedBox(height: 20),
+                            SizedBox(
+                              height: 310,
+                              child: _buildRadarChart(
+                                profile,
+                                stats,
+                                playerMap,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Center(child: _buildLegend(stats, playerMap)),
+                          ],
+                        ),
                       ),
-                    ),
-
-                    const SizedBox(height: 8),
+                      const SizedBox(height: 8),
+                    ],
 
                     // Turn Score Trajectory
                     GlassContainer(
@@ -247,6 +256,7 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
                     const SizedBox(height: 6),
                     ...stats.map(
                       (stat) => _buildPlayerStatCard(
+                        profile,
                         stat,
                         playerMap[stat.playerId],
                         stats.indexOf(stat),
@@ -278,6 +288,7 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
   }
 
   Widget _buildPlayerStatCard(
+    GameModeStatProfile profile,
     DMatchStatistic stat,
     Player? player,
     int index,
@@ -286,35 +297,41 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
     final color = _playerColors[index % _playerColors.length];
     final throws = [for (final turn in playerTurns) ...turn.thrws];
     final throwStats = _buildThrowStats(throws);
+    final extra = GameStatRegistry.decodeJsonMap(stat.extraStats);
+    final modeCfg = GameStatRegistry.decodeJsonMap(stat.modeConfig);
+
+    final cardDescriptors = profile.cardDescriptors;
+    final primaryDescriptors = cardDescriptors.take(3).toList();
+    final secondaryDescriptors = cardDescriptors.skip(3).toList();
 
     final statsColumn = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _buildStatValue("3-Dart Avg", stat.average.toStringAsFixed(1)),
-            _buildStatValue(
-              "First 9",
-              stat.firstNineAverage.toStringAsFixed(1),
-            ),
-            _buildStatValue(
-              "Checkout",
-              "${stat.checkoutPercentage.toStringAsFixed(1)}%",
-            ),
-          ],
+          children: primaryDescriptors.map((d) {
+            final val = d.readFromMatchStat(stat, decodedExtra: extra);
+            return _buildStatValue(d.label, d.formatValue(val));
+          }).toList(),
         ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _buildStatValue("60+", stat.plus60.toString(), small: true),
-            _buildStatValue("80+", stat.plus80.toString(), small: true),
-            _buildStatValue("100+", stat.plus100.toString(), small: true),
-            _buildStatValue("140+", stat.plus140.toString(), small: true),
-            _buildStatValue("180", stat.plus180.toString(), small: true),
-          ],
-        ),
+        if (secondaryDescriptors.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.spaceAround,
+            spacing: 16,
+            runSpacing: 10,
+            children: secondaryDescriptors.map((d) {
+              final val = d.readFromMatchStat(stat, decodedExtra: extra);
+              return _buildStatValue(
+                d.shortLabel,
+                d.formatValue(val),
+                small: true,
+              );
+            }).toList(),
+          ),
+        ],
+        if (profile.gameType == GameStatRegistry.gameTypeCricket)
+          _buildCricketTargetBreakdown(extra, modeCfg),
       ],
     );
 
@@ -389,6 +406,70 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
     );
   }
 
+  Widget _buildCricketTargetBreakdown(
+    Map<String, dynamic> extra,
+    Map<String, dynamic> modeCfg,
+  ) {
+    final rawMarks = extra['target_marks'];
+    final rawPoints = extra['target_points'];
+    if (rawMarks is! Map) return const SizedBox.shrink();
+
+    final configuredTargets = (modeCfg['targets'] is List)
+        ? (modeCfg['targets'] as List).whereType<num>().map((e) => e.toInt()).toList()
+        : [20, 19, 18, 17, 16, 15, 25];
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('TARGET BREAKDOWN', style: AppTheme.sectionLabel(fontSize: 10)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: configuredTargets.map((t) {
+              final key = t.toString();
+              final marks = (rawMarks[key] as num?)?.toInt() ?? 0;
+              final pts = (rawPoints is Map ? (rawPoints[key] as num?)?.toInt() : null) ?? 0;
+              final label = t == 25 ? 'Bull' : '$t';
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.borderSubtle),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: AppTheme.primaryCyan,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      pts > 0 ? '${marks}M · ${pts}p' : '${marks}M',
+                      style: AppTheme.monoMetric(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStatValue(String label, String value, {bool small = false}) {
     return Column(
       children: [
@@ -444,9 +525,11 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
   }
 
   Widget _buildRadarChart(
+    GameModeStatProfile profile,
     List<DMatchStatistic> stats,
     Map<int, Player> playerMap,
   ) {
+    final radarDescriptors = profile.radarDescriptors;
     return RadarChart(
       RadarChartData(
         radarShape: RadarShape.polygon,
@@ -459,20 +542,13 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
         tickCount: 5,
         titlePositionPercentageOffset: 0.15,
         getTitle: (index, angle) {
-          switch (index) {
-            case 0:
-              return const RadarChartTitle(text: 'Average', angle: 0);
-            case 1:
-              return const RadarChartTitle(text: 'First 9', angle: 0);
-            case 2:
-              return const RadarChartTitle(text: 'Checkout %', angle: 0);
-            case 3:
-              return const RadarChartTitle(text: '100+', angle: 0);
-            case 4:
-              return const RadarChartTitle(text: '140+', angle: 0);
-            default:
-              return const RadarChartTitle(text: '');
+          if (index >= 0 && index < radarDescriptors.length) {
+            return RadarChartTitle(
+              text: radarDescriptors[index].shortLabel,
+              angle: 0,
+            );
           }
+          return const RadarChartTitle(text: '');
         },
         titleTextStyle: const TextStyle(
           color: Colors.white70,
@@ -482,18 +558,20 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
         dataSets: stats.map((stat) {
           final idx = stats.indexOf(stat);
           final color = _playerColors[idx % _playerColors.length];
+          final extra = GameStatRegistry.decodeJsonMap(stat.extraStats);
           return RadarDataSet(
             fillColor: color.withValues(alpha: 0.22),
             borderColor: color,
             borderWidth: 2,
             entryRadius: 3,
-            dataEntries: [
-              RadarEntry(value: stat.average.clamp(0, 100)),
-              RadarEntry(value: stat.firstNineAverage.clamp(0, 100)),
-              RadarEntry(value: stat.checkoutPercentage.clamp(0, 100)),
-              RadarEntry(value: (stat.plus100 * 10.0).clamp(0, 100)),
-              RadarEntry(value: (stat.plus140 * 20.0).clamp(0, 100)),
-            ],
+            dataEntries: radarDescriptors.map((d) {
+              final raw =
+                  d.readFromMatchStat(stat, decodedExtra: extra)?.toDouble() ??
+                  0.0;
+              final normalized =
+                  ((raw / (d.radarMax ?? 100.0)) * 100.0).clamp(0.0, 100.0);
+              return RadarEntry(value: normalized);
+            }).toList(),
           );
         }).toList(),
       ),

@@ -9,5 +9,9 @@ abstract class PlayersStatEvent extends Equatable {
 
 class PlayersStatisticsEvent extends PlayersStatEvent {
   final Player player;
-  PlayersStatisticsEvent(this.player);
+  final int gameType;
+  const PlayersStatisticsEvent(this.player, {this.gameType = 0});
+
+  @override
+  List<Object> get props => [player.id.value, gameType];
 }

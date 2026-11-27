@@ -16,12 +16,19 @@ class PlayersStatisticsState extends PlayersStat {
   final List<ThrwStats> thrwsStatistics;
   final List<Thrw> thrownDarts;
   final List<DMatchStatistic> matchStats;
+  final int gameType;
   const PlayersStatisticsState(
     this.player,
     this.thrwsStatistics,
     this.thrownDarts,
-    this.matchStats,
-  );
+    this.matchStats, {
+    this.gameType = 0,
+  });
   @override
-  List<Object> get props => [this.player.id.value, ...this.thrwsStatistics, ...this.matchStats];
+  List<Object> get props => [
+        player.id.value,
+        gameType,
+        ...thrwsStatistics,
+        ...matchStats,
+      ];
 }

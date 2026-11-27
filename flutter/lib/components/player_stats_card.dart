@@ -125,50 +125,7 @@ class PlayerStatsCard extends StatelessWidget {
               alignment: WrapAlignment.center,
               spacing: 8.0,
               runSpacing: 8.0,
-              children: [
-                _buildStatChip(
-                  context,
-                  Icons.analytics_outlined,
-                  "${score.statistics["avg_leg"] == null ? "--" : (score.statistics["avg_leg"] as double).toStringAsFixed(2)} Avg",
-                  highlight: true,
-                ),
-                _buildStatChip(
-                  context,
-                  Icons.filter_9_rounded,
-                  "${score.statistics["firstNineAverage"] == null ? "--" : (score.statistics["firstNineAverage"] as double).toStringAsFixed(2)} F9",
-                ),
-                _buildStatChip(
-                  context,
-                  Icons.adjust_rounded,
-                  "${score.statistics["checkout"] == null ? "--" : (score.statistics["checkout"] as double).toStringAsFixed(1)}% Out",
-                ),
-                _buildStatChip(
-                  context,
-                  Icons.bolt_rounded,
-                  "${(score.statistics["plus60"] as int?) ?? 0} × 60+",
-                ),
-                _buildStatChip(
-                  context,
-                  Icons.bolt_rounded,
-                  "${(score.statistics["plus80"] as int?) ?? 0} × 80+",
-                ),
-                _buildStatChip(
-                  context,
-                  Icons.auto_awesome_outlined,
-                  "${(score.statistics["plus100"] as int?) ?? 0} × 100+",
-                ),
-                _buildStatChip(
-                  context,
-                  Icons.auto_awesome_rounded,
-                  "${(score.statistics["plus140"] as int?) ?? 0} × 140+",
-                ),
-                _buildStatChip(
-                  context,
-                  Icons.workspace_premium_rounded,
-                  "${(score.statistics["plus180"] as int?) ?? 0} × 180",
-                  isGold: ((score.statistics["plus180"] as int?) ?? 0) > 0,
-                ),
-              ],
+              children: _buildEngineStatChips(context),
             ),
           ],
         ),
@@ -216,6 +173,38 @@ class PlayerStatsCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  List<Widget> _buildEngineStatChips(BuildContext context) {
+    final descriptors =
+        engine.statDescriptors().where((d) => d.showInCard).toList();
+    return descriptors.map((d) {
+      num? val = d.readFromScoreMap(score.statistics);
+      if (val == null && d.key == 'avg_game') {
+        val = score.statistics['avg_leg'] as num?;
+      }
+      final formatted = d.formatValue(val);
+      final isCount = d.format == StatFormat.integer;
+      final label = isCount
+          ? '${val?.toInt() ?? 0} × ${d.shortLabel}'
+          : '$formatted ${d.shortLabel}';
+      final isGold = d.isGoldWhenPositive && ((val ?? 0) > 0);
+      return _buildStatChip(
+        context,
+        _iconForDescriptor(d),
+        label,
+        highlight: d.highlight,
+        isGold: isGold,
+      );
+    }).toList();
+  }
+
+  IconData _iconForDescriptor(StatDescriptor d) {
+    if (d.isGoldWhenPositive) return Icons.workspace_premium_rounded;
+    if (d.highlight) return Icons.analytics_outlined;
+    if (d.format == StatFormat.percent) return Icons.adjust_rounded;
+    if (d.key.contains('firstNine')) return Icons.filter_9_rounded;
+    return Icons.bolt_rounded;
   }
 
   String initials() {
