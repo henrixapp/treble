@@ -54,11 +54,12 @@ def default_camera_factory(spec, logger) -> DartCamera:
 
 
 class BoardManager(object):
-    def __init__(self, logger, cam_specs, camera_factory=None):
+    def __init__(self, logger, cam_specs, camera_factory=None, enable_dataset_staging: bool = True):
         self.broadcaster = TopicBroadcaster()
         self.queue = OneInputQueue()
         self.logger = logger
         self.camera_factory = camera_factory or default_camera_factory
+        self.enable_dataset_staging = enable_dataset_staging
         self.cameras = {}
         for spec in cam_specs:
             cam = self.camera_factory(spec, logger)
@@ -399,18 +400,19 @@ class BoardManager(object):
         self.publish_cv_debug(cv_debug_evt)
 
         # Stage complete throw event into _staging awaiting Turn Feedback
-        try:
-            raw_frames = {
-                cid: (cam.data.get("before_frame"), cam.data.get("frame"))
-                for cid, cam in self.cameras.items()
-            }
-            stage_dataset_event(
-                cv_debug_evt,
-                raw_frames=raw_frames,
-            )
-            cleanup_expired_staging()
-        except Exception as e:
-            self.logger.error(f"Failed to stage dataset event: {e}")
+        if self.enable_dataset_staging:
+            try:
+                raw_frames = {
+                    cid: (cam.data.get("before_frame"), cam.data.get("frame"))
+                    for cid, cam in self.cameras.items()
+                }
+                stage_dataset_event(
+                    cv_debug_evt,
+                    raw_frames=raw_frames,
+                )
+                cleanup_expired_staging()
+            except Exception as e:
+                self.logger.error(f"Failed to stage dataset event: {e}")
 
     def process(self):
         self.set_state(service_pb2.SystemStatus.IDLE)

@@ -4,6 +4,7 @@ import Header, { TabType } from './components/Header.vue';
 import ScoreboardView from './views/ScoreboardView.vue';
 import CalibrationView from './views/CalibrationView.vue';
 import CamerasView from './views/CamerasView.vue';
+import DatasetReviewView from './views/DatasetReviewView.vue';
 import CvPipelineVisualizer from './components/CvPipelineVisualizer.vue';
 import DebugFrameViewer from './components/DebugFrameViewer.vue';
 import { SingleDartScore, CvDebugEvent, DebugImageInfo } from './types/service';
@@ -58,6 +59,7 @@ function handleClearScores() {
       />
       <CalibrationView v-else-if="activeTab === 'calibration'" />
       <CamerasView v-else-if="activeTab === 'cameras'" />
+      <DatasetReviewView v-else-if="activeTab === 'dataset'" />
       <CvPipelineVisualizer
         v-else-if="activeTab === 'debug'"
         :events="debugEvents"

@@ -8,8 +8,12 @@ import {
   CameraInfo,
   ConfigStatus,
   CvDebugEvent,
+  DatasetFilter,
+  DatasetLabel,
+  GetDatasetSampleResponse,
   ListCamerasRequest,
   ListCamerasResponse,
+  ListDatasetSamplesResponse,
   SingleDartScore,
   StatusType,
   StreamCvDebugRequest,
@@ -132,6 +136,40 @@ export class TrebleClient {
         },
       };
     }
+  }
+
+  async listDatasetSamples(
+    filter: DatasetFilter = DatasetFilter.UNVERIFIED_MISMATCHES,
+    rerunPipeline: boolean = false
+  ): Promise<ListDatasetSamplesResponse> {
+    const call = this.client.listDatasetSamples({
+      filter,
+      rerun_pipeline: rerunPipeline,
+    });
+    return await call.response;
+  }
+
+  async getDatasetSample(
+    eventId: string,
+    rerunPipeline: boolean = false
+  ): Promise<GetDatasetSampleResponse> {
+    const call = this.client.getDatasetSample({
+      event_id: eventId,
+      rerun_pipeline: rerunPipeline,
+    });
+    return await call.response;
+  }
+
+  async verifyDatasetSample(
+    eventId: string,
+    options: { deleteSample?: boolean; updatedLabel?: DatasetLabel }
+  ): Promise<ConfigStatus> {
+    const call = this.client.verifyDatasetSample({
+      event_id: eventId,
+      delete_sample: Boolean(options.deleteSample),
+      updated_label: options.updatedLabel,
+    });
+    return await call.response;
   }
 
   streamScores(

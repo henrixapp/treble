@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Target, Crosshair, Camera, Activity, Layers } from 'lucide-vue-next';
+import { Target, Crosshair, Camera, Activity, Layers, Database } from 'lucide-vue-next';
 import SystemStatusBadge from './SystemStatusBadge.vue';
 import { SystemStatus } from '../proto/service';
 
-export type TabType = 'scoreboard' | 'calibration' | 'cameras' | 'debug';
+export type TabType = 'scoreboard' | 'calibration' | 'cameras' | 'debug' | 'dataset';
 
 defineProps<{
   activeTab: TabType;
@@ -69,6 +69,14 @@ function selectTab(tab: TabType) {
         >
           {{ debugEventCount }}
         </span>
+      </button>
+      <button
+        class="flex items-center gap-2 px-5 py-2 text-sm font-semibold rounded-lg transition-all cursor-pointer"
+        :class="activeTab === 'dataset' ? 'bg-cyan-500/15 text-cyan-400 border border-cyan-400/30' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900'"
+        @click="selectTab('dataset')"
+      >
+        <Database :size="16" />
+        Dataset
       </button>
     </nav>
 

@@ -274,3 +274,15 @@ _Avoid_: Feedback status, label result
 ### False Positive Throw
 A spurious vision detection triggered without a physical dart landing on the board, cleared by the player during Turn Input.
 _Avoid_: Ghost dart, phantom throw, noise hit
+
+### Dataset Sample
+A persisted `THROW` event directory within the Dataset Store containing raw camera frames (`before` and `current`), the recorded `CV Debug Event`, and optional ground-truth annotation (`ground_truth.json`).
+_Avoid_: Dataset folder, test case dir
+
+### Pipeline Mismatch
+A Dataset Sample whose stored ground-truth (or recorded `CV Debug Event` score when unannotated) disagrees with the result produced by re-running the offline vision pipeline on its stored frames.
+_Avoid_: Benchmark fail, regression item
+
+### Sample Verification
+The human review of a Dataset Sample resulting in either confirming the stored label as verified, correcting its ground-truth score/status (e.g., to `HIT` or `FALSE_POSITIVE`) as verified, or deleting the unusable sample from the Dataset Store.
+_Avoid_: Dataset edit, re-labeling only

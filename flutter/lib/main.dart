@@ -32,6 +32,7 @@ import './bloc/dartboard/dartboard_bloc.dart';
 import './pages/board_managment.dart';
 import 'components/animated_morph_background.dart';
 import 'components/recent_matches_list.dart';
+import 'config/build_info.dart';
 import 'pages/specific_match_statistics.dart';
 
 import 'components/system_status_pill.dart';
@@ -662,6 +663,19 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                   Expanded(child: RecentMatchesList()),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 8),
+                    child: Center(
+                      child: Text(
+                        BuildInfo.summary,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white38,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),

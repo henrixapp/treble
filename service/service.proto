@@ -223,6 +223,68 @@ message CalibrationWireframe {
   string error_message = 6;
 }
 
+enum DatasetFilter {
+  UNVERIFIED_MISMATCHES = 0;
+  ALL_MISMATCHES = 1;
+  ALL_SAMPLES = 2;
+}
+
+message DatasetLabel {
+  string status = 1;
+  Multiplicity multiplicity = 2;
+  Field section = 3;
+  Coordinate coords = 4;
+  bool verified = 5;
+  string notes = 6;
+  string feedback_source = 7;
+}
+
+message DatasetSampleSummary {
+  string event_id = 1;
+  int64 timestamp_ms = 2;
+  DatasetLabel stored_label = 3;
+  DatasetLabel rerun_prediction = 4;
+  bool is_mismatch = 5;
+  string rerun_stage_name = 6;
+  repeated string cam_ids = 7;
+  bool has_rerun = 8;
+}
+
+message ListDatasetSamplesRequest {
+  DatasetFilter filter = 1;
+  bool rerun_pipeline = 2;
+}
+
+message ListDatasetSamplesResponse {
+  repeated DatasetSampleSummary samples = 1;
+  int32 total_samples = 2;
+  int32 total_mismatches = 3;
+  int32 unverified_mismatches = 4;
+}
+
+message GetDatasetSampleRequest {
+  string event_id = 1;
+  bool rerun_pipeline = 2;
+}
+
+message DatasetCameraFrame {
+  string cam_id = 1;
+  Picture before_image = 2;
+  Picture current_image = 3;
+}
+
+message GetDatasetSampleResponse {
+  DatasetSampleSummary summary = 1;
+  CvDebugEvent recorded_event = 2;
+  repeated DatasetCameraFrame camera_frames = 3;
+}
+
+message VerifyDatasetSampleRequest {
+  string event_id = 1;
+  bool delete_sample = 2;
+  DatasetLabel updated_label = 3;
+}
+
 service TrebleService {
   rpc GetBoardConfig(GetBoardConfigMessage) returns (BoardConfig) {}
   rpc SetBoardConfig(BoardConfig) returns (ConfigStatus) {}
@@ -235,4 +297,7 @@ service TrebleService {
   rpc GetCalibrationWireframe(CameraConfig) returns (CalibrationWireframe) {}
   rpc AutoDetectCorners(CameraImageRequest) returns (CameraConfig) {}
   rpc SubmitTurnFeedback(SubmitTurnFeedbackRequest) returns (ConfigStatus) {}
+  rpc ListDatasetSamples(ListDatasetSamplesRequest) returns (ListDatasetSamplesResponse) {}
+  rpc GetDatasetSample(GetDatasetSampleRequest) returns (GetDatasetSampleResponse) {}
+  rpc VerifyDatasetSample(VerifyDatasetSampleRequest) returns (ConfigStatus) {}
 }

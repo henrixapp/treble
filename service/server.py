@@ -29,10 +29,20 @@ import time
 import threading
 try:
     from service.board_manager import BoardManager
+    from service.dataset_review import (
+        get_dataset_sample,
+        list_dataset_samples,
+        verify_dataset_sample,
+    )
     from service.utils.debug_storage import get_debug_frame, promote_staged_event
     from service.mjpeg_server import start_mjpeg_server
 except ImportError:
     from board_manager import BoardManager
+    from dataset_review import (
+        get_dataset_sample,
+        list_dataset_samples,
+        verify_dataset_sample,
+    )
     from utils.debug_storage import get_debug_frame, promote_staged_event
     from mjpeg_server import start_mjpeg_server
 
@@ -234,6 +244,49 @@ class TrebleServer(_BaseServicer):
         return service_pb2.ConfigStatus(
             status=service_pb2.StatusType.SUCCESS,
             status_text=f"promoted={promoted} pruned={pruned} missing={missing}",
+        )
+
+    def ListDatasetSamples(self, request, context):
+        return list_dataset_samples(
+            filter_mode=request.filter,
+            rerun_pipeline=request.rerun_pipeline,
+        )
+
+    def GetDatasetSample(self, request, context):
+        if not request.event_id:
+            if context is not None:
+                context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+                context.set_details("event_id is required")
+            return service_pb2.GetDatasetSampleResponse()
+        resp = get_dataset_sample(
+            request.event_id,
+            rerun_pipeline=request.rerun_pipeline,
+        )
+        if resp is None:
+            if context is not None:
+                context.set_code(grpc.StatusCode.NOT_FOUND)
+                context.set_details(f"Dataset sample '{request.event_id}' not found")
+            return service_pb2.GetDatasetSampleResponse()
+        return resp
+
+    def VerifyDatasetSample(self, request, context):
+        if not request.event_id:
+            return service_pb2.ConfigStatus(
+                status=service_pb2.StatusType.FAIL,
+                status_text="event_id is required",
+            )
+        ok, msg = verify_dataset_sample(
+            event_id=request.event_id,
+            delete_sample=request.delete_sample,
+            updated_label=request.updated_label
+            if request.HasField("updated_label")
+            else None,
+        )
+        return service_pb2.ConfigStatus(
+            status=service_pb2.StatusType.SUCCESS
+            if ok
+            else service_pb2.StatusType.FAIL,
+            status_text=msg,
         )
 
 
