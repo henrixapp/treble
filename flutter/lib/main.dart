@@ -695,12 +695,7 @@ class _HomePageState extends State<HomePage> {
     AimAssessmentEngine engine,
     List<Score> scoreBoard,
   ) {
-    final sorted = [...scoreBoard]
-      ..sort((a, b) {
-        final sa = (a.statistics['aim_score'] as num?)?.toDouble() ?? 0.0;
-        final sb = (b.statistics['aim_score'] as num?)?.toDouble() ?? 0.0;
-        return sb.compareTo(sa);
-      });
+    final sorted = [...scoreBoard]..sort(AimGeometry.compareScores);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -732,6 +727,10 @@ class _HomePageState extends State<HomePage> {
               children: sorted.map((s) {
                 final aimScore =
                     (s.statistics['aim_score'] as num?)?.toDouble() ?? 0.0;
+                final resultScore =
+                    (s.statistics['result_score'] as num?)?.toDouble() ?? 0.0;
+                final busts =
+                    (s.statistics['busts'] as num?)?.toInt() ?? 0;
                 final avgMiss =
                     (s.statistics['avg_miss_mm'] as num?)?.toDouble() ?? 0.0;
                 final scoringMiss =
@@ -803,7 +802,7 @@ class _HomePageState extends State<HomePage> {
                                 Text(
                                   "${aimScore.toStringAsFixed(1)} / 100",
                                   style: AppTheme.monoMetric(
-                                    fontSize: 22,
+                                    fontSize: 20,
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -816,13 +815,32 @@ class _HomePageState extends State<HomePage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  "AVG MISS DISTANCE",
+                                  "RESULT SCORE",
+                                  style: AppTheme.sectionLabel(fontSize: 10),
+                                ),
+                                Text(
+                                  "${resultScore.toStringAsFixed(1)} / 100",
+                                  style: AppTheme.monoMetric(
+                                    fontSize: 20,
+                                    color: AppTheme.primaryCyan,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "AVG MISS",
                                   style: AppTheme.sectionLabel(fontSize: 10),
                                 ),
                                 Text(
                                   "${avgMiss.toStringAsFixed(1)} mm",
                                   style: AppTheme.monoMetric(
-                                    fontSize: 22,
+                                    fontSize: 20,
                                     color: AppTheme.accentEmerald,
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -836,7 +854,8 @@ class _HomePageState extends State<HomePage> {
                       Text(
                         "Scoring: ${scoringMiss.toStringAsFixed(1)} mm  ·  "
                         "Checkout: ${checkoutMiss.toStringAsFixed(1)} mm  ·  "
-                        "Hits: ${hitRate.toStringAsFixed(1)}%",
+                        "Hits: ${hitRate.toStringAsFixed(1)}%  ·  "
+                        "Busts: $busts",
                         style: const TextStyle(
                           fontSize: 12,
                           color: Colors.white70,

@@ -602,12 +602,15 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
 
     final aimScoreDesc = GameStatRegistry.aimAssessmentProfile
         .descriptorFor('aim_score')!;
+    final resultScoreDesc = GameStatRegistry.aimAssessmentProfile
+        .descriptorFor('result_score')!;
     final avgMissDesc = GameStatRegistry.aimAssessmentProfile
         .descriptorFor('avg_miss_mm')!;
 
     final points = <({
       DateTime date,
       double aimScore,
+      double resultScore,
       double avgMissMm,
       String grade,
     })>[];
@@ -617,6 +620,11 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
       final aimScore =
           aimScoreDesc.readFromMatchStat(m, decodedExtra: extra)?.toDouble() ??
           m.average;
+      final resultScore =
+          resultScoreDesc
+              .readFromMatchStat(m, decodedExtra: extra)
+              ?.toDouble() ??
+          0.0;
       final avgMiss =
           avgMissDesc.readFromMatchStat(m, decodedExtra: extra)?.toDouble() ??
           0.0;
@@ -624,6 +632,7 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
       points.add((
         date: m.date,
         aimScore: aimScore,
+        resultScore: resultScore,
         avgMissMm: avgMiss,
         grade: grade,
       ));
@@ -695,7 +704,7 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
             runSpacing: 8,
             children: [
               Text(
-                "Latest: ${latestVal.toStringAsFixed(1)}$unit (${points.last.grade})",
+                "Latest: ${latestVal.toStringAsFixed(1)}$unit (${points.last.grade}) · Result: ${points.last.resultScore.toStringAsFixed(1)}",
                 style: AppTheme.monoMetric(
                   fontSize: 12,
                   color: Colors.white,
@@ -744,7 +753,7 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
                         final pt = points[idx];
                         return LineTooltipItem(
                           '${dateFmt.format(pt.date)} (${pt.grade})\n'
-                          'Score: ${pt.aimScore.toStringAsFixed(1)} · ${pt.avgMissMm.toStringAsFixed(1)} mm',
+                          'Aim: ${pt.aimScore.toStringAsFixed(1)} · Result: ${pt.resultScore.toStringAsFixed(1)} · ${pt.avgMissMm.toStringAsFixed(1)} mm',
                           AppTheme.monoMetric(
                             color: Colors.white,
                             fontSize: 11,

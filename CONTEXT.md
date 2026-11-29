@@ -172,8 +172,16 @@ The end condition for a Checkout Practice match, reached when all target scores 
 _Avoid_: Ladder end, Target finish
 
 ### Aim Assessment
-A single- or two-player evaluation mode that measures physical throwing accuracy in millimeters across a fixed sequence of scoring Turns and Checkout attempts, producing an overall aim verdict per player.
+A single- or two-player evaluation mode that evaluates both physical throwing accuracy in millimeters and pure dartboard outcomes across a fixed sequence of scoring Turns and Checkout attempts, producing an Aim Score and a Result Score per player.
 _Avoid_: Aim rater, Aim test, Accuracy mode
+
+### Aim Score
+The camera-measured physical precision score (0–100) in Aim Assessment derived from Miss Distance across triangulated Throws.
+_Avoid_: Physical score, Precision rating
+
+### Result Score
+The camera-independent outcome score (0–100) in Aim Assessment derived solely from dartboard results—points scored, Checkouts completed, darts used, and Busts—without millimeter measurements.
+_Avoid_: Technical score, Outcome score, Performance score
 
 ### Intended Target
 The specific dartboard field (sector and multiplicity, e.g., `T20`, `S20`, `D16`, `BULL`) that a player aims for on an individual Throw, defaulting to the recommended checkout or scoring target unless overridden by the player.

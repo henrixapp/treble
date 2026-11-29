@@ -345,6 +345,11 @@ class PlayerScoreCard extends StatelessWidget {
                   final aimScore =
                       (score.statistics['aim_score'] as num?)?.toDouble() ??
                       0.0;
+                  final resultScore =
+                      (score.statistics['result_score'] as num?)?.toDouble() ??
+                      0.0;
+                  final busts =
+                      (score.statistics['busts'] as num?)?.toInt() ?? 0;
                   final tier = score.statistics['aim_tier'] as String? ?? '--';
                   final turnsRem = score.statistics['turns_remaining'];
                   return Column(
@@ -386,10 +391,17 @@ class PlayerScoreCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Aim ${aimScore.toStringAsFixed(1)} ($tier) · ${avgMiss.toStringAsFixed(1)} mm avg',
+                        'Aim ${aimScore.toStringAsFixed(1)} ($tier) · Result ${resultScore.toStringAsFixed(1)}',
                         style: AppTheme.monoMetric(
                           fontSize: 11,
                           color: Colors.white70,
+                        ),
+                      ),
+                      Text(
+                        '${avgMiss.toStringAsFixed(1)} mm avg${busts > 0 ? ' · $busts bust${busts == 1 ? '' : 's'}' : ''}',
+                        style: AppTheme.monoMetric(
+                          fontSize: 10,
+                          color: Colors.white54,
                         ),
                       ),
                     ],

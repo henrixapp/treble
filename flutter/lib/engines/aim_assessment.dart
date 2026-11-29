@@ -262,13 +262,33 @@ class AimGeometry {
     return (100.0 * exp(-meanMissMm / 40.0)).clamp(0.0, 100.0);
   }
 
-  /// Maps numerical aim score (0..100) to a tier label and grade code.
+  /// Maps numerical aim/result score (0..100) to a tier label and grade code.
   static ({String grade, String label}) tierForScore(double aimScore) {
     if (aimScore >= 85.0) return (grade: 'S', label: 'Tour Pro');
     if (aimScore >= 70.0) return (grade: 'A', label: 'Sharp');
     if (aimScore >= 55.0) return (grade: 'B', label: 'Solid');
     if (aimScore >= 38.0) return (grade: 'C', label: 'Developing');
     return (grade: 'D', label: 'Beginner');
+  }
+
+  /// Comparator for ranking two Aim Assessment [Score] entries (descending).
+  ///
+  /// Uses `aim_score` when both players have camera-measured throws; falls back
+  /// to `result_score` when either player has zero camera throws, and uses
+  /// `result_score` as a tie-breaker.
+  static int compareScores(Score a, Score b) {
+    final camA = (a.statistics['camera_darts'] as num?)?.toInt() ?? 0;
+    final camB = (b.statistics['camera_darts'] as num?)?.toInt() ?? 0;
+    final resA = (a.statistics['result_score'] as num?)?.toDouble() ?? 0.0;
+    final resB = (b.statistics['result_score'] as num?)?.toDouble() ?? 0.0;
+
+    if (camA > 0 && camB > 0) {
+      final aimA = (a.statistics['aim_score'] as num?)?.toDouble() ?? 0.0;
+      final aimB = (b.statistics['aim_score'] as num?)?.toDouble() ?? 0.0;
+      final cmp = aimB.compareTo(aimA);
+      if (cmp != 0) return cmp;
+    }
+    return resB.compareTo(resA);
   }
 }
 
@@ -707,10 +727,12 @@ class AimAssessmentEngine extends GameLogicEngine {
       final allMissMm = <double>[];
       final scoringMissMm = <double>[];
       final checkoutMissMm = <double>[];
+      final legResultScores = <double>[];
       int manualThrows = 0;
       int hitsCount = 0;
       int checkoutsCount = 0;
       int checkoutTargetsPlayed = 0;
+      int bustsCount = 0;
       int totalDarts = 0;
       int currentLegScore = 0;
       int currentTurnsInLeg = 0;
@@ -718,12 +740,18 @@ class AimAssessmentEngine extends GameLogicEngine {
       for (int l = 0; l < legsCount; l++) {
         final leg = m.games[gId].legs[l];
         final scoring = isScoringLeg(l);
-        int legRem = scoring ? 0 : targetScoreForPlayerLeg(pId, l);
+        final startTarget = scoring ? 0 : targetScoreForPlayerLeg(pId, l);
+        int legRem = startTarget;
         if (!scoring) checkoutTargetsPlayed++;
+
+        int legDarts = 0;
+        int legBusts = 0;
+        bool legCheckedOut = false;
 
         for (int tIdx = 0; tIdx < leg.turns.length; tIdx++) {
           final turn = leg.turns[tIdx];
           totalDarts += turn.thrws.length;
+          legDarts += turn.thrws.length;
 
           if (scoring) {
             final target = AimAssessmentSettings.scoringTargets[l];
@@ -784,14 +812,43 @@ class AimAssessmentEngine extends GameLogicEngine {
 
             if (busted) {
               legRem = prev;
+              legBusts++;
+              bustsCount++;
             } else if (checkedOut) {
               sb[gId].wonLeg += 1;
               checkoutsCount++;
+              legCheckedOut = true;
             }
 
             leg.turns[tIdx] = turn.copy(
               score: Value(busted ? 0 : turn.simpleScore()),
             );
+          }
+        }
+
+        if (leg.turns.isNotEmpty) {
+          if (scoring) {
+            final maxLegPoints =
+                3 * AimAssessmentSettings.scoringTargets[l].points;
+            final legScore = maxLegPoints > 0
+                ? (100.0 * legRem / maxLegPoints).clamp(0.0, 100.0)
+                : 0.0;
+            legResultScores.add(legScore);
+          } else {
+            final minDarts = checkouts[startTarget]?.length ?? 1;
+            if (legCheckedOut) {
+              final extraDarts = max(0, legDarts - minDarts);
+              final legScore =
+                  (100.0 - 4.0 * extraDarts - 10.0 * legBusts).clamp(25.0, 100.0);
+              legResultScores.add(legScore);
+            } else {
+              final progress = startTarget > 0
+                  ? (1.0 - (legRem / startTarget)).clamp(0.0, 1.0)
+                  : 0.0;
+              final legScore =
+                  (50.0 * progress - 10.0 * legBusts).clamp(0.0, 100.0);
+              legResultScores.add(legScore);
+            }
           }
         }
 
@@ -814,6 +871,10 @@ class AimAssessmentEngine extends GameLogicEngine {
           ? 0.0
           : AimGeometry.aimScoreFromMeanMiss(meanMiss);
       final tier = AimGeometry.tierForScore(aimScore);
+      final resultScore = legResultScores.isEmpty
+          ? 0.0
+          : legResultScores.reduce((a, b) => a + b) / legResultScores.length;
+      final resultTier = AimGeometry.tierForScore(resultScore);
       final hitRate = allMissMm.isEmpty
           ? 0.0
           : (100.0 * hitsCount) / allMissMm.length;
@@ -823,6 +884,10 @@ class AimAssessmentEngine extends GameLogicEngine {
 
       sb[gId].score = currentLegScore;
       sb[gId].statistics['aim_score'] = aimScore;
+      sb[gId].statistics['result_score'] = resultScore;
+      sb[gId].statistics['result_tier'] = resultTier.label;
+      sb[gId].statistics['result_grade'] = resultTier.grade;
+      sb[gId].statistics['busts'] = bustsCount;
       sb[gId].statistics['avg_miss_mm'] = meanMiss;
       sb[gId].statistics['scoring_miss_mm'] = scoringMean;
       sb[gId].statistics['checkout_miss_mm'] = checkoutMean;
