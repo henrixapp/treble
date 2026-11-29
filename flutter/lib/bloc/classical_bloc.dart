@@ -6,6 +6,7 @@ import 'package:bloc/bloc.dart';
 import 'package:treble/bloc/classical_state.dart';
 import 'package:treble/bloc/game_event.dart';
 import 'package:treble/data/repositories/settings_repository.dart';
+import 'package:treble/engines/aim_assessment.dart';
 import 'package:treble/engines/game_logic_engine.dart';
 import '../engines/checkout_practice.dart';
 import 'package:treble/model/db.dart';
@@ -236,6 +237,15 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
         (state as ClassicalInProgress).mtch_,
         (state as ClassicalInProgress).scoreBoard,
       );
+      if (state.engine is AimAssessmentEngine &&
+          (state as ClassicalInProgress).mtch_ != null &&
+          currP != null) {
+        (state.engine as AimAssessmentEngine).commitTurnIntendedTargets(
+          (state as ClassicalInProgress).mtch_!,
+          currP,
+          const {},
+        );
+      }
       print("HELLO");
       print(currP);
       var match = (state as ClassicalInProgress).mtch_!.addPoints(

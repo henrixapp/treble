@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:activity_ring/activity_ring.dart';
+import 'package:treble/engines/aim_assessment.dart';
 import 'package:treble/engines/cricket.dart';
 import 'package:treble/engines/game_logic_engine.dart';
 import 'package:treble/engines/half_it.dart';
@@ -323,6 +324,72 @@ class PlayerScoreCard extends StatelessWidget {
                               ),
                             ),
                           ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              )
+            else if (engine is AimAssessmentEngine)
+              Builder(
+                builder: (context) {
+                  final aimEngine = engine as AimAssessmentEngine;
+                  final legIdx = mtch.games.isNotEmpty &&
+                          mtch.games.first.legs.isNotEmpty
+                      ? mtch.games.first.legs.length - 1
+                      : 0;
+                  final isScoring = aimEngine.isScoringLeg(legIdx);
+                  final avgMiss =
+                      (score.statistics['avg_miss_mm'] as num?)?.toDouble() ??
+                      0.0;
+                  final aimScore =
+                      (score.statistics['aim_score'] as num?)?.toDouble() ??
+                      0.0;
+                  final tier = score.statistics['aim_tier'] as String? ?? '--';
+                  final turnsRem = score.statistics['turns_remaining'];
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryCyan.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppTheme.primaryCyan.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Text(
+                          aimEngine.stageTitle(mtch, score.playerId) +
+                              (!isScoring && turnsRem != null
+                                  ? ' · $turnsRem turns left'
+                                  : ''),
+                          style: AppTheme.monoMetric(
+                            fontSize: 12,
+                            color: AppTheme.primaryCyan,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        isScoring
+                            ? AimAssessmentSettings.scoringTargets[legIdx].label
+                            : '$displayScore',
+                        style: AppTheme.scoreDisplay(
+                          fontSize: 34,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Aim ${aimScore.toStringAsFixed(1)} ($tier) · ${avgMiss.toStringAsFixed(1)} mm avg',
+                        style: AppTheme.monoMetric(
+                          fontSize: 11,
+                          color: Colors.white70,
                         ),
                       ),
                     ],

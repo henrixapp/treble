@@ -130,6 +130,7 @@ class GameStatRegistry {
   static const int gameTypeHalfIt = 1;
   static const int gameTypeCricket = 2;
   static const int gameTypeCheckoutPractice = 3;
+  static const int gameTypeAimAssessment = 4;
 
   static const GameModeStatProfile x01Profile = GameModeStatProfile(
     gameType: gameTypeX01,
@@ -349,10 +350,71 @@ class GameStatRegistry {
     ],
   );
 
+  static const GameModeStatProfile aimAssessmentProfile = GameModeStatProfile(
+    gameType: gameTypeAimAssessment,
+    displayName: 'Aim Assessment',
+    shortCode: 'AIM',
+    primaryTrendKey: 'aim_score',
+    descriptors: [
+      StatDescriptor(
+        key: 'aim_score',
+        label: 'Aim Score',
+        shortLabel: 'Aim',
+        format: StatFormat.decimal1,
+        aggregation: StatAggregation.average,
+        showInCard: true,
+        highlight: true,
+        radarMax: 100.0,
+      ),
+      StatDescriptor(
+        key: 'avg_miss_mm',
+        label: 'Avg Miss (mm)',
+        shortLabel: 'Miss mm',
+        format: StatFormat.decimal1,
+        aggregation: StatAggregation.average,
+        showInCard: true,
+      ),
+      StatDescriptor(
+        key: 'scoring_miss_mm',
+        label: 'Scoring Miss (mm)',
+        shortLabel: 'Scr mm',
+        format: StatFormat.decimal1,
+        aggregation: StatAggregation.average,
+        showInCard: true,
+      ),
+      StatDescriptor(
+        key: 'checkout_miss_mm',
+        label: 'Checkout Miss (mm)',
+        shortLabel: 'Chk mm',
+        format: StatFormat.decimal1,
+        aggregation: StatAggregation.average,
+        showInCard: true,
+      ),
+      StatDescriptor(
+        key: 'hit_rate',
+        label: 'Target Hit %',
+        shortLabel: 'Hit %',
+        format: StatFormat.percent,
+        aggregation: StatAggregation.average,
+        showInCard: true,
+        radarMax: 100.0,
+      ),
+      StatDescriptor(
+        key: 'checkout',
+        label: 'Checkout %',
+        shortLabel: 'Out %',
+        format: StatFormat.percent,
+        aggregation: StatAggregation.average,
+        showInCard: false,
+      ),
+    ],
+  );
+
   static const List<GameModeStatProfile> careerProfiles = [
     x01Profile,
     cricketProfile,
     checkoutPracticeProfile,
+    aimAssessmentProfile,
   ];
 
   static GameModeStatProfile profileFor(int gameType) {
@@ -361,6 +423,8 @@ class GameStatRegistry {
         return cricketProfile;
       case gameTypeCheckoutPractice:
         return checkoutPracticeProfile;
+      case gameTypeAimAssessment:
+        return aimAssessmentProfile;
       case gameTypeHalfIt:
         return halfItProfile;
       case gameTypeX01:

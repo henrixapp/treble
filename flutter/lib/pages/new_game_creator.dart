@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_spinbox/material.dart';
 
 import '../components/glass_container.dart';
+import '../engines/aim_assessment.dart';
 import '../engines/checkout_practice.dart';
 import '../engines/game_logic_engine.dart';
 import '../engines/half_it.dart';
@@ -30,7 +31,7 @@ class _NewGameCreatorState extends State<NewGameCreator> {
     final canStart = engine != null && engine!.playerIds_.isNotEmpty;
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         floatingActionButton: FloatingActionButton.extended(
           tooltip: canStart
@@ -74,6 +75,10 @@ class _NewGameCreatorState extends State<NewGameCreator> {
                 icon: Icon(Icons.track_changes_rounded, size: 20),
                 text: "Checkout",
               ),
+              Tab(
+                icon: Icon(Icons.gps_fixed_rounded, size: 20),
+                text: "Aim",
+              ),
             ],
           ),
         ),
@@ -104,6 +109,13 @@ class _NewGameCreatorState extends State<NewGameCreator> {
                   },
                 ),
                 CheckoutPracticeGameSettingsWidget(
+                  setEngine: (e) {
+                    setState(() {
+                      engine = e;
+                    });
+                  },
+                ),
+                AimAssessmentSettingsWidget(
                   setEngine: (e) {
                     setState(() {
                       engine = e;
@@ -879,6 +891,152 @@ class _CheckoutPracticeGameSettingsWidgetState
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class AimAssessmentSettingsWidget extends StatefulWidget {
+  final SetEngine setEngine;
+
+  const AimAssessmentSettingsWidget({Key? key, required this.setEngine})
+    : super(key: key);
+
+  @override
+  State<AimAssessmentSettingsWidget> createState() =>
+      _AimAssessmentSettingsWidgetState();
+}
+
+class _AimAssessmentSettingsWidgetState
+    extends State<AimAssessmentSettingsWidget> {
+  List<Player> selectedPlayers = [];
+  bool sameTasksForAllPlayers = true;
+  AimAssessmentSettings? _currentSettings;
+
+  void _regenerateAndSetEngine() {
+    final ids = selectedPlayers.map((e) => e.id.value).toList();
+    _currentSettings = AimAssessmentSettings.generate(
+      ids,
+      sameTasksForAllPlayers: sameTasksForAllPlayers,
+    );
+    widget.setEngine(
+      AimAssessmentEngine(
+        _currentSettings!,
+        ids,
+        selectedPlayers,
+      ),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _regenerateAndSetEngine(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildPlayersSelectorSection(
+            selectedPlayers: selectedPlayers,
+            onChanged: (val) {
+              setState(() {
+                selectedPlayers = val.length > 2 ? val.sublist(val.length - 2) : val;
+                _regenerateAndSetEngine();
+              });
+            },
+          ),
+          GlassContainer(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("AIM ASSESSMENT FORMAT", style: AppTheme.sectionLabel()),
+                const SizedBox(height: 8),
+                const Text(
+                  "3 Scoring Turns (T20, T19, T18) followed by 5 stratified Checkout targets (2–170) with a 3-Turn limit each.",
+                  style: TextStyle(fontSize: 13, color: Colors.white70),
+                ),
+                if (selectedPlayers.length == 2) ...[
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text("Same Checkout Targets"),
+                    subtitle: Text(
+                      sameTasksForAllPlayers
+                          ? "Both players attempt the exact same 5 checkout scores"
+                          : "Different checkout scores drawn from the same difficulty bands",
+                      style: const TextStyle(fontSize: 12, color: Colors.white54),
+                    ),
+                    value: sameTasksForAllPlayers,
+                    onChanged: (val) {
+                      setState(() {
+                        sameTasksForAllPlayers = val;
+                        _regenerateAndSetEngine();
+                      });
+                    },
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text("GENERATED CHECKOUTS", style: AppTheme.sectionLabel()),
+                    TextButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _regenerateAndSetEngine();
+                        });
+                      },
+                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                      label: const Text("Re-roll"),
+                    ),
+                  ],
+                ),
+                if (_currentSettings != null &&
+                    _currentSettings!.playerCheckoutTargets.isNotEmpty)
+                  ...selectedPlayers.map((p) {
+                    final targets =
+                        _currentSettings!.playerCheckoutTargets[p.id.value] ??
+                        const <int>[];
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 100,
+                            child: Text(
+                              p.displayName.value,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              targets.join(" · "),
+                              style: AppTheme.monoMetric(
+                                fontSize: 13,
+                                color: AppTheme.primaryCyan,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

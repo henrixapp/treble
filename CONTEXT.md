@@ -171,6 +171,18 @@ _Avoid_: Draw leg, Tie leg, Void leg
 The end condition for a Checkout Practice match, reached when all target scores in the Target Score Sequence have been played; the player with the highest total legs won is declared the winner.
 _Avoid_: Ladder end, Target finish
 
+### Aim Assessment
+A single- or two-player evaluation mode that measures physical throwing accuracy in millimeters across a fixed sequence of scoring Turns and Checkout attempts, producing an overall aim verdict per player.
+_Avoid_: Aim rater, Aim test, Accuracy mode
+
+### Intended Target
+The specific dartboard field (sector and multiplicity, e.g., `T20`, `S20`, `D16`, `BULL`) that a player aims for on an individual Throw, defaulting to the recommended checkout or scoring target unless overridden by the player.
+_Avoid_: Aimed field, Target hint, Expected throw
+
+### Miss Distance
+The shortest Euclidean distance in millimeters from a camera-triangulated Throw's landing point to the nearest boundary of its Intended Target (`0 mm` when hit, and a fixed penalty distance for off-board misses).
+_Avoid_: Aim error, Spread, Radial offset
+
 ### Dead Target
 A configured Cricket target segment that has been opened by every participating player in the match, preventing any further points or Effective Marks from being scored on it.
 _Avoid_: Closed-out number, Locked segment

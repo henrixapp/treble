@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/dartboard/dartboard_bloc.dart';
 import '../data/repositories/dartboard_repository.dart';
+import '../engines/aim_assessment.dart';
 import '../engines/game_logic_engine.dart';
 import '../generated/service.pb.dart';
 import '../theme/app_theme.dart';
@@ -460,17 +461,72 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              Text(
-                                isOccupied
-                                    ? "${(index < throwScores.length) ? throwScores[index] : thrw!.simpleScore()} pts"
-                                    : "hint",
-                                style: AppTheme.monoMetric(
-                                  fontSize: 10,
-                                  color: isOccupied
-                                      ? Colors.white70
-                                      : Colors.white24,
+                              if (widget.engine is AimAssessmentEngine &&
+                                  widget.match != null &&
+                                  widget.scoreBoard != null)
+                                GestureDetector(
+                                  onTap: () => _onEditIntendedTarget(index),
+                                  child: Builder(
+                                    builder: (context) {
+                                      final aimEngine =
+                                          widget.engine as AimAssessmentEngine;
+                                      final currP = aimEngine.currentPlayer(
+                                        widget.match,
+                                        widget.scoreBoard!,
+                                      );
+                                      final intended = aimEngine
+                                          .intendedTargetForPendingSlot(
+                                            widget.match!,
+                                            widget.scoreBoard!,
+                                            currP,
+                                            widget.thrws,
+                                            index,
+                                          );
+                                      final isOverridden =
+                                          aimEngine.pendingSlotOverride(index) !=
+                                          null;
+                                      return Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isOverridden
+                                              ? Colors.amber.withValues(
+                                                  alpha: 0.18,
+                                                )
+                                              : Colors.white.withValues(
+                                                  alpha: 0.06,
+                                                ),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          "Aim: ${intended?.label ?? hintText} ✎",
+                                          style: AppTheme.monoMetric(
+                                            fontSize: 10,
+                                            color: isOverridden
+                                                ? Colors.amberAccent
+                                                : Colors.cyanAccent,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                )
+                              else
+                                Text(
+                                  isOccupied
+                                      ? "${(index < throwScores.length) ? throwScores[index] : thrw!.simpleScore()} pts"
+                                      : "hint",
+                                  style: AppTheme.monoMetric(
+                                    fontSize: 10,
+                                    color: isOccupied
+                                        ? Colors.white70
+                                        : Colors.white24,
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
                         ),
@@ -526,13 +582,7 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
                       ),
                     ),
                     onPressed: widget.thrws.isNotEmpty
-                        ? () {
-                            widget.turnSelect(widget.thrws);
-                            setState(() {
-                              _selectedSlot = null;
-                              _showBoardVisualizer = null;
-                            });
-                          }
+                        ? () => _handleSubmitPressed()
                         : null,
                     icon: const Icon(Icons.arrow_forward_rounded, size: 18),
                     label: const Text(
@@ -576,6 +626,278 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _onEditIntendedTarget(int slotIndex) async {
+    final engine = widget.engine;
+    if (engine is! AimAssessmentEngine ||
+        widget.match == null ||
+        widget.scoreBoard == null) {
+      return;
+    }
+    final currP = engine.currentPlayer(widget.match, widget.scoreBoard!);
+    final current = engine.intendedTargetForPendingSlot(
+      widget.match!,
+      widget.scoreBoard!,
+      currP,
+      widget.thrws,
+      slotIndex,
+    );
+    final picked = await _showAimTargetPicker(context, initial: current);
+    if (picked != null && mounted) {
+      setState(() {
+        engine.setPendingSlotOverride(slotIndex, picked);
+      });
+    }
+  }
+
+  Future<void> _handleSubmitPressed() async {
+    final engine = widget.engine;
+    if (engine is AimAssessmentEngine &&
+        widget.match != null &&
+        widget.scoreBoard != null) {
+      final currP = engine.currentPlayer(widget.match, widget.scoreBoard!);
+      final legIdx = widget.match!.games.isNotEmpty &&
+              widget.match!.games.first.legs.isNotEmpty
+          ? widget.match!.games.first.legs.length - 1
+          : 0;
+
+      final finalOverrides = <int, AimTarget>{};
+      if (!engine.isScoringLeg(legIdx)) {
+        final deviations = <int, ({AimTarget expected, Thrw actual})>{};
+        for (int i = 0; i < widget.thrws.length; i++) {
+          if (engine.pendingSlotOverride(i) != null) continue;
+          final thrw = widget.thrws[i];
+          if (thrw.xCoord.value == null || thrw.yCoord.value == null) continue;
+          final expected = engine.intendedTargetForPendingSlot(
+            widget.match!,
+            widget.scoreBoard!,
+            currP,
+            widget.thrws,
+            i,
+          );
+          if (expected != null &&
+              AimAssessmentEngine.isRouteDeviation(expected, thrw)) {
+            deviations[i] = (expected: expected, actual: thrw);
+          }
+        }
+
+        if (deviations.isNotEmpty && mounted) {
+          final confirmed = await _showDeviationDialog(
+            context,
+            deviations,
+            finalOverrides,
+          );
+          if (!confirmed || !mounted) return;
+        }
+      }
+
+      engine.commitTurnIntendedTargets(widget.match!, currP, finalOverrides);
+    }
+
+    widget.turnSelect(widget.thrws);
+    if (mounted) {
+      setState(() {
+        _selectedSlot = null;
+        _showBoardVisualizer = null;
+      });
+    }
+  }
+
+  Future<bool> _showDeviationDialog(
+    BuildContext context,
+    Map<int, ({AimTarget expected, Thrw actual})> deviations,
+    Map<int, AimTarget> outOverrides,
+  ) async {
+    final chosen = <int, AimTarget>{
+      for (final e in deviations.entries) e.key: e.value.expected,
+    };
+
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              backgroundColor: AppTheme.surfaceSlate,
+              title: const Text('Confirm Aimed Targets'),
+              content: SizedBox(
+                width: 380,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Some throws landed off the default checkout route. Confirm what you aimed for:',
+                      style: TextStyle(fontSize: 13, color: Colors.white70),
+                    ),
+                    const SizedBox(height: 12),
+                    ...deviations.entries.map((entry) {
+                      final slotIdx = entry.key;
+                      final dev = entry.value;
+                      final selected = chosen[slotIdx]!;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Dart ${slotIdx + 1}: Hit ${_formatThrw(dev.actual)}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Default: ${dev.expected.label}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.white54,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            OutlinedButton(
+                              onPressed: () async {
+                                final picked = await _showAimTargetPicker(
+                                  ctx,
+                                  initial: selected,
+                                );
+                                if (picked != null) {
+                                  setDialogState(() {
+                                    chosen[slotIdx] = picked;
+                                  });
+                                }
+                              },
+                              child: Text('Aimed: ${selected.label}'),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                  child: const Text('Confirm & Submit'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (result == true) {
+      outOverrides.addAll(chosen);
+      return true;
+    }
+    return false;
+  }
+
+  Future<AimTarget?> _showAimTargetPicker(
+    BuildContext context, {
+    AimTarget? initial,
+  }) async {
+    Multiplicity selectedMult = initial?.multiplicity ?? Multiplicity.SINGLE;
+    if (selectedMult == Multiplicity.MISS) selectedMult = Multiplicity.SINGLE;
+
+    return showDialog<AimTarget>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setPickerState) {
+            return AlertDialog(
+              backgroundColor: AppTheme.surfaceSlate,
+              title: const Text('Select Intended Target'),
+              content: SizedBox(
+                width: 340,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SegmentedButton<Multiplicity>(
+                      segments: const [
+                        ButtonSegment(
+                          value: Multiplicity.SINGLE,
+                          label: Text('Single'),
+                        ),
+                        ButtonSegment(
+                          value: Multiplicity.DOUBLE,
+                          label: Text('Double'),
+                        ),
+                        ButtonSegment(
+                          value: Multiplicity.TREBLE,
+                          label: Text('Treble'),
+                        ),
+                      ],
+                      selected: {selectedMult},
+                      onSelectionChanged: (s) {
+                        setPickerState(() => selectedMult = s.first);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (int n = 1; n <= 20; n++)
+                          SizedBox(
+                            width: 56,
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(ctx).pop(
+                                AimTarget(n, selectedMult),
+                              ),
+                              child: Text(
+                                AimTarget(n, selectedMult).label,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ),
+                        SizedBox(
+                          width: 72,
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(ctx).pop(
+                              const AimTarget(25, Multiplicity.SINGLE),
+                            ),
+                            child: const Text('25'),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 72,
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(ctx).pop(
+                              const AimTarget(25, Multiplicity.DOUBLE),
+                            ),
+                            child: const Text('BULL'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(null),
+                  child: const Text('Cancel'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }

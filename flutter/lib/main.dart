@@ -4,6 +4,7 @@ import 'package:treble/components/player_score_card.dart';
 import 'package:treble/components/turn_select_dialog.dart';
 import 'package:treble/data/repositories/settings_repository.dart';
 
+import 'package:treble/engines/aim_assessment.dart';
 import 'package:treble/engines/game_logic_engine.dart';
 import 'package:treble/pages/add_edit_player.dart';
 import 'package:treble/pages/player_statistics.dart';
@@ -567,6 +568,11 @@ class _HomePageState extends State<HomePage> {
                   constraints: const BoxConstraints(maxWidth: 1100),
                   child: Column(
                     children: [
+                      if (state.engine is AimAssessmentEngine)
+                        _buildAimVerdictOverview(
+                          state.engine as AimAssessmentEngine,
+                          sb,
+                        ),
                       Wrap(
                         spacing: 12,
                         runSpacing: 12,
@@ -681,6 +687,179 @@ class _HomePageState extends State<HomePage> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildAimVerdictOverview(
+    AimAssessmentEngine engine,
+    List<Score> scoreBoard,
+  ) {
+    final sorted = [...scoreBoard]
+      ..sort((a, b) {
+        final sa = (a.statistics['aim_score'] as num?)?.toDouble() ?? 0.0;
+        final sb = (b.statistics['aim_score'] as num?)?.toDouble() ?? 0.0;
+        return sb.compareTo(sa);
+      });
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: GlassContainer(
+        padding: const EdgeInsets.all(20),
+        borderColor: AppTheme.primaryCyan.withValues(alpha: 0.45),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text("AIM ASSESSMENT VERDICT", style: AppTheme.sectionLabel()),
+                if (sorted.length > 1)
+                  Text(
+                    "Winner: ${engine.playerName(sorted.first.playerId)}",
+                    style: AppTheme.monoMetric(
+                      fontSize: 13,
+                      color: AppTheme.accentEmerald,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: sorted.map((s) {
+                final aimScore =
+                    (s.statistics['aim_score'] as num?)?.toDouble() ?? 0.0;
+                final avgMiss =
+                    (s.statistics['avg_miss_mm'] as num?)?.toDouble() ?? 0.0;
+                final scoringMiss =
+                    (s.statistics['scoring_miss_mm'] as num?)?.toDouble() ?? 0.0;
+                final checkoutMiss =
+                    (s.statistics['checkout_miss_mm'] as num?)?.toDouble() ?? 0.0;
+                final hitRate =
+                    (s.statistics['hit_rate'] as num?)?.toDouble() ?? 0.0;
+                final grade = s.statistics['aim_grade'] as String? ?? '-';
+                final tier = s.statistics['aim_tier'] as String? ?? 'Unknown';
+                final camDarts =
+                    (s.statistics['camera_darts'] as num?)?.toInt() ?? 0;
+                final manDarts =
+                    (s.statistics['manual_darts'] as num?)?.toInt() ?? 0;
+
+                return Container(
+                  constraints: const BoxConstraints(minWidth: 260, maxWidth: 480),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.borderSubtle),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            engine.playerName(s.playerId),
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryCyan.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              "$grade · $tier",
+                              style: AppTheme.monoMetric(
+                                fontSize: 13,
+                                color: AppTheme.primaryCyan,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "AIM SCORE",
+                                  style: AppTheme.sectionLabel(fontSize: 10),
+                                ),
+                                Text(
+                                  "${aimScore.toStringAsFixed(1)} / 100",
+                                  style: AppTheme.monoMetric(
+                                    fontSize: 22,
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "AVG MISS DISTANCE",
+                                  style: AppTheme.sectionLabel(fontSize: 10),
+                                ),
+                                Text(
+                                  "${avgMiss.toStringAsFixed(1)} mm",
+                                  style: AppTheme.monoMetric(
+                                    fontSize: 22,
+                                    color: AppTheme.accentEmerald,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        "Scoring: ${scoringMiss.toStringAsFixed(1)} mm  ·  "
+                        "Checkout: ${checkoutMiss.toStringAsFixed(1)} mm  ·  "
+                        "Hits: ${hitRate.toStringAsFixed(1)}%",
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.white70,
+                        ),
+                      ),
+                      if (manDarts > 0 || camDarts == 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            "$camDarts camera throws scored ($manDarts manual throws excluded)",
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.white54,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
       ),
     );
   }

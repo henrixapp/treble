@@ -149,10 +149,9 @@ abstract class GameLogicEngine {
   }
 
   String playerName(int playerId) {
-    return players
-        .firstWhere((element) => element.id == playerId)
-        .displayName
-        .value;
+    final matches = players.where((element) => element.id.value == playerId);
+    if (matches.isEmpty) return 'Player $playerId';
+    return matches.first.displayName.value;
   }
 
   Player player(int playerId) {

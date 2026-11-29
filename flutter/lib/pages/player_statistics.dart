@@ -1,9 +1,13 @@
+import 'dart:math';
+
 import 'package:treble/bloc/players_stat_bloc.dart';
 import 'package:treble/components/heatmap.dart';
 import 'package:treble/engines/game_statistics.dart';
 import 'package:treble/model/db.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 import '../components/glass_container.dart';
 import '../theme/app_theme.dart';
 
@@ -35,17 +39,18 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
   int? _selectedOutType = 1;
   int? _selectedCricketNeededToOpen; // null = All
   String? _selectedCricketTargets; // null = All, 'standard' = 20..15+Bull
+  bool _showMissMmProgression = false;
 
   String _avatarLink = "start";
 
   bool get isEditing => widget.isEditing;
 
-  Map<String, double> computeStats(
+  List<DMatchStatistic> _filteredMatchStats(
     List<dynamic> rawStats,
     int gameType,
   ) {
     var matchStats = rawStats.cast<DMatchStatistic>();
-    if (matchStats.isEmpty) return {};
+    if (matchStats.isEmpty) return const [];
 
     var filtered = matchStats.where((s) {
       if (gameType == GameStatRegistry.gameTypeX01) {
@@ -84,7 +89,15 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
     if (_selectedLimit > 0) {
       filtered = filtered.take(_selectedLimit).toList();
     }
+    return filtered;
+  }
 
+  Map<String, double> computeStats(
+    List<dynamic> rawStats,
+    int gameType,
+  ) {
+    final filtered = _filteredMatchStats(rawStats, gameType);
+    if (filtered.isEmpty) return {};
     return GameStatRegistry.aggregateMatchStats(gameType, filtered);
   }
 
@@ -109,6 +122,8 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
               if (state is PlayersStatisticsState) {
                 final activeGameType = state.gameType;
                 final profile = GameStatRegistry.profileFor(activeGameType);
+                final filteredMatches =
+                    _filteredMatchStats(state.matchStats, activeGameType);
                 var stats = computeStats(state.matchStats, activeGameType);
                 return ListView(
                   padding: const EdgeInsets.all(14.0),
@@ -353,6 +368,11 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
                         ),
                       ),
 
+                    if (activeGameType ==
+                            GameStatRegistry.gameTypeAimAssessment &&
+                        filteredMatches.isNotEmpty)
+                      _buildAimProgressionCard(filteredMatches),
+
                     GlassContainer(
                       padding: const EdgeInsets.all(20.0),
                       child: Column(
@@ -568,6 +588,248 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
               fontSize: 18,
               fontWeight: FontWeight.w800,
               color: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAimProgressionCard(List<DMatchStatistic> matches) {
+    final chronological = [...matches]
+      ..sort((a, b) => a.date.compareTo(b.date));
+    final dateFmt = DateFormat('MMM d');
+
+    final aimScoreDesc = GameStatRegistry.aimAssessmentProfile
+        .descriptorFor('aim_score')!;
+    final avgMissDesc = GameStatRegistry.aimAssessmentProfile
+        .descriptorFor('avg_miss_mm')!;
+
+    final points = <({
+      DateTime date,
+      double aimScore,
+      double avgMissMm,
+      String grade,
+    })>[];
+
+    for (final m in chronological) {
+      final extra = GameStatRegistry.decodeJsonMap(m.extraStats);
+      final aimScore =
+          aimScoreDesc.readFromMatchStat(m, decodedExtra: extra)?.toDouble() ??
+          m.average;
+      final avgMiss =
+          avgMissDesc.readFromMatchStat(m, decodedExtra: extra)?.toDouble() ??
+          0.0;
+      final grade = (extra['aim_grade'] as String?) ?? '-';
+      points.add((
+        date: m.date,
+        aimScore: aimScore,
+        avgMissMm: avgMiss,
+        grade: grade,
+      ));
+    }
+
+    final firstVal = _showMissMmProgression
+        ? points.first.avgMissMm
+        : points.first.aimScore;
+    final latestVal = _showMissMmProgression
+        ? points.last.avgMissMm
+        : points.last.aimScore;
+    final delta = latestVal - firstVal;
+    final bestVal = _showMissMmProgression
+        ? points.map((p) => p.avgMissMm).reduce(min)
+        : points.map((p) => p.aimScore).reduce(max);
+
+    final spots = <FlSpot>[
+      for (int i = 0; i < points.length; i++)
+        FlSpot(
+          i.toDouble() + 1,
+          _showMissMmProgression ? points[i].avgMissMm : points[i].aimScore,
+        ),
+    ];
+
+    final maxDataY = spots.map((s) => s.y).reduce(max);
+    final maxY = _showMissMmProgression
+        ? max(20.0, (maxDataY * 1.2).ceilToDouble())
+        : 100.0;
+    final maxX = max(2.0, points.length.toDouble());
+    final lineColor = _showMissMmProgression
+        ? AppTheme.accentEmerald
+        : AppTheme.primaryCyan;
+
+    final deltaPositiveIsGood =
+        _showMissMmProgression ? delta <= 0 : delta >= 0;
+    final deltaPrefix = delta >= 0 ? '+' : '';
+    final unit = _showMissMmProgression ? ' mm' : '';
+
+    return GlassContainer(
+      padding: const EdgeInsets.all(20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text("AIM PROGRESSION", style: AppTheme.sectionLabel()),
+              SegmentedButton<bool>(
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  textStyle: WidgetStateProperty.all(
+                    const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                segments: const [
+                  ButtonSegment(value: false, label: Text("Score")),
+                  ButtonSegment(value: true, label: Text("Miss mm")),
+                ],
+                selected: {_showMissMmProgression},
+                onSelectionChanged: (s) {
+                  setState(() => _showMissMmProgression = s.first);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 16,
+            runSpacing: 8,
+            children: [
+              Text(
+                "Latest: ${latestVal.toStringAsFixed(1)}$unit (${points.last.grade})",
+                style: AppTheme.monoMetric(
+                  fontSize: 12,
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                "Best: ${bestVal.toStringAsFixed(1)}$unit",
+                style: AppTheme.monoMetric(
+                  fontSize: 12,
+                  color: AppTheme.primaryCyan,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (points.length > 1)
+                Text(
+                  "Trend: $deltaPrefix${delta.toStringAsFixed(1)}$unit",
+                  style: AppTheme.monoMetric(
+                    fontSize: 12,
+                    color: deltaPositiveIsGood
+                        ? AppTheme.accentEmerald
+                        : AppTheme.accentCoral,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 220,
+            child: LineChart(
+              LineChartData(
+                minX: 1,
+                maxX: maxX,
+                minY: 0,
+                maxY: maxY,
+                lineTouchData: LineTouchData(
+                  touchTooltipData: LineTouchTooltipData(
+                    getTooltipColor: (_) => AppTheme.surfaceElevated,
+                    getTooltipItems: (touchedSpots) {
+                      return touchedSpots.map((spot) {
+                        final idx = (spot.x.toInt() - 1).clamp(
+                          0,
+                          points.length - 1,
+                        );
+                        final pt = points[idx];
+                        return LineTooltipItem(
+                          '${dateFmt.format(pt.date)} (${pt.grade})\n'
+                          'Score: ${pt.aimScore.toStringAsFixed(1)} · ${pt.avgMissMm.toStringAsFixed(1)} mm',
+                          AppTheme.monoMetric(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        );
+                      }).toList();
+                    },
+                  ),
+                ),
+                gridData: FlGridData(
+                  show: true,
+                  drawVerticalLine: false,
+                  horizontalInterval: _showMissMmProgression ? (maxY / 4) : 25,
+                  getDrawingHorizontalLine: (_) =>
+                      const FlLine(color: Colors.white10, strokeWidth: 1),
+                ),
+                titlesData: FlTitlesData(
+                  rightTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  topTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 24,
+                      interval: 1,
+                      getTitlesWidget: (value, meta) {
+                        if (value % 1 != 0) return const SizedBox.shrink();
+                        final idx = value.toInt() - 1;
+                        if (idx < 0 || idx >= points.length) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 6.0),
+                          child: Text(
+                            '#${idx + 1}',
+                            style: AppTheme.monoMetric(
+                              color: Colors.white54,
+                              fontSize: 10,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  leftTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 38,
+                      interval: _showMissMmProgression ? (maxY / 4) : 25,
+                      getTitlesWidget: (value, meta) {
+                        return Text(
+                          value.toInt().toString(),
+                          style: AppTheme.monoMetric(
+                            color: Colors.white54,
+                            fontSize: 10,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                borderData: FlBorderData(
+                  show: true,
+                  border: Border.all(color: Colors.white12, width: 1),
+                ),
+                lineBarsData: [
+                  LineChartBarData(
+                    spots: spots,
+                    isCurved: true,
+                    color: lineColor,
+                    barWidth: 2.5,
+                    isStrokeCapRound: true,
+                    dotData: const FlDotData(show: true),
+                    belowBarData: BarAreaData(
+                      show: true,
+                      color: lineColor.withValues(alpha: 0.10),
+                    ),
+                  ),
+                ],
+              ),
+              duration: const Duration(milliseconds: 350),
             ),
           ),
         ],
