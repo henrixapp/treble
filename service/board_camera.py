@@ -84,7 +84,7 @@ class DartCamera(object):
 
         self.data = {
             "frame_delta": np.zeros((self.h, self.w), dtype=np.uint8),
-            "frame": None,
+            "frame": self.frame if self.grabbed else None,
             "motion_detected": False,
             "ref_frame_float": None,
             "total_pixels": 0,

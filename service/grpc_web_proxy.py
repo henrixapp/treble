@@ -2,15 +2,29 @@ import argparse
 import base64
 import http.server
 import logging
+import select
+import socket
 import socketserver
 import struct
 import sys
+import threading
 import grpc
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger("grpc_web_proxy")
+
+MAX_GRPC_MESSAGE_LENGTH = 64 * 1024 * 1024  # 64 MiB
+GRPC_CHANNEL_OPTIONS = [
+    ("grpc.max_send_message_length", MAX_GRPC_MESSAGE_LENGTH),
+    ("grpc.max_receive_message_length", MAX_GRPC_MESSAGE_LENGTH),
+]
+
+
+def create_grpc_channel(target: str) -> grpc.Channel:
+    """Create a gRPC channel configured for large payloads (e.g. dataset sample images)."""
+    return grpc.insecure_channel(target, options=GRPC_CHANNEL_OPTIONS)
 
 
 class ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
@@ -75,6 +89,28 @@ class GrpcWebHandler(http.server.BaseHTTPRequestHandler):
         code = 0
         details = ""
 
+        stop_watch = threading.Event()
+        watcher = None
+        call = None
+
+        def watch_client_disconnect(sock, rpc_call):
+            while not stop_watch.is_set():
+                try:
+                    readable, _, _ = select.select([sock], [], [], 0.25)
+                except (OSError, ValueError):
+                    rpc_call.cancel()
+                    return
+                if readable:
+                    try:
+                        peek = sock.recv(1, socket.MSG_PEEK)
+                    except OSError:
+                        rpc_call.cancel()
+                        return
+                    if peek == b"":
+                        logger.debug(f"Client closed socket for {method_path}, cancelling gRPC call")
+                        rpc_call.cancel()
+                        return
+
         try:
             method = self.server.grpc_channel.unary_stream(
                 method_path,
@@ -82,6 +118,13 @@ class GrpcWebHandler(http.server.BaseHTTPRequestHandler):
                 response_deserializer=lambda x: x,
             )
             call = method(request_bytes)
+            if self.connection is not None:
+                watcher = threading.Thread(
+                    target=watch_client_disconnect,
+                    args=(self.connection, call),
+                    daemon=True,
+                )
+                watcher.start()
             for resp_bytes in call:
                 data_frame = b"\x00" + struct.pack(">I", len(resp_bytes)) + resp_bytes
                 send_chunk(data_frame)
@@ -101,11 +144,17 @@ class GrpcWebHandler(http.server.BaseHTTPRequestHandler):
             logger.debug(f"gRPC RPC error for {method_path}: code={code}, details={details}")
         except (BrokenPipeError, ConnectionResetError):
             logger.debug(f"Client disconnected during streaming for {method_path}")
+            if call is not None:
+                call.cancel()
             return
         except Exception as e:
             code = 2
             details = str(e)
             logger.error(f"Error handling gRPC request {method_path}: {e}")
+        finally:
+            stop_watch.set()
+            if watcher is not None:
+                watcher.join(timeout=1.0)
 
         try:
             trailers_str = f"grpc-status:{code}\r\ngrpc-message:{details}\r\n"
@@ -128,7 +177,7 @@ def main():
 
     logger.info(f"Starting gRPC-Web proxy on {args.bind}:{args.port} -> gRPC target {args.grpc_target}")
     server = ThreadedHTTPServer((args.bind, args.port), GrpcWebHandler)
-    server.grpc_channel = grpc.insecure_channel(args.grpc_target)
+    server.grpc_channel = create_grpc_channel(args.grpc_target)
 
     try:
         server.serve_forever()

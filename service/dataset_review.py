@@ -280,16 +280,11 @@ def _build_summary(
 
 def list_dataset_samples(
     filter_mode: int = service_pb2.DatasetFilter.UNVERIFIED_MISMATCHES,
-    rerun_pipeline: bool = False,
     datasets_dir: Optional[str] = None,
 ) -> service_pb2.ListDatasetSamplesResponse:
     base = datasets_dir or get_datasets_dir()
     if not os.path.isdir(base):
         return service_pb2.ListDatasetSamplesResponse()
-
-    if rerun_pipeline:
-        with _CACHE_LOCK:
-            _RERUN_CACHE.clear()
 
     all_summaries: list[service_pb2.DatasetSampleSummary] = []
     for entry_name in sorted(os.listdir(base), reverse=True):
@@ -299,9 +294,7 @@ def list_dataset_samples(
         if not os.path.isdir(event_dir):
             continue
         try:
-            summary = _build_summary(
-                event_dir, entry_name, force_rerun=rerun_pipeline
-            )
+            summary = _build_summary(event_dir, entry_name, force_rerun=False)
             if summary is not None:
                 all_summaries.append(summary)
         except Exception as e:
@@ -334,8 +327,8 @@ def list_dataset_samples(
 
 def get_dataset_sample(
     event_id: str,
-    rerun_pipeline: bool = False,
     datasets_dir: Optional[str] = None,
+    include_images: bool = True,
 ) -> Optional[service_pb2.GetDatasetSampleResponse]:
     base = datasets_dir or get_datasets_dir()
     safe_id = _sanitize_id(event_id)
@@ -344,40 +337,85 @@ def get_dataset_sample(
         return None
 
     recorded_event = load_dataset_event(event_dir)
-    summary = _build_summary(event_dir, safe_id, force_rerun=rerun_pipeline)
+    summary = _build_summary(event_dir, safe_id, force_rerun=False)
     if summary is None:
         return None
 
     frames: list[service_pb2.DatasetCameraFrame] = []
-    cam_ids = list(summary.cam_ids) or ["1-1", "1-2", "3-1", "3-2"]
-    for cid in cam_ids:
-        before_path = os.path.join(event_dir, f"cam_{cid}_before.png")
-        current_path = os.path.join(event_dir, f"cam_{cid}_current.png")
-        before_bytes = b""
-        current_bytes = b""
-        if os.path.exists(before_path):
-            with open(before_path, "rb") as f:
-                before_bytes = f.read()
-        if os.path.exists(current_path):
-            with open(current_path, "rb") as f:
-                current_bytes = f.read()
-        frames.append(
-            service_pb2.DatasetCameraFrame(
-                cam_id=cid,
-                before_image=service_pb2.Picture(
-                    data=before_bytes, encoding="png"
-                ),
-                current_image=service_pb2.Picture(
-                    data=current_bytes, encoding="png"
-                ),
+    if include_images:
+        cam_ids = list(summary.cam_ids) or ["1-1", "1-2", "3-1", "3-2"]
+        for cid in cam_ids:
+            before_path = os.path.join(event_dir, f"cam_{cid}_before.png")
+            current_path = os.path.join(event_dir, f"cam_{cid}_current.png")
+            before_bytes = b""
+            current_bytes = b""
+            if os.path.exists(before_path):
+                with open(before_path, "rb") as f:
+                    before_bytes = f.read()
+            if os.path.exists(current_path):
+                with open(current_path, "rb") as f:
+                    current_bytes = f.read()
+            frames.append(
+                service_pb2.DatasetCameraFrame(
+                    cam_id=cid,
+                    before_image=service_pb2.Picture(
+                        data=before_bytes, encoding="png"
+                    ),
+                    current_image=service_pb2.Picture(
+                        data=current_bytes, encoding="png"
+                    ),
+                )
             )
-        )
 
     return service_pb2.GetDatasetSampleResponse(
         summary=summary,
         recorded_event=recorded_event,
         camera_frames=frames,
     )
+
+
+def rerun_dataset_sample(
+    event_id: str,
+    datasets_dir: Optional[str] = None,
+) -> Optional[service_pb2.DatasetSampleSummary]:
+    """Run the CV pipeline for a single recorded dataset sample and return its updated summary."""
+    base = datasets_dir or get_datasets_dir()
+    safe_id = _sanitize_id(event_id)
+    if not safe_id:
+        return None
+    event_dir = os.path.join(base, safe_id)
+    if not os.path.isdir(event_dir):
+        return None
+    return _build_summary(event_dir, safe_id, force_rerun=True)
+
+
+def get_dataset_sample_image(
+    event_id: str,
+    cam_id: str,
+    frame_type: int = 0,
+    datasets_dir: Optional[str] = None,
+) -> Optional[service_pb2.Picture]:
+    """Load a single camera PNG (current or before) for a recorded dataset sample."""
+    base = datasets_dir or get_datasets_dir()
+    safe_id = _sanitize_id(event_id)
+    safe_cam_id = _sanitize_id(cam_id)
+    if not safe_id or not safe_cam_id:
+        return None
+    event_dir = os.path.join(base, safe_id)
+    if not os.path.isdir(event_dir):
+        return None
+
+    suffix = (
+        "before"
+        if frame_type == service_pb2.DatasetFrameType.DATASET_FRAME_BEFORE
+        else "current"
+    )
+    img_path = os.path.join(event_dir, f"cam_{safe_cam_id}_{suffix}.png")
+    if not os.path.exists(img_path):
+        return None
+
+    with open(img_path, "rb") as f:
+        return service_pb2.Picture(data=f.read(), encoding="png")
 
 
 def verify_dataset_sample(

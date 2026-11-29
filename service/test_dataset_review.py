@@ -13,6 +13,7 @@ from service import service_pb2
 from service.dataset_review import (
     get_dataset_sample,
     list_dataset_samples,
+    rerun_dataset_sample,
     verify_dataset_sample,
 )
 from service.utils.debug_storage import save_dataset_event
@@ -93,9 +94,11 @@ class TestDatasetReview(unittest.TestCase):
             )
 
         with patch("service.dataset_review._rerun_pipeline_for_event", side_effect=fake_rerun):
+            rerun_dataset_sample("evt_mismatch", datasets_dir=self.datasets_dir)
+            rerun_dataset_sample("evt_verified", datasets_dir=self.datasets_dir)
+
             unverified = list_dataset_samples(
                 filter_mode=service_pb2.DatasetFilter.UNVERIFIED_MISMATCHES,
-                rerun_pipeline=True,
                 datasets_dir=self.datasets_dir,
             )
             self.assertEqual(unverified.total_samples, 2)
@@ -138,23 +141,28 @@ class TestDatasetReview(unittest.TestCase):
         ) as mock_rerun:
             initial = list_dataset_samples(
                 filter_mode=service_pb2.DatasetFilter.ALL_SAMPLES,
-                rerun_pipeline=False,
                 datasets_dir=self.datasets_dir,
             )
             mock_rerun.assert_not_called()
             self.assertEqual(len(initial.samples), 1)
             self.assertFalse(initial.samples[0].has_rerun)
 
-            sample = get_dataset_sample(
+            summary = rerun_dataset_sample(
                 "evt_1",
-                rerun_pipeline=True,
                 datasets_dir=self.datasets_dir,
             )
             mock_rerun.assert_called_once()
+            self.assertIsNotNone(summary)
+            self.assertTrue(summary.stored_label.verified)
+            self.assertTrue(summary.has_rerun)
+            self.assertTrue(summary.is_mismatch)
+
+            sample = get_dataset_sample(
+                "evt_1",
+                datasets_dir=self.datasets_dir,
+            )
             self.assertIsNotNone(sample)
-            self.assertTrue(sample.summary.stored_label.verified)
             self.assertTrue(sample.summary.has_rerun)
-            self.assertTrue(sample.summary.is_mismatch)
 
         ok_del, _ = verify_dataset_sample(
             event_id="evt_1",

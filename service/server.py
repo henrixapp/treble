@@ -31,7 +31,9 @@ try:
     from service.board_manager import BoardManager
     from service.dataset_review import (
         get_dataset_sample,
+        get_dataset_sample_image,
         list_dataset_samples,
+        rerun_dataset_sample,
         verify_dataset_sample,
     )
     from service.utils.debug_storage import get_debug_frame, promote_staged_event
@@ -40,7 +42,9 @@ except ImportError:
     from board_manager import BoardManager
     from dataset_review import (
         get_dataset_sample,
+        get_dataset_sample_image,
         list_dataset_samples,
+        rerun_dataset_sample,
         verify_dataset_sample,
     )
     from utils.debug_storage import get_debug_frame, promote_staged_event
@@ -116,16 +120,32 @@ class TrebleServer(_BaseServicer):
         return self.board_manager.configure(request)
 
     def GetCameraPicture(self, request, context):
-        if not request.cam_id in self.board_manager.cameras:
+        if request.cam_id not in self.board_manager.cameras:
             context.set_code(grpc.StatusCode.NOT_FOUND)
             context.set_details(f"Camera {request.cam_id} not found")
             return service_pb2.CameraImage()
-        img = self.board_manager.cameras[request.cam_id].data["frame"]
+        cam = self.board_manager.cameras[request.cam_id]
+        lock = getattr(cam, "_lock", None)
+        if lock is not None:
+            with lock:
+                img = cam.data.get("frame")
+                if img is None:
+                    img = getattr(cam, "frame", None)
+        else:
+            img = cam.data.get("frame")
+            if img is None:
+                img = getattr(cam, "frame", None)
+        if img is None and hasattr(cam, "get_image"):
+            img = cam.get_image()
         if img is None:
             context.set_code(grpc.StatusCode.UNAVAILABLE)
             context.set_details(f"No frame captured yet for camera {request.cam_id}")
             return service_pb2.CameraImage()
-        _, enc = cv2.imencode(".jpg", img)
+        ok, enc = cv2.imencode(".jpg", img)
+        if not ok or enc is None:
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(f"Failed to encode frame for camera {request.cam_id}")
+            return service_pb2.CameraImage()
         img_bytes = enc.tobytes()
         logger.debug(f"Converted {len(img_bytes)} bytes")
         return service_pb2.CameraImage(
@@ -249,7 +269,6 @@ class TrebleServer(_BaseServicer):
     def ListDatasetSamples(self, request, context):
         return list_dataset_samples(
             filter_mode=request.filter,
-            rerun_pipeline=request.rerun_pipeline,
         )
 
     def GetDatasetSample(self, request, context):
@@ -260,7 +279,7 @@ class TrebleServer(_BaseServicer):
             return service_pb2.GetDatasetSampleResponse()
         resp = get_dataset_sample(
             request.event_id,
-            rerun_pipeline=request.rerun_pipeline,
+            include_images=request.include_images,
         )
         if resp is None:
             if context is not None:
@@ -268,6 +287,40 @@ class TrebleServer(_BaseServicer):
                 context.set_details(f"Dataset sample '{request.event_id}' not found")
             return service_pb2.GetDatasetSampleResponse()
         return resp
+
+    def RerunDatasetSample(self, request, context):
+        if not request.event_id:
+            if context is not None:
+                context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+                context.set_details("event_id is required")
+            return service_pb2.DatasetSampleSummary()
+        summary = rerun_dataset_sample(request.event_id)
+        if summary is None:
+            if context is not None:
+                context.set_code(grpc.StatusCode.NOT_FOUND)
+                context.set_details(f"Dataset sample '{request.event_id}' not found")
+            return service_pb2.DatasetSampleSummary()
+        return summary
+
+    def GetDatasetSampleImage(self, request, context):
+        if not request.event_id or not request.cam_id:
+            if context is not None:
+                context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+                context.set_details("event_id and cam_id are required")
+            return service_pb2.Picture()
+        pic = get_dataset_sample_image(
+            request.event_id,
+            request.cam_id,
+            frame_type=request.frame_type,
+        )
+        if pic is None:
+            if context is not None:
+                context.set_code(grpc.StatusCode.NOT_FOUND)
+                context.set_details(
+                    f"Dataset sample image '{request.event_id}' cam '{request.cam_id}' not found"
+                )
+            return service_pb2.Picture()
+        return pic
 
     def VerifyDatasetSample(self, request, context):
         if not request.event_id:
@@ -293,7 +346,14 @@ class TrebleServer(_BaseServicer):
 
 
 def serve(board_manager):
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
+    max_msg_length = 64 * 1024 * 1024  # 64 MiB
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=64),
+        options=[
+            ("grpc.max_send_message_length", max_msg_length),
+            ("grpc.max_receive_message_length", max_msg_length),
+        ],
+    )
     service_pb2_grpc.add_TrebleServiceServicer_to_server(
         TrebleServer(board_manager), server
     )

@@ -51,7 +51,10 @@ function handleClearScores() {
       @update:active-tab="activeTab = $event"
     />
 
-    <main class="flex-1 p-6 max-w-7xl mx-auto w-full">
+    <main
+      class="flex-1 p-6 mx-auto w-full"
+      :class="activeTab === 'dataset' ? 'max-w-[1800px]' : 'max-w-7xl'"
+    >
       <ScoreboardView
         v-if="activeTab === 'scoreboard'"
         :scores="scores"

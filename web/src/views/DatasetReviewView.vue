@@ -10,13 +10,17 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  ZoomIn,
+  Maximize2,
+  X,
 } from 'lucide-vue-next';
 import { trebleClient } from '../client';
 import DartboardCanvas from '../components/DartboardCanvas.vue';
+import DatasetFrameCanvas from '../components/DatasetFrameCanvas.vue';
 import {
   CameraAnalysisData,
-  DatasetCameraFrame,
   DatasetFilter,
+  DatasetFrameType,
   DatasetLabel,
   DatasetSampleSummary,
   Field,
@@ -26,7 +30,7 @@ import {
   StatusType,
 } from '../proto/service';
 
-const filterMode = ref<DatasetFilter>(DatasetFilter.UNVERIFIED_MISMATCHES);
+const filterMode = ref<DatasetFilter>(DatasetFilter.ALL_SAMPLES);
 const samples = ref<DatasetSampleSummary[]>([]);
 const totalSamples = ref(0);
 const totalMismatches = ref(0);
@@ -37,6 +41,7 @@ const selectedSample = ref<GetDatasetSampleResponse | null>(null);
 
 const loadingList = ref(false);
 const loadingSample = ref(false);
+const rerunningSample = ref(false);
 const saving = ref(false);
 const errorMsg = ref<string | null>(null);
 const statusToast = ref<string | null>(null);
@@ -44,6 +49,10 @@ const statusToast = ref<string | null>(null);
 // Camera display options
 const frameMode = ref<'current' | 'before'>('current');
 const showOverlay = ref(true);
+const magnifierEnabled = ref(false);
+const magnifierZoom = ref<number>(3);
+const expandedCamId = ref<string | null>(null);
+const frameImages = ref<Record<string, string>>({});
 
 // Editable correction form state
 const editFalsePositive = ref(false);
@@ -101,17 +110,26 @@ const cameraAnalysisMap = computed<Record<string, CameraAnalysisData>>(() => {
 });
 
 const cameraCards = computed(() => {
-  const frames: DatasetCameraFrame[] = selectedSample.value?.camera_frames ?? [];
-  return frames.map((f) => {
-    const pic = frameMode.value === 'current' ? f.current_image : f.before_image;
-    const analysis = cameraAnalysisMap.value[f.cam_id];
+  const eventId = selectedSample.value?.summary?.event_id;
+  const summaryCamIds = selectedSample.value?.summary?.cam_ids ?? [];
+  const camIds =
+    summaryCamIds.length > 0
+      ? summaryCamIds
+      : Object.keys(cameraAnalysisMap.value);
+  return camIds.map((camId) => {
+    const key = eventId ? `${eventId}:${camId}:${frameMode.value}` : '';
+    const analysis = cameraAnalysisMap.value[camId];
     return {
-      cam_id: f.cam_id,
-      url: pic ? bytesToDataUrl(pic.data, pic.encoding) : '',
+      cam_id: camId,
+      url: key ? frameImages.value[key] ?? '' : '',
       analysis,
     };
   });
 });
+
+const expandedCam = computed(
+  () => cameraCards.value.find((c) => c.cam_id === expandedCamId.value) ?? null
+);
 
 const boardPreviewScores = computed<SingleDartScore[]>(() => {
   const list: SingleDartScore[] = [];
@@ -151,11 +169,11 @@ function populateEditForm(summary?: DatasetSampleSummary) {
   editNotes.value = stored.notes ?? '';
 }
 
-async function fetchSamples(rerunPipeline: boolean = false) {
+async function fetchSamples() {
   loadingList.value = true;
   errorMsg.value = null;
   try {
-    const res = await trebleClient.listDatasetSamples(filterMode.value, rerunPipeline);
+    const res = await trebleClient.listDatasetSamples(filterMode.value);
     samples.value = res.samples;
     totalSamples.value = res.total_samples;
     totalMismatches.value = res.total_mismatches;
@@ -174,25 +192,114 @@ async function fetchSamples(rerunPipeline: boolean = false) {
   }
 }
 
-async function selectSample(eventId: string, rerunPipeline: boolean = false) {
+async function loadSampleImages(
+  eventId: string,
+  camIds: string[],
+  mode: 'current' | 'before'
+) {
+  const targetCams =
+    camIds.length > 0 ? camIds : ['1-1', '1-2', '3-1', '3-2'];
+  const frameType =
+    mode === 'before'
+      ? DatasetFrameType.DATASET_FRAME_BEFORE
+      : DatasetFrameType.DATASET_FRAME_CURRENT;
+
+  await Promise.all(
+    targetCams.map(async (camId) => {
+      const cacheKey = `${eventId}:${camId}:${mode}`;
+      if (frameImages.value[cacheKey]) return;
+      try {
+        const pic = await trebleClient.getDatasetSampleImage(
+          eventId,
+          camId,
+          frameType
+        );
+        if (selectedEventId.value !== eventId) return;
+        const url = bytesToDataUrl(pic.data, pic.encoding);
+        if (url) {
+          frameImages.value = { ...frameImages.value, [cacheKey]: url };
+        }
+      } catch {
+        // Leave missing camera frame blank
+      }
+    })
+  );
+}
+
+watch(frameMode, (mode) => {
+  const summary = selectedSample.value?.summary;
+  if (!summary?.event_id) return;
+  void loadSampleImages(summary.event_id, summary.cam_ids ?? [], mode);
+});
+
+async function selectSample(eventId: string) {
   selectedEventId.value = eventId;
   loadingSample.value = true;
   errorMsg.value = null;
   try {
-    const res = await trebleClient.getDatasetSample(eventId, rerunPipeline);
+    const res = await trebleClient.getDatasetSample(eventId, false);
     selectedSample.value = res;
     populateEditForm(res.summary);
-    if (rerunPipeline && res.summary) {
-      const idx = samples.value.findIndex((s) => s.event_id === eventId);
-      if (idx !== -1) {
-        samples.value[idx] = res.summary;
-      }
-      await fetchSamples(false);
-    }
+    void loadSampleImages(
+      eventId,
+      res.summary?.cam_ids ?? [],
+      frameMode.value
+    );
   } catch (err: any) {
     errorMsg.value = `Failed to load sample ${eventId}: ${err?.message || err}`;
   } finally {
     loadingSample.value = false;
+  }
+}
+
+async function rerunSample(eventId: string) {
+  if (rerunningSample.value) return;
+  rerunningSample.value = true;
+  errorMsg.value = null;
+  try {
+    const updatedSummary = await trebleClient.rerunDatasetSample(eventId);
+    if (selectedSample.value?.summary?.event_id === eventId) {
+      selectedSample.value = {
+        ...selectedSample.value,
+        summary: updatedSummary,
+      };
+      populateEditForm(updatedSummary);
+    }
+    const idx = samples.value.findIndex((s) => s.event_id === eventId);
+    if (idx !== -1) {
+      samples.value[idx] = updatedSummary;
+    }
+    await fetchSamples();
+  } catch (err: any) {
+    errorMsg.value = `Failed to rerun sample ${eventId}: ${err?.message || err}`;
+  } finally {
+    rerunningSample.value = false;
+  }
+}
+
+async function rerunListedSamples() {
+  if (rerunningSample.value || samples.value.length === 0) return;
+  rerunningSample.value = true;
+  errorMsg.value = null;
+  try {
+    for (const item of [...samples.value]) {
+      const updatedSummary = await trebleClient.rerunDatasetSample(item.event_id);
+      const idx = samples.value.findIndex((s) => s.event_id === item.event_id);
+      if (idx !== -1) {
+        samples.value[idx] = updatedSummary;
+      }
+      if (selectedSample.value?.summary?.event_id === item.event_id) {
+        selectedSample.value = {
+          ...selectedSample.value,
+          summary: updatedSummary,
+        };
+      }
+    }
+    await fetchSamples();
+  } catch (err: any) {
+    errorMsg.value = `Failed to rerun samples: ${err?.message || err}`;
+  } finally {
+    rerunningSample.value = false;
   }
 }
 
@@ -225,7 +332,7 @@ async function markCorrect() {
       errorMsg.value = res.status_text;
     } else {
       showToast(`Confirmed ${summary.event_id}`);
-      await fetchSamples(false);
+      await fetchSamples();
     }
   } catch (err: any) {
     errorMsg.value = `Verify failed: ${err?.message || err}`;
@@ -261,7 +368,7 @@ async function saveCorrection() {
       errorMsg.value = res.status_text;
     } else {
       showToast(`Saved correction for ${summary.event_id}`);
-      await fetchSamples(false);
+      await fetchSamples();
     }
   } catch (err: any) {
     errorMsg.value = `Save failed: ${err?.message || err}`;
@@ -286,7 +393,7 @@ async function deleteSample() {
       errorMsg.value = res.status_text;
     } else {
       showToast(`Deleted ${summary.event_id}`);
-      await fetchSamples(false);
+      await fetchSamples();
     }
   } catch (err: any) {
     errorMsg.value = `Delete failed: ${err?.message || err}`;
@@ -307,6 +414,10 @@ function stepSample(delta: number) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && expandedCamId.value) {
+    expandedCamId.value = null;
+    return;
+  }
   const tag = (e.target as HTMLElement)?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (e.key === 'ArrowLeft') stepSample(-1);
@@ -314,14 +425,18 @@ function handleKeydown(e: KeyboardEvent) {
   else if (e.key === 'c' || e.key === 'C') markCorrect();
   else if (e.key === 's' || e.key === 'S') saveCorrection();
   else if (e.key === 'd' || e.key === 'D') deleteSample();
+  else if (e.key === 'm' || e.key === 'M') magnifierEnabled.value = !magnifierEnabled.value;
+  else if (e.key === 'b' || e.key === 'B') {
+    frameMode.value = frameMode.value === 'current' ? 'before' : 'current';
+  }
 }
 
 watch(filterMode, () => {
-  fetchSamples(false);
+  fetchSamples();
 });
 
 onMounted(() => {
-  fetchSamples(false);
+  fetchSamples();
   window.addEventListener('keydown', handleKeydown);
 });
 
@@ -371,10 +486,10 @@ onUnmounted(() => {
 
         <button
           class="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 hover:bg-cyan-500/25 transition cursor-pointer disabled:opacity-50"
-          :disabled="loadingList"
-          @click="fetchSamples(true)"
+          :disabled="loadingList || rerunningSample || samples.length === 0"
+          @click="rerunListedSamples()"
         >
-          <RefreshCw :size="14" :class="{ 'animate-spin': loadingList }" />
+          <RefreshCw :size="14" :class="{ 'animate-spin': rerunningSample }" />
           Re-run Pipeline
         </button>
       </div>
@@ -391,7 +506,7 @@ onUnmounted(() => {
     <!-- Main Split Layout -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
       <!-- Queue Sidebar -->
-      <aside class="lg:col-span-3 bg-slate-900/60 border border-slate-800 rounded-xl p-3 max-h-[75vh] overflow-y-auto space-y-2">
+      <aside class="lg:col-span-3 xl:col-span-2 bg-slate-900/60 border border-slate-800 rounded-xl p-3 max-h-[80vh] overflow-y-auto space-y-2">
         <div v-if="loadingList && samples.length === 0" class="text-sm text-slate-400 p-4 text-center">
           Evaluating dataset samples...
         </div>
@@ -425,7 +540,7 @@ onUnmounted(() => {
       </aside>
 
       <!-- Inspection & Correction Workspace -->
-      <section class="lg:col-span-9 space-y-4">
+      <section class="lg:col-span-9 xl:col-span-10 space-y-4">
         <div v-if="!selectedSample && !loadingSample" class="bg-slate-900/60 border border-slate-800 rounded-xl p-12 text-center text-slate-400">
           Select a sample from the queue to inspect frames and verify labels.
         </div>
@@ -466,22 +581,64 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div class="flex items-center gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
               <button
                 class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 hover:bg-cyan-500/25 transition cursor-pointer disabled:opacity-50"
-                :disabled="loadingSample"
-                @click="selectedSample.summary?.event_id && selectSample(selectedSample.summary.event_id, true)"
+                :disabled="loadingSample || rerunningSample"
+                @click="selectedSample.summary?.event_id && rerunSample(selectedSample.summary.event_id)"
               >
-                <RefreshCw :size="14" :class="{ 'animate-spin': loadingSample }" />
+                <RefreshCw :size="14" :class="{ 'animate-spin': rerunningSample }" />
                 Re-run Sample
               </button>
-              <button
-                class="px-3 py-1.5 rounded-lg border transition cursor-pointer"
-                :class="frameMode === 'current' ? 'bg-cyan-500/20 border-cyan-400/40 text-cyan-300' : 'border-slate-700 text-slate-400'"
-                @click="frameMode = frameMode === 'current' ? 'before' : 'current'"
+
+              <!-- Current / Before Image Switcher -->
+              <div
+                class="flex bg-slate-950 p-0.5 rounded-lg border border-slate-800 font-semibold"
+                title="Switch between Current and Before image (Shortcut: B)"
               >
-                Frame: {{ frameMode }}
-              </button>
+                <button
+                  class="px-2.5 py-1 rounded-md transition cursor-pointer"
+                  :class="frameMode === 'current' ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400 hover:text-slate-200'"
+                  @click="frameMode = 'current'"
+                >
+                  Current Image
+                </button>
+                <button
+                  class="px-2.5 py-1 rounded-md transition cursor-pointer"
+                  :class="frameMode === 'before' ? 'bg-amber-500/20 text-amber-300' : 'text-slate-400 hover:text-slate-200'"
+                  @click="frameMode = 'before'"
+                >
+                  Before Image
+                </button>
+              </div>
+
+              <!-- Magnifier Toggle & Zoom Selector -->
+              <div class="flex items-center gap-1">
+                <button
+                  class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition cursor-pointer"
+                  :class="magnifierEnabled ? 'bg-cyan-500/20 border-cyan-400/40 text-cyan-300 font-semibold' : 'border-slate-700 text-slate-400 hover:text-slate-200'"
+                  title="Toggle Magnifier Loupe (Shortcut: M)"
+                  @click="magnifierEnabled = !magnifierEnabled"
+                >
+                  <ZoomIn :size="14" />
+                  Magnifier (M)
+                </button>
+                <div
+                  v-if="magnifierEnabled"
+                  class="flex bg-slate-950 p-0.5 rounded-lg border border-slate-800 font-mono text-[11px]"
+                >
+                  <button
+                    v-for="z in [2, 3, 4, 6]"
+                    :key="z"
+                    class="px-1.5 py-1 rounded transition cursor-pointer font-bold"
+                    :class="magnifierZoom === z ? 'bg-cyan-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'"
+                    @click="magnifierZoom = z"
+                  >
+                    {{ z }}x
+                  </button>
+                </div>
+              </div>
+
               <button
                 class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition cursor-pointer"
                 :class="showOverlay ? 'bg-cyan-500/20 border-cyan-400/40 text-cyan-300' : 'border-slate-700 text-slate-400'"
@@ -495,56 +652,46 @@ onUnmounted(() => {
 
           <!-- Camera Frames + 2D Board -->
           <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
-            <div class="xl:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="xl:col-span-9 grid grid-cols-1 md:grid-cols-2 gap-4">
               <div
                 v-for="cam in cameraCards"
                 :key="cam.cam_id"
                 class="bg-slate-900/70 border border-slate-800 rounded-xl overflow-hidden"
               >
                 <div class="px-3 py-1.5 border-b border-slate-800 flex items-center justify-between text-xs font-mono text-slate-300">
-                  <span>Cam {{ cam.cam_id }}</span>
-                  <span v-if="cam.analysis?.motion_detected" class="text-emerald-400">
-                    motion ({{ cam.analysis.changed_pixels }}px)
-                  </span>
+                  <div class="flex items-center gap-2">
+                    <span>Cam {{ cam.cam_id }}</span>
+                    <span v-if="frameMode === 'before'" class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px]">
+                      BEFORE
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span v-if="cam.analysis?.motion_detected" class="text-emerald-400">
+                      motion ({{ cam.analysis.changed_pixels }}px)
+                    </span>
+                    <button
+                      class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-cyan-300 transition cursor-pointer"
+                      title="Enlarge camera view"
+                      @click="expandedCamId = cam.cam_id"
+                    >
+                      <Maximize2 :size="13" />
+                    </button>
+                  </div>
                 </div>
-                <div class="relative bg-black aspect-video">
-                  <img
-                    v-if="cam.url"
-                    :src="cam.url"
-                    :alt="`Camera ${cam.cam_id}`"
-                    class="w-full h-full object-contain"
-                  />
-                  <svg
-                    v-if="showOverlay && cam.analysis"
-                    viewBox="0 0 1280 720"
-                    class="absolute inset-0 w-full h-full pointer-events-none"
-                  >
-                    <line
-                      v-for="(wire, idx) in cam.analysis.projected_wires"
-                      :key="`w-${idx}`"
-                      :x1="wire.a?.x ?? 0"
-                      :y1="wire.a?.y ?? 0"
-                      :x2="wire.b?.x ?? 0"
-                      :y2="wire.b?.y ?? 0"
-                      stroke="rgba(34,211,238,0.35)"
-                      stroke-width="1.5"
-                    />
-                    <line
-                      v-if="cam.analysis.detected_dart_line"
-                      :x1="cam.analysis.detected_dart_line.a?.x ?? 0"
-                      :y1="cam.analysis.detected_dart_line.a?.y ?? 0"
-                      :x2="cam.analysis.detected_dart_line.b?.x ?? 0"
-                      :y2="cam.analysis.detected_dart_line.b?.y ?? 0"
-                      stroke="#10b981"
-                      stroke-width="3"
-                    />
-                  </svg>
-                </div>
+                <DatasetFrameCanvas
+                  :src="cam.url"
+                  :alt="`Camera ${cam.cam_id}`"
+                  :analysis="cam.analysis"
+                  :show-overlay="showOverlay"
+                  :magnifier-enabled="magnifierEnabled"
+                  :magnifier-zoom="magnifierZoom"
+                  @click="expandedCamId = cam.cam_id"
+                />
               </div>
             </div>
 
             <!-- 2D Dartboard & Correction Controls -->
-            <div class="xl:col-span-4 space-y-4">
+            <div class="xl:col-span-3 space-y-4">
               <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 flex flex-col items-center">
                 <DartboardCanvas :scores="boardPreviewScores" :width="260" :height="260" />
               </div>
@@ -624,6 +771,94 @@ onUnmounted(() => {
           </div>
         </template>
       </section>
+    </div>
+
+    <!-- Enlarged Camera Modal -->
+    <div
+      v-if="expandedCam"
+      class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+      @click.self="expandedCamId = null"
+    >
+      <div class="w-full max-w-6xl bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl">
+        <div class="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 font-mono text-sm">
+            <span class="font-bold text-slate-100">Cam {{ expandedCam.cam_id }}</span>
+            <span v-if="expandedCam.analysis?.motion_detected" class="text-xs text-emerald-400">
+              motion ({{ expandedCam.analysis.changed_pixels }}px)
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <div class="flex bg-slate-950 p-0.5 rounded-lg border border-slate-800 font-semibold">
+              <button
+                class="px-2.5 py-1 rounded-md transition cursor-pointer"
+                :class="frameMode === 'current' ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400 hover:text-slate-200'"
+                @click="frameMode = 'current'"
+              >
+                Current Image
+              </button>
+              <button
+                class="px-2.5 py-1 rounded-md transition cursor-pointer"
+                :class="frameMode === 'before' ? 'bg-amber-500/20 text-amber-300' : 'text-slate-400 hover:text-slate-200'"
+                @click="frameMode = 'before'"
+              >
+                Before Image
+              </button>
+            </div>
+
+            <button
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition cursor-pointer"
+              :class="magnifierEnabled ? 'bg-cyan-500/20 border-cyan-400/40 text-cyan-300 font-semibold' : 'border-slate-700 text-slate-400 hover:text-slate-200'"
+              @click="magnifierEnabled = !magnifierEnabled"
+            >
+              <ZoomIn :size="14" />
+              Magnifier (M)
+            </button>
+
+            <div
+              v-if="magnifierEnabled"
+              class="flex bg-slate-950 p-0.5 rounded-lg border border-slate-800 font-mono text-[11px]"
+            >
+              <button
+                v-for="z in [2, 3, 4, 6]"
+                :key="z"
+                class="px-1.5 py-1 rounded transition cursor-pointer font-bold"
+                :class="magnifierZoom === z ? 'bg-cyan-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'"
+                @click="magnifierZoom = z"
+              >
+                {{ z }}x
+              </button>
+            </div>
+
+            <button
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition cursor-pointer"
+              :class="showOverlay ? 'bg-cyan-500/20 border-cyan-400/40 text-cyan-300' : 'border-slate-700 text-slate-400'"
+              @click="showOverlay = !showOverlay"
+            >
+              <Eye :size="14" />
+              Overlay
+            </button>
+
+            <button
+              class="p-1.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 transition cursor-pointer"
+              title="Close (Esc)"
+              @click="expandedCamId = null"
+            >
+              <X :size="16" />
+            </button>
+          </div>
+        </div>
+
+        <DatasetFrameCanvas
+          :src="expandedCam.url"
+          :alt="`Camera ${expandedCam.cam_id}`"
+          :analysis="expandedCam.analysis"
+          :show-overlay="showOverlay"
+          :magnifier-enabled="magnifierEnabled"
+          :magnifier-zoom="magnifierZoom"
+          :loupe-size="220"
+        />
+      </div>
     </div>
   </div>
 </template>

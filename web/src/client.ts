@@ -9,11 +9,14 @@ import {
   ConfigStatus,
   CvDebugEvent,
   DatasetFilter,
+  DatasetFrameType,
   DatasetLabel,
+  DatasetSampleSummary,
   GetDatasetSampleResponse,
   ListCamerasRequest,
   ListCamerasResponse,
   ListDatasetSamplesResponse,
+  Picture,
   SingleDartScore,
   StatusType,
   StreamCvDebugRequest,
@@ -112,6 +115,7 @@ export class TrebleClient {
       const call = this.client.getCameraPicture({ cam_id: camId });
       return await call.response;
     } catch (err) {
+      console.warn(`gRPC GetCameraPicture fetch failed for ${camId}`, err);
       return {
         cam_id: camId,
         image: {
@@ -139,23 +143,41 @@ export class TrebleClient {
   }
 
   async listDatasetSamples(
-    filter: DatasetFilter = DatasetFilter.UNVERIFIED_MISMATCHES,
-    rerunPipeline: boolean = false
+    filter: DatasetFilter = DatasetFilter.ALL_SAMPLES
   ): Promise<ListDatasetSamplesResponse> {
     const call = this.client.listDatasetSamples({
       filter,
-      rerun_pipeline: rerunPipeline,
     });
     return await call.response;
   }
 
   async getDatasetSample(
     eventId: string,
-    rerunPipeline: boolean = false
+    includeImages: boolean = false
   ): Promise<GetDatasetSampleResponse> {
     const call = this.client.getDatasetSample({
       event_id: eventId,
-      rerun_pipeline: rerunPipeline,
+      include_images: includeImages,
+    });
+    return await call.response;
+  }
+
+  async rerunDatasetSample(eventId: string): Promise<DatasetSampleSummary> {
+    const call = this.client.rerunDatasetSample({
+      event_id: eventId,
+    });
+    return await call.response;
+  }
+
+  async getDatasetSampleImage(
+    eventId: string,
+    camId: string,
+    frameType: DatasetFrameType = DatasetFrameType.DATASET_FRAME_CURRENT
+  ): Promise<Picture> {
+    const call = this.client.getDatasetSampleImage({
+      event_id: eventId,
+      cam_id: camId,
+      frame_type: frameType,
     });
     return await call.response;
   }

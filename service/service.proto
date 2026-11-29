@@ -252,7 +252,6 @@ message DatasetSampleSummary {
 
 message ListDatasetSamplesRequest {
   DatasetFilter filter = 1;
-  bool rerun_pipeline = 2;
 }
 
 message ListDatasetSamplesResponse {
@@ -262,9 +261,24 @@ message ListDatasetSamplesResponse {
   int32 unverified_mismatches = 4;
 }
 
+enum DatasetFrameType {
+  DATASET_FRAME_CURRENT = 0;
+  DATASET_FRAME_BEFORE = 1;
+}
+
 message GetDatasetSampleRequest {
   string event_id = 1;
-  bool rerun_pipeline = 2;
+  bool include_images = 2;
+}
+
+message RerunDatasetSampleRequest {
+  string event_id = 1;
+}
+
+message GetDatasetSampleImageRequest {
+  string event_id = 1;
+  string cam_id = 2;
+  DatasetFrameType frame_type = 3;
 }
 
 message DatasetCameraFrame {
@@ -299,5 +313,7 @@ service TrebleService {
   rpc SubmitTurnFeedback(SubmitTurnFeedbackRequest) returns (ConfigStatus) {}
   rpc ListDatasetSamples(ListDatasetSamplesRequest) returns (ListDatasetSamplesResponse) {}
   rpc GetDatasetSample(GetDatasetSampleRequest) returns (GetDatasetSampleResponse) {}
+  rpc RerunDatasetSample(RerunDatasetSampleRequest) returns (DatasetSampleSummary) {}
+  rpc GetDatasetSampleImage(GetDatasetSampleImageRequest) returns (Picture) {}
   rpc VerifyDatasetSample(VerifyDatasetSampleRequest) returns (ConfigStatus) {}
 }

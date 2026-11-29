@@ -21,20 +21,23 @@ async function loadCameraList() {
 }
 
 async function fetchCameraImages() {
+  if (loading.value) return;
   loading.value = true;
   const newImages: Record<string, string> = {};
 
-  for (const id of camIds.value) {
-    try {
-      const res = await trebleClient.getCameraPicture(id);
-      const url = imageToDataUrl(res.image);
-      if (url) {
-        newImages[id] = url;
+  await Promise.all(
+    camIds.value.map(async (id) => {
+      try {
+        const res = await trebleClient.getCameraPicture(id);
+        const url = imageToDataUrl(res.image);
+        if (url) {
+          newImages[id] = url;
+        }
+      } catch (e) {
+        console.warn(`Failed to fetch picture for camera ${id}`, e);
       }
-    } catch (e) {
-      console.warn(`Failed to fetch picture for camera ${id}`, e);
-    }
-  }
+    })
+  );
 
   images.value = newImages;
   loading.value = false;
