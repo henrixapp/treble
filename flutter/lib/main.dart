@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'bloc/classical_bloc.dart';
 import 'bloc/dartboard/dartboard_event.dart';
 import 'components/glass_container.dart';
+import 'components/leg_summary_view.dart';
 import 'components/player_score_mini_card.dart';
 import 'components/player_stats_card.dart';
 import 'model/db.dart';
@@ -411,52 +412,16 @@ class _HomePageState extends State<HomePage> {
         builder: (context, state) {
           if (state is ClassicalInProgress) {
             if (state.engine?.onGoing(state.mtch_, state.scoreBoard) ==
-                onGoingState.finishedLeg) {
-              List<Score> sb = state.scoreBoard;
-              int currPlayer = state.engine!.currentPlayer(
-                state.mtch_,
-                state.scoreBoard,
-              );
-              return SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1100),
-                    child: Column(
-                      children: [
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 12,
-                          alignment: WrapAlignment.center,
-                          children: sb.map((score) {
-                            return PlayerStatsCard(
-                              score,
-                              state.engine!.player(score.playerId),
-                              score.playerId == currPlayer,
-                              state.engine!,
-                              state.engine!.playerThrowStats(
-                                state.mtch_!,
-                                score.playerId,
-                              ),
-                              state.engine!.thrownDarts(
-                                state.mtch_!,
-                                score.playerId,
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 20),
-                        ElevatedButton.icon(
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          onPressed: () {
-                            _classicalBloc.add(NewLegStarted());
-                          },
-                          label: const Text("Start next Leg"),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                    onGoingState.finishedLeg &&
+                state.mtch_ != null &&
+                state.engine != null) {
+              return LegSummaryView(
+                mtch: state.mtch_!,
+                scoreBoard: state.scoreBoard,
+                engine: state.engine!,
+                onStartNextLeg: () {
+                  _classicalBloc.add(NewLegStarted());
+                },
               );
             }
             if (state.engine?.onGoing(state.mtch_, state.scoreBoard) ==
@@ -609,33 +574,14 @@ class _HomePageState extends State<HomePage> {
             );
           }
 
-          if (state is ClassicalLeg) {
-            return Center(
-              child: GlassContainer(
-                width: 300,
-                height: 150,
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text(
-                      "Ready for next leg",
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      onPressed: () {
-                        _classicalBloc.add(NewLegStarted());
-                      },
-                      label: const Text("Start Leg"),
-                    ),
-                  ],
-                ),
-              ),
+          if (state is ClassicalLeg && state.engine != null) {
+            return LegSummaryView(
+              mtch: state.mtch,
+              scoreBoard: state.boards,
+              engine: state.engine!,
+              onStartNextLeg: () {
+                _classicalBloc.add(NewLegStarted());
+              },
             );
           }
 
