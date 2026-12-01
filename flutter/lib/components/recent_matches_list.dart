@@ -2,9 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../bloc/classical_bloc.dart';
+import '../engines/game_statistics.dart';
 import '../model/db.dart';
 import '../theme/app_theme.dart';
 import 'glass_container.dart';
+
+class _GameModeBadgeStyle {
+  final String primaryText;
+  final String secondaryText;
+  final Color color;
+
+  const _GameModeBadgeStyle({
+    required this.primaryText,
+    required this.secondaryText,
+    required this.color,
+  });
+}
 
 class RecentMatchesList extends StatefulWidget {
   @override
@@ -25,6 +38,38 @@ class _RecentMatchesListState extends State<RecentMatchesList> {
     setState(() {
       _recentMatches = bloc.rep.getRecentMatches(limit: 20);
     });
+  }
+
+  _GameModeBadgeStyle _badgeStyleForMatch(RecentMatchDisplayInfo match) {
+    final profile = GameStatRegistry.profileFor(match.gameType);
+    final primaryText = match.gameType == GameStatRegistry.gameTypeX01
+        ? '${match.baseScore}'
+        : profile.shortCode;
+    final (secondaryText, color) = switch (match.gameType) {
+      GameStatRegistry.gameTypeX01 => (profile.displayName, AppTheme.primaryCyan),
+      GameStatRegistry.gameTypeCricket => (
+        profile.displayName,
+        AppTheme.accentEmerald,
+      ),
+      GameStatRegistry.gameTypeHalfIt => (
+        profile.displayName,
+        AppTheme.accentAmber,
+      ),
+      GameStatRegistry.gameTypeCheckoutPractice => (
+        'Checkout',
+        AppTheme.accentCoral,
+      ),
+      GameStatRegistry.gameTypeAimAssessment => (
+        'Aim',
+        const Color(0xFFA855F7),
+      ),
+      _ => (profile.displayName, AppTheme.accentEmerald),
+    };
+    return _GameModeBadgeStyle(
+      primaryText: primaryText,
+      secondaryText: secondaryText,
+      color: color,
+    );
   }
 
   @override
@@ -157,7 +202,7 @@ class _RecentMatchesListState extends State<RecentMatchesList> {
           itemBuilder: (context, index) {
             final match = matches[index];
             final dateFormat = DateFormat('MMM d · HH:mm');
-            final isX01 = match.gameType == 0;
+            final badgeStyle = _badgeStyleForMatch(match);
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 6.0),
@@ -181,23 +226,14 @@ class _RecentMatchesListState extends State<RecentMatchesList> {
                         children: [
                           // Game Mode Badge
                           Container(
-                            width: 60,
+                            width: 64,
                             height: 54,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
                             decoration: BoxDecoration(
-                              color: isX01
-                                  ? AppTheme.primaryCyan.withValues(alpha: 0.12)
-                                  : AppTheme.accentEmerald.withValues(
-                                      alpha: 0.14,
-                                    ),
+                              color: badgeStyle.color.withValues(alpha: 0.13),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
-                                color: isX01
-                                    ? AppTheme.primaryCyan.withValues(
-                                        alpha: 0.35,
-                                      )
-                                    : AppTheme.accentEmerald.withValues(
-                                        alpha: 0.35,
-                                      ),
+                                color: badgeStyle.color.withValues(alpha: 0.35),
                               ),
                             ),
                             alignment: Alignment.center,
@@ -205,17 +241,19 @@ class _RecentMatchesListState extends State<RecentMatchesList> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
-                                  isX01 ? "${match.baseScore}" : "CRK",
+                                  badgeStyle.primaryText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppTheme.monoMetric(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
-                                    color: isX01
-                                        ? AppTheme.primaryCyan
-                                        : AppTheme.accentEmerald,
+                                    color: badgeStyle.color,
                                   ),
                                 ),
                                 Text(
-                                  isX01 ? "X01" : "Cricket",
+                                  badgeStyle.secondaryText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontSize: 9,
                                     color: Colors.white54,
