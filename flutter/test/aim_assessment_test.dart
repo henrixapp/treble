@@ -61,9 +61,14 @@ void main() {
       Game(
         id: const drift.Value(1),
         playerId: const drift.Value(1),
+        mtchId: const drift.Value.absent(),
         legs: [
           for (final turns in p1Legs)
-            Leg(id: const drift.Value.absent(), turns: turns),
+            Leg(
+              id: const drift.Value.absent(),
+              gameId: const drift.Value.absent(),
+              turns: turns,
+            ),
         ],
       ),
     ];
@@ -72,14 +77,25 @@ void main() {
         Game(
           id: const drift.Value(2),
           playerId: const drift.Value(2),
+          mtchId: const drift.Value.absent(),
           legs: [
             for (final turns in p2Legs)
-              Leg(id: const drift.Value.absent(), turns: turns),
+              Leg(
+                id: const drift.Value.absent(),
+                gameId: const drift.Value.absent(),
+                turns: turns,
+              ),
           ],
         ),
       );
     }
-    return Mtch(id: const drift.Value(1), games: games);
+    return Mtch(
+      id: const drift.Value(1),
+      turn: const drift.Value(0),
+      gameMode: 0,
+      gameType: 0,
+      games: games,
+    );
   }
 
   group('AimAssessmentEngine Result Score & Busts', () {
