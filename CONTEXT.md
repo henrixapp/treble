@@ -318,3 +318,9 @@ _Avoid_: Benchmark fail, regression item
 ### Sample Verification
 The human review of a Dataset Sample resulting in either confirming the stored label as verified, correcting its ground-truth score/status (e.g., to `HIT` or `FALSE_POSITIVE`) as verified, or deleting the unusable sample from the Dataset Store.
 _Avoid_: Dataset edit, re-labeling only
+
+## Simulation & Testing Domain
+
+### Mock Board
+A standalone simulated `TrebleService` gRPC server advertised via mDNS and controlled through an interactive web interface to emit synthetic Throw (`SingleDartScore`) and System Status (including Dart Retrieval / `OVERMOTION_DETECTED`) events without physical cameras.
+_Avoid_: Mockup board, fake server, board emulator

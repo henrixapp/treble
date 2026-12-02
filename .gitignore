@@ -1,3 +1,5 @@
+service/service_pb2.py
+.DS_Store
 MODULE.bazel.lock
 bazel-*
 result
@@ -8,4 +10,6 @@ build/
 __pycache__/
 rasp/
 debug/
-
+web/src/proto/service.client.ts
+web/src/proto/service.ts
+.venv

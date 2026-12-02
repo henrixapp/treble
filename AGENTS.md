@@ -7,3 +7,4 @@ After a complete implementation always suggest a git commit message.
 Make sure to not repeat data in service.proto.
 To compile the protobuf use npm run proto (web) or the default.nix  script will handle this
 For code analysis and searching you can use ripgrep
+Do not use real player names
