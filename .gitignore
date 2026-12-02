@@ -13,3 +13,8 @@ debug/
 web/src/proto/service.client.ts
 web/src/proto/service.ts
 .venv
+.scratch/
+.pytest_cache/
+**/xcshareddata/swiftpm/
+**/ephemeral/Packages/
+**/ephemeral/.swift_pm.lock

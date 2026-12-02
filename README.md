@@ -4,53 +4,150 @@
 
 # Treble
 
-Computer Vision Dartboard Scoring gRPC server designed for Raspberry Pi, with a React + TypeScript Admin Web Dashboard.
+**Open-source, zero-touch steel-tip dart scoring powered by multi-camera edge computer vision.**
 
-## Features
-- **Computer Vision**: Tracks dartboard hits using camera capture (OpenCV V4L2) and PCA line detection.
-- **gRPC API**: Stream live scores and configure camera positions remotely over gRPC.
-- **Admin Web Dashboard**:
-  - **Live Scoreboard & 2D Board Visualizer**: Real-time dart hit coordinates plotted on an interactive dartboard canvas.
-  - **Camera Corner Calibrator**: Click & drag 20 reference points on live camera snapshots to calibrate camera PnP matrices.
-  - **Multi-Camera Feeds**: Live diagnostic status and snapshot view for connected cameras.
-- **mDNS / Zeroconf**: Auto-broadcasts `_grpc._tcp.local.` service on port 50051 for easy discoverability.
-- **Nix & NixOS**: Native flake packages for backend (`treble`), web client (`treble-web`), and a NixOS module with automated Nginx gRPC-Web proxying.
+[![License: MIT](https://img.shields.io/badge/License-MIT-cyan.svg)](LICENSE)
+
+Treble turns a standard steel-tip dartboard, a Raspberry Pi, and USB cameras into an automated scoring system. It combines a Python computer vision gRPC server, a cross-platform Flutter companion app, a Vue 3 web admin & calibration dashboard, a Go remote multiplayer server, and a hardware-free mock board simulator.
 
 ---
 
-## Quick Start (Nix & Development)
+## Screenshots
 
-### 1. Build Server Backend
+### Flutter Companion App
+
+| Live X01 Match & Checkout Hints | New Match Setup | Player Telemetry & Dispersion Heatmap |
+| :---: | :---: | :---: |
+| ![Live X01 Match](assets/screenshots/flutter-live-match.png) | ![New Match Setup](assets/screenshots/flutter-new-game.png) | ![Player Statistics](assets/screenshots/flutter-player-stats.png) |
+
+### Web Admin & Calibration Dashboard
+
+| Live 2D Scoreboard | 20-Point Camera Calibration |
+| :---: | :---: |
+| ![Web Admin Scoreboard](assets/screenshots/web-scoreboard.png) | ![Web Admin Calibration](assets/screenshots/web-calibration.png) |
+
+---
+
+## Ecosystem & Features
+
+- **Computer Vision Board Server (`service/`)**:
+  - Multi-camera V4L2 capture on Raspberry Pi with PCA line detection and 3D triangulation.
+  - Streams live `SingleDartScore` events and `SystemStatus` updates over gRPC (`:50051`) with mDNS/Zeroconf (`_grpc._tcp.local.`) discovery.
+  - Detects dart retrieval (`OVERMOTION_DETECTED`) so turns auto-commit hands-free.
+- **Flutter Companion App (`flutter/`)**:
+  - Cross-platform client (iOS, Android, macOS, Linux, Windows) built with BLoC and Drift.
+  - Supports **X01** (301/501/701/1001 with Single/Double/Master In & Out), **Cricket**, **Half-It**, **Checkout Practice**, and **Aim Assessment**.
+  - Automatic throw ingestion, single-dart slot correction keypad, checkout path hints, and player telemetry with throw dispersion heatmaps.
+  - Remote multiplayer with P2P WebRTC dual-track video streaming (player + board feeds).
+- **Web Admin Dashboard (`web/`)**:
+  - Vue 3 + TypeScript + Tailwind CSS interface communicating over gRPC-Web.
+  - **Camera Corner Calibrator**: 20-point `solvePnP` alignment with zoom/loupe controls.
+  - **Live Scoreboard, Camera Feeds, CV Debug Pipeline, and Dataset Review** views.
+- **Remote Multiplayer Server (`game_server/`)**:
+  - Authoritative Go backend with 6-character Match Codes, deterministic rules engines, GORM persistence, and WebRTC signaling (`proto/remote_game.proto`).
+- **Mock Board Simulator (`mock_board/`)**:
+  - Hardware-free Python gRPC + HTTP/SSE simulator for developing and testing without a Raspberry Pi or cameras.
+- **Nix & NixOS (`flake.nix`, `nixos-module.nix`)**:
+  - Reproducible Nix packages (`treble`, `treble-web`, `treble-mock-board`, `treble-full`) and a NixOS module with automated Nginx + gRPC-Web proxying.
+
+---
+
+## Architecture
+
+```text
++----------------------------------+         +----------------------------------+
+|     Flutter Companion App        |         |     Browser (Vue 3 Admin UI)     |
+|  iOS / Android / Desktop (BLoC)  |         |  TypeScript + Tailwind + gRPC-Web|
++----------------+-----------------+         +----------------+-----------------+
+                 |                                            |
+        gRPC (HTTP/2 :50051)                         HTTP / gRPC-Web (:8080)
+        + WebRTC P2P (Remote)                                 v
+                 |                           +----------------------------------+
+                 |                           |   Nginx + treble-grpc-web-proxy  |
+                 |                           |  Serves static UI & proxies RPCs |
+                 |                           +----------------+-----------------+
+                 |                                            |
+                 v                                            v
++-------------------------------------------------------------------------------+
+|                     Treble Python CV Server (Port 50051)                      |
+|         Multi-camera V4L2 capture, line detection, triangulation, mDNS        |
++-------------------------------------------------------------------------------+
+                 ^
+                 |  gRPC + WebRTC Signaling
++----------------+--------------------------------------------------------------+
+|                  Remote Game Server (game_server/, Go)                        |
+|          Match lobbies, authoritative rules, GORM, Caddy/Docker               |
++-------------------------------------------------------------------------------+
+```
+
+---
+
+## Quick Start
+
+### 1. Hardware-Free Development (`mock_board`)
+
+Test the Flutter app and gRPC streams without physical cameras or a Raspberry Pi:
+
 ```bash
+python -m mock_board --instant-throw
+```
+
+- **gRPC Server**: `127.0.0.1:50051` (auto-advertised via mDNS as `TrebleMockBoard`)
+- **Interactive Simulator Web UI**: `http://localhost:8080` (click on the board to simulate throws and dart retrieval)
+
+### 2. CV Server Backend (Nix)
+
+```bash
+# Build and run with nix-build
 nix-build default.nix
 ./result/bin/treble 0 2
-```
-or with Flakes:
-```bash
+
+# Or with Nix Flakes (CV server only, or full stack with Nginx + Web UI)
 nix run .#treble -- 0 2
+nix run .#treble-full -- 0 2
 ```
 
-### 2. Build Web Client (React + TypeScript)
+Enter the development shell with:
+
 ```bash
-# Build static web production assets via Nix
+nix-shell
+```
+
+### 3. Web Admin Dashboard (`web/`)
+
+```bash
+# Build static production assets via Nix
 nix build .#treble-web
 
-# Or run local development server
+# Or run the local Vite dev server
 cd web
 npm install
 npm run dev
 ```
 
-### 3. Development Shell
+### 4. Flutter Companion App (`flutter/`)
+
 ```bash
-nix-shell
+cd flutter
+flutter pub get
+flutter run
+```
+
+### 5. Remote Game Server (`game_server/`)
+
+See [game_server/DEPLOY.md](game_server/DEPLOY.md) for full server configuration, TLS/Caddy setup, and Docker Compose deployment:
+
+```bash
+cd game_server
+cp .env.example .env
+docker compose up -d
 ```
 
 ---
 
 ## Deploying on Raspberry Pi (NixOS)
 
-See [DEPLOY.md](DEPLOY.md) for full deployment instructions, configuration options, auto-start, and failure recovery.
+See [DEPLOY.md](DEPLOY.md) for full Raspberry Pi deployment instructions, auto-start, and failure recovery.
 
 Import `nixos-module.nix` or use the flake output `nixosModules.default` in your NixOS configuration:
 
@@ -65,37 +162,13 @@ Import `nixos-module.nix` or use the flake output `nixosModules.default` in your
     cameras = [ 0 2 ]; # Reads /dev/video0 and /dev/video2
     openFirewall = true;
 
-    # Serve React Admin UI via Nginx & proxy gRPC-Web
+    # Serve Vue Admin UI via Nginx & proxy gRPC-Web
     webClient = {
       enable = true;
       port = 8080; # Accessible at http://<pi-ip>:8080
     };
   };
 }
-```
-
----
-
-## Architecture & Web Proxying
-
-```
-+--------------------------------------------------------------------+
-|                         Browser (Client)                           |
-|  React + TypeScript + Canvas + @connectrpc/connect-web             |
-+--------------------------------------------------------------------+
-                                 | gRPC-Web (HTTP/1.1 or HTTP/2)
-                                 v
-+--------------------------------------------------------------------+
-|                       Nginx Proxy (Port 8080)                      |
-|  - Serves static React web assets                                  |
-|  - Proxies /app.henrix.treble.server.TrebleService/ to 127.0.0.1:50051
-+--------------------------------------------------------------------+
-                                 | gRPC (HTTP/2 binary protobuf)
-                                 v
-+--------------------------------------------------------------------+
-|                   Treble Python Backend                     |
-|  - gRPC TrebleService listening on port 50051                      |
-+--------------------------------------------------------------------+
 ```
 
 ---
@@ -109,3 +182,10 @@ Import `nixos-module.nix` or use the flake output `nixosModules.default` in your
 | `TREBLE_CAMERA_WIDTH` | Frame capture width | `1280` |
 | `TREBLE_CAMERA_HEIGHT` | Frame capture height | `720` |
 | `TREBLE_OVERMOTION_TIME` | Overmotion pause duration (seconds) | `4.0` |
+
+---
+
+## Contributing & License
+
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for repository layout, protobuf code generation (`service/service.proto` is the single source of truth), and test commands.
+- Licensed under the [MIT License](LICENSE).
