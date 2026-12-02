@@ -1,4 +1,4 @@
-package com.example.test
+package app.henrix.treble
 
 import io.flutter.embedding.android.FlutterActivity
 
