@@ -12,6 +12,7 @@
         pkgs = import nixpkgs { inherit system; };
         treble = pkgs.callPackage ./default.nix {};
         treble-web = pkgs.callPackage ./web/default.nix {};
+        treble-mock-board = pkgs.callPackage ./mock_board/default.nix {};
   # 2. The Nginx Configuration
   nginxConf = pkgs.writeText "nginx.conf" ''
     error_log stderr info;
@@ -84,6 +85,7 @@
           treble-full = treble-full;
           treble = treble;
           treble-web = treble-web;
+          treble-mock-board = treble-mock-board;
         };
 
 
@@ -103,6 +105,10 @@
           treble-client = flake-utils.lib.mkApp {
             drv = treble;
             name = "treble-client";
+          };
+          treble-mock-board = flake-utils.lib.mkApp {
+            drv = treble-mock-board;
+            name = "treble-mock-board";
           };
         };
 
