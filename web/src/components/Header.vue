@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Target, Crosshair, Camera, Activity, Layers, Database } from 'lucide-vue-next';
+import { Crosshair, Camera, Activity, Layers, Database } from 'lucide-vue-next';
 import SystemStatusBadge from './SystemStatusBadge.vue';
 import { SystemStatus } from '../proto/service';
 
@@ -25,7 +25,33 @@ function selectTab(tab: TabType) {
 <template>
   <header class="flex items-center justify-between px-8 py-4 bg-slate-900/85 backdrop-blur-md border-b border-slate-800 sticky top-0 z-50">
     <div class="flex items-center gap-3">
-      <Target class="w-8 h-8 text-cyan-400" />
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 64 64"
+        fill="none"
+        class="w-8 h-8 shrink-0"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="treble-header-cyan" x1="22" y1="14" x2="42" y2="24" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#00F2FE" />
+            <stop offset="100%" stop-color="#4FACFE" />
+          </linearGradient>
+        </defs>
+        <circle cx="32" cy="32" r="25" stroke="#E2E8F0" stroke-width="2.5" />
+        <path
+          d="M 40.52 20.27 A 14.5 14.5 0 1 1 23.48 20.27"
+          stroke="#64748B"
+          stroke-opacity="0.55"
+          stroke-width="1.75"
+          stroke-linecap="butt"
+        />
+        <path
+          d="M 23.90 16.77 A 17.25 17.25 0 0 1 40.10 16.77 L 37.52 21.63 A 11.75 11.75 0 0 0 26.48 21.63 Z"
+          fill="url(#treble-header-cyan)"
+        />
+        <circle cx="32" cy="32" r="3.2" fill="#E2E8F0" />
+      </svg>
       <span class="text-xl font-extrabold tracking-tight bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent">
         TREBLE
       </span>

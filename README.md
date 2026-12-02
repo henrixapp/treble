@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="assets/treble-icon.svg" alt="Treble Logo" width="64" height="64" />
+</p>
+
 # Treble
 
 Computer Vision Dartboard Scoring gRPC server designed for Raspberry Pi, with a React + TypeScript Admin Web Dashboard.

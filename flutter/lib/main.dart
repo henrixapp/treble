@@ -38,6 +38,7 @@ import 'config/build_info.dart';
 import 'pages/specific_match_statistics.dart';
 
 import 'components/system_status_pill.dart';
+import 'components/treble_logo.dart';
 import 'data/repositories/remote_game_repository.dart';
 import 'bloc/remote/remote_auth_bloc.dart';
 import 'bloc/remote/remote_auth_event.dart';
@@ -250,22 +251,7 @@ class MainPage extends StatelessWidget {
             title: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryCyan.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(
-                      color: AppTheme.primaryCyan.withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.radar_rounded,
-                    size: 17,
-                    color: AppTheme.primaryCyan,
-                  ),
-                ),
+                const TrebleLogo(size: 32, showBadge: true),
                 const SizedBox(width: 10),
                 Flexible(
                   child: Text(
