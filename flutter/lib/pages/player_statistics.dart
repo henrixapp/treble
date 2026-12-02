@@ -429,10 +429,14 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                "${profile.displayName.toUpperCase()} SUMMARY",
-                style: AppTheme.sectionLabel(),
+              Expanded(
+                child: Text(
+                  "${profile.displayName.toUpperCase()} SUMMARY",
+                  style: AppTheme.sectionLabel(),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
+              const SizedBox(width: 8),
               Text(
                 "${stats["count"]?.toInt() ?? 0} matches analyzed",
                 style: AppTheme.monoMetric(
@@ -447,11 +451,13 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               for (int i = 0; i < primary.length; i++)
-                _buildStatItem(
-                  primary[i].label,
-                  primary[i].formatValue(stats[primary[i].key]),
-                  icons[i % icons.length],
-                  accents[i % accents.length],
+                Expanded(
+                  child: _buildStatItem(
+                    primary[i].label,
+                    primary[i].formatValue(stats[primary[i].key]),
+                    icons[i % icons.length],
+                    accents[i % accents.length],
+                  ),
                 ),
             ],
           ),
@@ -679,7 +685,14 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text("AIM PROGRESSION", style: AppTheme.sectionLabel()),
+              Flexible(
+                child: Text(
+                  "AIM PROGRESSION",
+                  style: AppTheme.sectionLabel(),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
               SegmentedButton<bool>(
                 style: ButtonStyle(
                   visualDensity: VisualDensity.compact,

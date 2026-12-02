@@ -46,6 +46,16 @@ cd flutter
 flutter test
 ```
 
+To run the multi-resolution layout audit (`MainPage`, `NewGameCreator`, `PlayerStatistics` across phone portrait/landscape, tablet, and Full HD tablet viewports) and optionally export PNG screenshots for visual inspection:
+```bash
+cd flutter
+# Overflow check only (also runs as part of `flutter test`)
+flutter test test/responsive_layout_audit_test.dart
+
+# Overflow check + PNG screenshot export
+AUDIT_SCREENSHOT_DIR=/tmp/treble-audit flutter test test/responsive_layout_audit_test.dart
+```
+
 ### Go Remote Game Server
 ```bash
 cd game_server
@@ -58,6 +68,11 @@ cd web
 npm install
 npm run build
 ```
+
+## Regenerating README Screenshots
+
+- **Flutter Companion App (`1920×1080`)**: Build and run [flutter/lib/demo_main.dart](flutter/lib/demo_main.dart) (`flutter build macos --debug -t lib/demo_main.dart` and run the built binary), then copy the printed `flutter-*.png` files into `assets/screenshots/`.
+- **Web Admin Dashboard**: Start the Vite dev server (`cd web && npm run dev -- --port 3000`), launch headless Chrome with `--remote-debugging-port=9222`, and run `node scripts/screenshots/capture_web.mjs`.
 
 ## Pull Request Guidelines
 

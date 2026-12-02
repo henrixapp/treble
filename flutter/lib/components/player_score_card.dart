@@ -63,18 +63,32 @@ class PlayerScoreCard extends StatelessWidget {
         ? score.score + turnScore
         : score.score - turnScore;
 
+    final screenSize = MediaQuery.sizeOf(context);
+    final isTablet = screenSize.width >= 768;
+    final isCompact = screenSize.height < 700 || screenSize.width < 385;
+    final cardMaxWidth = isTablet
+        ? 560.0
+        : (screenSize.width - 24.0).clamp(260.0, 420.0);
+    final cardMaxHeight = isTablet ? 340.0 : (isCompact ? 225.0 : 280.0);
+    final ringBoxSize = isTablet ? 128.0 : (isCompact ? 76.0 : 96.0);
+    final ringRadius = isTablet ? 54.0 : (isCompact ? 32.0 : 40.0);
+    final scoreFontSize = isTablet ? 42.0 : (isCompact ? 26.0 : 32.0);
+
     return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minHeight: 110.0,
-        maxHeight: 280.0,
+      constraints: BoxConstraints(
+        minHeight: isCompact ? 96.0 : 110.0,
+        maxHeight: cardMaxHeight,
         minWidth: 200.0,
-        maxWidth: 400.0,
+        maxWidth: cardMaxWidth,
       ),
       child: GlassContainer(
         borderColor: isCurrent
             ? AppTheme.primaryCyan.withValues(alpha: 0.7)
             : null,
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+        padding: EdgeInsets.symmetric(
+          horizontal: isTablet ? 22.0 : 14.0,
+          vertical: isCompact ? 8.0 : 12.0,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -410,10 +424,10 @@ class PlayerScoreCard extends StatelessWidget {
               )
             else
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4.0),
+                padding: EdgeInsets.symmetric(vertical: isCompact ? 2.0 : 4.0),
                 child: SizedBox(
-                  width: 96,
-                  height: 96,
+                  width: ringBoxSize,
+                  height: ringBoxSize,
                   child: Ring(
                     percent:
                         (100 *
@@ -426,13 +440,13 @@ class PlayerScoreCard extends StatelessWidget {
                           : AppTheme.accentEmerald,
                       backgroundColor: Colors.white.withValues(alpha: 0.08),
                     ),
-                    radius: 40,
-                    width: 8,
+                    radius: ringRadius,
+                    width: isTablet ? 10 : 8,
                     child: Center(
                       child: Text(
                         "$displayScore",
                         style: AppTheme.scoreDisplay(
-                          fontSize: 32,
+                          fontSize: scoreFontSize,
                           color: Colors.white,
                         ),
                         textAlign: TextAlign.center,
@@ -442,20 +456,33 @@ class PlayerScoreCard extends StatelessWidget {
                 ),
               ),
 
-            const SizedBox(height: 6),
+            SizedBox(height: isCompact ? 4 : 6),
             // Bottom Telemetry Metrics
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _buildMetricBadge(
-                  fallbackIcon: Icons.analytics_outlined,
-                  label: "3-Dart Avg",
-                  value: avgVal,
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: _buildMetricBadge(
+                      fallbackIcon: Icons.analytics_outlined,
+                      label: "3-Dart Avg",
+                      value: avgVal,
+                    ),
+                  ),
                 ),
-                _buildMetricBadge(
-                  fallbackIcon: Icons.adjust_rounded,
-                  label: "Checkout",
-                  value: checkoutVal,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: _buildMetricBadge(
+                      fallbackIcon: Icons.adjust_rounded,
+                      label: "Checkout",
+                      value: checkoutVal,
+                    ),
+                  ),
                 ),
               ],
             ),

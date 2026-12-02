@@ -31,6 +31,7 @@ class TurnDialogSelect extends StatefulWidget {
   final InOutType? outType;
   final InOutType? inType;
   final double? width;
+  final double? maxHeight;
   final GameLogicEngine? engine;
   final Mtch? match;
   final List<Score>? scoreBoard;
@@ -49,6 +50,7 @@ class TurnDialogSelect extends StatefulWidget {
     this.outType = InOutType.double,
     this.inType = InOutType.single,
     this.width,
+    this.maxHeight,
     this.engine,
     this.match,
     this.scoreBoard,
@@ -250,20 +252,31 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
   @override
   Widget build(BuildContext context) {
     final connected = _resolveIsConnected(context);
-    final isVisualizerActive = _isVisualizerActive(connected);
+    final isPortrait =
+        MediaQuery.of(context).orientation == Orientation.portrait;
+    final screenSize = MediaQuery.of(context).size;
+    final calcWidth =
+        widget.width ??
+        (isPortrait ? screenSize.width * 0.96 : screenSize.width * 0.48);
+    final availHeight =
+        widget.maxHeight ?? (screenSize.height * (isPortrait ? 0.56 : 0.86));
+    final isShortLandscape = !isPortrait && availHeight < 340.0;
+    final isVisualizerActive =
+        isShortLandscape && _showBoardVisualizer == null
+            ? false
+            : _isVisualizerActive(connected);
     final isBust = _isBust();
     final isCheckout = _isCheckout();
     final turnScore = _calculateTurnScore();
-    final isPortrait =
-        MediaQuery.of(context).orientation == Orientation.portrait;
-    final calcWidth =
-        widget.width ??
-        (isPortrait
-            ? MediaQuery.of(context).size.width * 0.96
-            : MediaQuery.of(context).size.width * 0.48);
-    final boardSize = min(calcWidth - 32.0, 240.0).clamp(180.0, 240.0);
+    final isTabletPane = calcWidth >= 460.0 && availHeight >= 480.0;
+    final maxBoardCap = isTabletPane ? 400.0 : 240.0;
+    final maxBoardFromHeight = max(120.0, availHeight - 196.0);
+    final boardSize = min(
+      calcWidth - 32.0,
+      min(maxBoardFromHeight, maxBoardCap),
+    ).clamp(120.0, maxBoardCap);
     final boardScale = 57800.0 / (boardSize * 0.95);
-    final boardContainerHeight = boardSize + 24.0;
+    final boardContainerHeight = boardSize + 20.0;
     final hintsList = widget.hints(widget.thrws);
     final throwScores = widget.engine != null
         ? widget.engine!.calculateThrowScores(
@@ -546,38 +559,47 @@ class _TurnDialogSelectState extends State<TurnDialogSelect> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                            ),
+                            onPressed: widget.thrws.isNotEmpty ? _onUndo : null,
+                            icon: const Icon(Icons.backspace_outlined, size: 15),
+                            label: const Text("Undo"),
                           ),
-                        ),
-                        onPressed: widget.thrws.isNotEmpty ? _onUndo : null,
-                        icon: const Icon(Icons.backspace_outlined, size: 15),
-                        label: const Text("Undo"),
-                      ),
-                      const SizedBox(width: 6),
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
+                          const SizedBox(width: 6),
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                            ),
+                            onPressed:
+                                widget.thrws.isNotEmpty ? _onClearAll : null,
+                            child: const Text("Clear"),
                           ),
-                        ),
-                        onPressed: widget.thrws.isNotEmpty ? _onClearAll : null,
-                        child: const Text("Clear"),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.cyanAccent,
                       foregroundColor: const Color(0xFF061018),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
+                        horizontal: 14,
                         vertical: 10,
                       ),
                     ),

@@ -29,39 +29,61 @@ class _NewGameCreatorState extends State<NewGameCreator> {
   @override
   Widget build(BuildContext context) {
     final canStart = engine != null && engine!.playerIds_.isNotEmpty;
+    final isNarrow = MediaQuery.sizeOf(context).width < 480;
 
     return DefaultTabController(
       length: 5,
       child: Scaffold(
-        floatingActionButton: FloatingActionButton.extended(
-          tooltip: canStart
-              ? "Ready to start match"
-              : "Select at least one player to begin",
-          onPressed: canStart
-              ? () {
-                  BlocProvider.of<ClassicalBloc>(
-                    context,
-                  ).add(NewGameStarted(engine!));
-                  Navigator.pushNamed(context, "/");
-                }
-              : null,
-          backgroundColor: canStart
-              ? AppTheme.primaryCyan
-              : Colors.white.withValues(alpha: 0.12),
-          foregroundColor: canStart ? const Color(0xFF061018) : Colors.white38,
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: Text(
-            canStart
-                ? "Start Match (${engine!.playerIds_.length})"
-                : "Select Players",
-            style: const TextStyle(fontWeight: FontWeight.w800),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Center(
+              heightFactor: 1.0,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    onPressed: canStart
+                        ? () {
+                            BlocProvider.of<ClassicalBloc>(
+                              context,
+                            ).add(NewGameStarted(engine!));
+                            Navigator.pushNamed(context, "/");
+                          }
+                        : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: canStart
+                          ? AppTheme.primaryCyan
+                          : Colors.white.withValues(alpha: 0.12),
+                      foregroundColor: canStart
+                          ? const Color(0xFF061018)
+                          : Colors.white38,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: Text(
+                      canStart
+                          ? "Start Match (${engine!.playerIds_.length})"
+                          : "Select Players",
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
         appBar: AppBar(
           title: const Text('New Match Setup'),
-          bottom: const TabBar(
-            isScrollable: false,
-            tabs: [
+          bottom: TabBar(
+            isScrollable: isNarrow,
+            tabAlignment: isNarrow ? TabAlignment.start : TabAlignment.fill,
+            tabs: const [
               Tab(icon: Icon(Icons.radar_rounded, size: 20), text: "X01"),
               Tab(
                 icon: Icon(Icons.call_split_rounded, size: 20),

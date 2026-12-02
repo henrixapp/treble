@@ -153,100 +153,60 @@ class MainPage extends StatelessWidget {
         final isMatchActive = state is ClassicalInProgress;
 
         return Scaffold(
-          floatingActionButtonLocation: ExpandableFab.location,
-          floatingActionButton: ExpandableFab(
-            backgroundColor: AppTheme.primaryCyan,
-            foregroundColor: const Color(0xFF061018),
-            closeButtonStyle: const ExpandableFabCloseButtonStyle(
-              backgroundColor: AppTheme.surfaceElevated,
-              foregroundColor: Colors.white,
-            ),
-            children: <Widget>[
-              FloatingActionButton.small(
-                heroTag: "btn1",
-                tooltip: "New Match",
-                backgroundColor: AppTheme.primaryCyan,
-                foregroundColor: const Color(0xFF061018),
-                child: const Icon(Icons.add_rounded),
-                onPressed: () {
-                  Navigator.pushNamed(context, '/newGame');
-                },
-              ),
-              FloatingActionButton.small(
-                heroTag: "btn_remote",
-                tooltip: "Remote Matches",
-                backgroundColor: AppTheme.surfaceElevated,
-                foregroundColor: Colors.white,
-                child: const Icon(Icons.public_rounded),
-                onPressed: () {
-                  Navigator.pushNamed(context, '/remoteLobby');
-                },
-              ),
-              FloatingActionButton.small(
-                heroTag: "btn2",
-                tooltip: "Players",
-                backgroundColor: AppTheme.surfaceElevated,
-                foregroundColor: Colors.white,
-                child: const Icon(Icons.group_rounded),
-                onPressed: () {
-                  Navigator.pushNamed(context, '/playerManagement');
-                },
-              ),
-              FloatingActionButton.small(
-                heroTag: "btn2a",
-                tooltip: "Board Calibration",
-                backgroundColor: AppTheme.surfaceElevated,
-                foregroundColor: Colors.white,
-                child: const Icon(Icons.tune_rounded),
-                onPressed: () {
-                  Navigator.pushNamed(context, '/boardManagement');
-                },
-              ),
-              if (isMatchActive)
-                FloatingActionButton.small(
-                  heroTag: "btn3",
-                  tooltip: "End Match",
-                  backgroundColor: AppTheme.accentCoral.withValues(alpha: 0.2),
-                  foregroundColor: AppTheme.accentCoral,
-                  child: const Icon(Icons.stop_circle_outlined),
-                  onPressed: () async {
-                    await showDialog<void>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (BuildContext context) {
-                        return AlertDialog(
-                          title: const Text('End current match?'),
-                          content: const Text(
-                            'Ending this match early will discard uncompleted leg progress. This action cannot be undone.',
-                          ),
-                          actions: <Widget>[
-                            TextButton(
-                              child: const Text('Cancel'),
-                              onPressed: () {
-                                Navigator.pop(context);
-                              },
-                            ),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.accentCoral,
-                                foregroundColor: Colors.white,
-                              ),
-                              child: const Text('End Match'),
-                              onPressed: () {
-                                BlocProvider.of<ClassicalBloc>(
-                                  context,
-                                ).add(GameAborted());
-                                Navigator.pop(context);
-                              },
-                            ),
-                          ],
-                        );
+          floatingActionButtonLocation:
+              isMatchActive ? null : ExpandableFab.location,
+          floatingActionButton: isMatchActive
+              ? null
+              : ExpandableFab(
+                  backgroundColor: AppTheme.primaryCyan,
+                  foregroundColor: const Color(0xFF061018),
+                  closeButtonStyle: const ExpandableFabCloseButtonStyle(
+                    backgroundColor: AppTheme.surfaceElevated,
+                    foregroundColor: Colors.white,
+                  ),
+                  children: <Widget>[
+                    FloatingActionButton.small(
+                      heroTag: "btn1",
+                      tooltip: "New Match",
+                      backgroundColor: AppTheme.primaryCyan,
+                      foregroundColor: const Color(0xFF061018),
+                      child: const Icon(Icons.add_rounded),
+                      onPressed: () {
+                        Navigator.pushNamed(context, '/newGame');
                       },
-                    );
-                  },
+                    ),
+                    FloatingActionButton.small(
+                      heroTag: "btn_remote",
+                      tooltip: "Remote Matches",
+                      backgroundColor: AppTheme.surfaceElevated,
+                      foregroundColor: Colors.white,
+                      child: const Icon(Icons.public_rounded),
+                      onPressed: () {
+                        Navigator.pushNamed(context, '/remoteLobby');
+                      },
+                    ),
+                    FloatingActionButton.small(
+                      heroTag: "btn2",
+                      tooltip: "Players",
+                      backgroundColor: AppTheme.surfaceElevated,
+                      foregroundColor: Colors.white,
+                      child: const Icon(Icons.group_rounded),
+                      onPressed: () {
+                        Navigator.pushNamed(context, '/playerManagement');
+                      },
+                    ),
+                    FloatingActionButton.small(
+                      heroTag: "btn2a",
+                      tooltip: "Board Calibration",
+                      backgroundColor: AppTheme.surfaceElevated,
+                      foregroundColor: Colors.white,
+                      child: const Icon(Icons.tune_rounded),
+                      onPressed: () {
+                        Navigator.pushNamed(context, '/boardManagement');
+                      },
+                    ),
+                  ],
                 ),
-            ],
-          ),
           appBar: AppBar(
             title: Row(
               mainAxisSize: MainAxisSize.min,
@@ -276,20 +236,72 @@ class MainPage extends StatelessWidget {
                   onSelected: (String i) async {
                     if (i == 'Sync') {
                       BlocProvider.of<ClassicalBloc>(context).add(SyncAll());
-                    }
-                    if (i == 'Connect') {
+                    } else if (i == 'Connect') {
                       BlocProvider.of<DartboardBloc>(
                         context,
                       ).add(const TriggerAutoReconnect());
+                    } else if (i == 'Board Calibration') {
+                      Navigator.pushNamed(context, '/boardManagement');
+                    } else if (i == 'Players') {
+                      Navigator.pushNamed(context, '/playerManagement');
+                    } else if (i == 'End Match') {
+                      await showDialog<void>(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (BuildContext dialogContext) {
+                          return AlertDialog(
+                            title: const Text('End current match?'),
+                            content: const Text(
+                              'Ending this match early will discard uncompleted leg progress. This action cannot be undone.',
+                            ),
+                            actions: <Widget>[
+                              TextButton(
+                                child: const Text('Cancel'),
+                                onPressed: () => Navigator.pop(dialogContext),
+                              ),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.accentCoral,
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: const Text('End Match'),
+                                onPressed: () {
+                                  BlocProvider.of<ClassicalBloc>(
+                                    context,
+                                  ).add(GameAborted());
+                                  Navigator.pop(dialogContext);
+                                },
+                              ),
+                            ],
+                          );
+                        },
+                      );
                     }
                   },
                   itemBuilder: (BuildContext context) {
-                    return {'Sync', 'Connect'}.map((String choice) {
-                      return PopupMenuItem<String>(
-                        value: choice,
-                        child: Text(choice),
-                      );
-                    }).toList();
+                    return const [
+                      PopupMenuItem<String>(value: 'Sync', child: Text('Sync')),
+                      PopupMenuItem<String>(
+                        value: 'Connect',
+                        child: Text('Connect'),
+                      ),
+                      PopupMenuDivider(),
+                      PopupMenuItem<String>(
+                        value: 'Board Calibration',
+                        child: Text('Board Calibration'),
+                      ),
+                      PopupMenuItem<String>(
+                        value: 'Players',
+                        child: Text('Players'),
+                      ),
+                      PopupMenuItem<String>(
+                        value: 'End Match',
+                        child: Text(
+                          'End Match',
+                          style: TextStyle(color: AppTheme.accentCoral),
+                        ),
+                      ),
+                    ];
                   },
                 ),
             ],
@@ -428,83 +440,102 @@ class _HomePageState extends State<HomePage> {
                   ? (state.engine as ClassicalGameEngine).engineSettings.inType
                   : InOutType.single;
 
-              return OrientationBuilder(
-                builder: (context, orientation) {
-                  return Flex(
-                    direction: orientation == Orientation.portrait
-                        ? Axis.vertical
-                        : Axis.horizontal,
-                    children: [
-                      Expanded(
-                        child: Center(
-                          child: SingleChildScrollView(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                PlayerScoreCard(
-                                  sb.firstWhere(
-                                    (element) => element.playerId == currPlayer,
-                                  ),
-                                  state.scoreBoard,
-                                  state.engine!.player(currPlayer),
-                                  true,
-                                  state.engine!,
-                                  state.mtch_!,
-                                  pendingThrws: state.syncScores ?? [],
-                                ),
-                                SingleChildScrollView(
-                                  controller: _scrollController,
-                                  scrollDirection: Axis.horizontal,
-                                  child: Flex(
-                                    direction: Axis.horizontal,
-                                    children: sb.map((score) {
-                                      return PlayerScoreMiniCard(
-                                        score,
+              return SafeArea(
+                top: false,
+                child: OrientationBuilder(
+                  builder: (context, orientation) {
+                    return LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isPortrait = orientation == Orientation.portrait;
+                        return Flex(
+                          direction:
+                              isPortrait ? Axis.vertical : Axis.horizontal,
+                          children: [
+                            Expanded(
+                              child: Center(
+                                child: SingleChildScrollView(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      PlayerScoreCard(
+                                        sb.firstWhere(
+                                          (element) =>
+                                              element.playerId == currPlayer,
+                                        ),
                                         state.scoreBoard,
-                                        state.engine!.player(score.playerId),
-                                        score.playerId == currPlayer,
+                                        state.engine!.player(currPlayer),
+                                        true,
                                         state.engine!,
                                         state.mtch_!,
-                                      );
-                                    }).toList(),
+                                        pendingThrws: state.syncScores ?? [],
+                                      ),
+                                      SingleChildScrollView(
+                                        controller: _scrollController,
+                                        scrollDirection: Axis.horizontal,
+                                        child: Flex(
+                                          direction: Axis.horizontal,
+                                          children: sb.map((score) {
+                                            return PlayerScoreMiniCard(
+                                              score,
+                                              state.scoreBoard,
+                                              state.engine!.player(
+                                                score.playerId,
+                                              ),
+                                              score.playerId == currPlayer,
+                                              state.engine!,
+                                              state.mtch_!,
+                                            );
+                                          }).toList(),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
-                      ),
-                      TurnDialogSelect(
-                        isConnected: state.connected,
-                        engine: state.engine,
-                        match: state.mtch_,
-                        scoreBoard: state.scoreBoard,
-                        turnSelect: (List<Thrw> thrws) {
-                          _classicalBloc.add(ScoreCommited(thrws));
-                        },
-                        syncThrws: (List<Thrw> thrws) {
-                          _classicalBloc.add(ScoreSync(thrws));
-                        },
-                        selectAlternative: (t) {
-                          _classicalBloc.add(SelectedScoreAlternative(t));
-                        },
-                        hints: (e) =>
-                            state.engine?.hints(
-                              state.mtch_!,
-                              state.scoreBoard,
-                              e,
-                            ) ??
-                            ["", "", ""],
-                        thrws: state.syncScores ?? [],
-                        alternatives: state.alternatives ?? [],
-                        remainingScore: remainingScore,
-                        inType: inType,
-                        outType: outType,
-                      ),
-                    ],
-                  );
-                },
+                            TurnDialogSelect(
+                              width: isPortrait
+                                  ? constraints.maxWidth * 0.96
+                                  : constraints.maxWidth * 0.48,
+                              maxHeight: isPortrait
+                                  ? constraints.maxHeight * 0.56
+                                  : constraints.maxHeight,
+                              isConnected: state.connected,
+                              engine: state.engine,
+                              match: state.mtch_,
+                              scoreBoard: state.scoreBoard,
+                              turnSelect: (List<Thrw> thrws) {
+                                _classicalBloc.add(ScoreCommited(thrws));
+                              },
+                              syncThrws: (List<Thrw> thrws) {
+                                _classicalBloc.add(ScoreSync(thrws));
+                              },
+                              selectAlternative: (t) {
+                                _classicalBloc.add(
+                                  SelectedScoreAlternative(t),
+                                );
+                              },
+                              hints: (e) =>
+                                  state.engine?.hints(
+                                    state.mtch_!,
+                                    state.scoreBoard,
+                                    e,
+                                  ) ??
+                                  ["", "", ""],
+                              thrws: state.syncScores ?? [],
+                              alternatives: state.alternatives ?? [],
+                              remainingScore: remainingScore,
+                              inType: inType,
+                              outType: outType,
+                            ),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                ),
               );
             }
             return const Center(child: Text("Ready for next throw"));

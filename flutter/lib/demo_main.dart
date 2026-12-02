@@ -1,0 +1,345 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:drift/drift.dart' as drift;
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:treble/bloc/classical_bloc.dart';
+import 'package:treble/bloc/dartboard/dartboard_bloc.dart';
+import 'package:treble/bloc/dartboard/dartboard_state.dart';
+import 'package:treble/bloc/players_bloc.dart';
+import 'package:treble/bloc/players_stat_bloc.dart';
+import 'package:treble/components/animated_morph_background.dart';
+import 'package:treble/data/repositories/dartboard_repository.dart';
+import 'package:treble/engines/game_logic_engine.dart';
+import 'package:treble/generated/service.pb.dart';
+import 'package:treble/main.dart';
+import 'package:treble/model/db.dart';
+import 'package:treble/pages/new_game_creator.dart';
+import 'package:treble/pages/player_statistics.dart';
+import 'package:treble/repository.dart';
+import 'package:treble/theme/app_theme.dart';
+
+class FakeClassicalBloc extends Cubit<ClassicalState> implements ClassicalBloc {
+  FakeClassicalBloc(super.initialState);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class FakeDartboardBloc extends Cubit<DartboardState> implements DartboardBloc {
+  FakeDartboardBloc(super.initialState);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class FakePlayersBloc extends Cubit<PlayersState> implements PlayersBloc {
+  FakePlayersBloc(super.initialState);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class FakePlayersStatBloc extends Cubit<PlayersStat>
+    implements PlayersStatBloc {
+  FakePlayersStatBloc(super.initialState);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final alex = Player(
+    id: const drift.Value(1),
+    displayName: 'Alex',
+    avatarLink: 'start',
+  )..stats = 'Average: 74.8 | Checkout: 38.5%';
+
+  final sam = Player(
+    id: const drift.Value(2),
+    displayName: 'Sam',
+    avatarLink: 'start',
+  )..stats = 'Average: 68.2 | Checkout: 31.0%';
+
+  final engine = ClassicalGameEngine(
+    ClassicalGameEngineSettings(
+      legStart: 501,
+      neededLegsToWin: 3,
+      bgType: BeginnerType.next,
+      inType: InOutType.single,
+      outType: InOutType.double,
+      startPlayer: BeginnerType.next,
+    ),
+    [1, 2],
+    [alex, sam],
+  );
+
+  final legAlex = Leg(
+    id: const drift.Value(1),
+    gameId: const drift.Value(1),
+    turns: [
+      Turn(
+        id: const drift.Value(1),
+        legId: const drift.Value(1),
+        thrws: [
+          Thrw(
+            id: const drift.Value(1),
+            section: 20,
+            multiplicity: Multiplicity.TREBLE,
+            xCoord: const drift.Value(0.0),
+            yCoord: const drift.Value(-103.0),
+          ),
+          Thrw(
+            id: const drift.Value(2),
+            section: 20,
+            multiplicity: Multiplicity.SINGLE,
+            xCoord: const drift.Value(4.0),
+            yCoord: const drift.Value(-125.0),
+          ),
+          Thrw(
+            id: const drift.Value(3),
+            section: 20,
+            multiplicity: Multiplicity.TREBLE,
+            xCoord: const drift.Value(-3.0),
+            yCoord: const drift.Value(-101.0),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  final legSam = Leg(
+    id: const drift.Value(2),
+    gameId: const drift.Value(2),
+    turns: [
+      Turn(
+        id: const drift.Value(2),
+        legId: const drift.Value(2),
+        thrws: [
+          Thrw(
+            id: const drift.Value(4),
+            section: 20,
+            multiplicity: Multiplicity.SINGLE,
+          ),
+          Thrw(
+            id: const drift.Value(5),
+            section: 5,
+            multiplicity: Multiplicity.SINGLE,
+          ),
+          Thrw(
+            id: const drift.Value(6),
+            section: 20,
+            multiplicity: Multiplicity.TREBLE,
+          ),
+        ],
+      ),
+    ],
+  );
+
+  final gameAlex = Game(
+    id: const drift.Value(1),
+    playerId: const drift.Value(1),
+    mtchId: const drift.Value(1),
+    legs: [legAlex],
+  );
+
+  final gameSam = Game(
+    id: const drift.Value(2),
+    playerId: const drift.Value(2),
+    mtchId: const drift.Value(1),
+    legs: [legSam],
+  );
+
+  final mtch = Mtch(
+    id: const drift.Value(1),
+    turn: const drift.Value(0),
+    gameMode: 0,
+    gameType: 0,
+    date: drift.Value(DateTime(2026, 12, 2, 20, 15)),
+    games: [gameAlex, gameSam],
+  );
+
+  final scoreBoard = [
+    Score(1, 141, {'average': 81.4, 'last_turn': 140, 'darts': 9}, 1),
+    Score(2, 214, {'average': 68.2, 'last_turn': 85, 'darts': 9}, 0),
+  ];
+
+  // T20 + T19 = 117, leaving 24 (D12 checkout!)
+  final syncThrws = <Thrw>[
+    Thrw(
+      id: const drift.Value(101),
+      section: 20,
+      multiplicity: Multiplicity.TREBLE,
+      xCoord: const drift.Value(1.5),
+      yCoord: const drift.Value(-102.0),
+    ),
+    Thrw(
+      id: const drift.Value(102),
+      section: 19,
+      multiplicity: Multiplicity.TREBLE,
+      xCoord: const drift.Value(-31.0),
+      yCoord: const drift.Value(96.0),
+    ),
+  ];
+
+  final now = DateTime(2026, 12, 2, 20, 0);
+  final matchStats = List<DMatchStatistic>.generate(8, (i) {
+    return DMatchStatistic(
+      id: i + 1,
+      playerId: 1,
+      matchId: i + 1,
+      gameType: 0,
+      date: now.subtract(Duration(days: (7 - i) * 3)),
+      average: 66.5 + i * 1.8 + (i.isEven ? 1.2 : -0.5),
+      firstNineAverage: 72.0 + i * 1.6,
+      checkoutPercentage: 28.0 + i * 1.5,
+      plus60: 7 + i,
+      plus80: 4 + i,
+      plus100: 4 + i,
+      plus120: 2 + (i % 3),
+      plus140: 2 + (i % 3),
+      plus180: i % 2,
+      legStart: 501,
+      inType: 0,
+      outType: 1,
+      extraStats: '{}',
+      modeConfig: '{}',
+    );
+  });
+
+  final throwStats = <ThrwStats>[
+    ThrwStats(148, Thrw(id: const drift.Value(1), multiplicity: Multiplicity.TREBLE, section: 20)),
+    ThrwStats(312, Thrw(id: const drift.Value(2), multiplicity: Multiplicity.SINGLE, section: 20)),
+    ThrwStats(64, Thrw(id: const drift.Value(3), multiplicity: Multiplicity.TREBLE, section: 19)),
+    ThrwStats(130, Thrw(id: const drift.Value(4), multiplicity: Multiplicity.SINGLE, section: 19)),
+    ThrwStats(28, Thrw(id: const drift.Value(5), multiplicity: Multiplicity.DOUBLE, section: 20)),
+    ThrwStats(34, Thrw(id: const drift.Value(6), multiplicity: Multiplicity.DOUBLE, section: 16)),
+    ThrwStats(82, Thrw(id: const drift.Value(7), multiplicity: Multiplicity.SINGLE, section: 5)),
+    ThrwStats(76, Thrw(id: const drift.Value(8), multiplicity: Multiplicity.SINGLE, section: 1)),
+    ThrwStats(14, Thrw(id: const drift.Value(9), multiplicity: Multiplicity.DOUBLE, section: 25)),
+    ThrwStats(29, Thrw(id: const drift.Value(10), multiplicity: Multiplicity.SINGLE, section: 25)),
+  ];
+
+  runApp(
+    MultiBlocProvider(
+      providers: [
+        BlocProvider<ClassicalBloc>(
+          create: (_) => FakeClassicalBloc(
+            ClassicalInProgress(
+              engine,
+              true,
+              const [],
+              scoreBoard,
+              mtch_: mtch,
+              syncScores: syncThrws,
+            ),
+          ),
+        ),
+        BlocProvider<DartboardBloc>(
+          create: (_) => FakeDartboardBloc(
+            DartboardStatusState(
+              status: SystemStatus(state: SystemStatus_State.IDLE),
+              connectionState: BoardConnectionState.connected,
+            ),
+          ),
+        ),
+        BlocProvider<PlayersBloc>(
+          create: (_) => FakePlayersBloc(PlayersLoaded([alex, sam])),
+        ),
+        BlocProvider<PlayersStatBloc>(
+          create: (_) => FakePlayersStatBloc(
+            PlayersStatisticsState(alex, throwStats, const [], matchStats),
+          ),
+        ),
+      ],
+      child: _DemoApp(alex: alex),
+    ),
+  );
+}
+
+class _DemoApp extends StatefulWidget {
+  final Player alex;
+  const _DemoApp({required this.alex});
+  @override
+  State<_DemoApp> createState() => _DemoAppState();
+}
+
+class _DemoAppState extends State<_DemoApp> {
+  int _idx = 0;
+  final GlobalKey _boundaryKey = GlobalKey();
+  static const _names = [
+    'flutter-live-match.png',
+    'flutter-new-game.png',
+    'flutter-player-stats.png',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _captureNext();
+  }
+
+  Future<void> _captureNext() async {
+    await Future.delayed(const Duration(milliseconds: 900));
+    if (!mounted) return;
+    final boundary =
+        _boundaryKey.currentContext?.findRenderObject()
+            as RenderRepaintBoundary?;
+    if (boundary != null) {
+      final image = await boundary.toImage(pixelRatio: 1.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData != null) {
+        final outPath = '${Directory.systemTemp.path}/${_names[_idx]}';
+        await File(outPath).writeAsBytes(byteData.buffer.asUint8List());
+        // ignore: avoid_print
+        print('SCREENSHOT_SAVED:$outPath');
+      }
+    }
+    if (_idx + 1 < _names.length) {
+      setState(() {
+        _idx++;
+      });
+      unawaited(_captureNext());
+    } else {
+      exit(0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screens = [
+      MainPage(),
+      NewGameCreator(),
+      PlayerStatistics(player: widget.alex),
+    ];
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.darkTheme,
+      home: OverflowBox(
+        maxWidth: 1920,
+        maxHeight: 1080,
+        child: SizedBox(
+          width: 1920,
+          height: 1080,
+          child: RepaintBoundary(
+            key: _boundaryKey,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: AnimatedMorphBackground(
+                child: MediaQuery(
+                  data: const MediaQueryData(
+                    size: Size(1920, 1080),
+                    devicePixelRatio: 1.0,
+                    padding: EdgeInsets.only(top: 20, bottom: 16),
+                  ),
+                  child: screens[_idx],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
