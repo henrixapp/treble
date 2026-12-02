@@ -31,15 +31,17 @@ class BoardConfigLoading extends DartboardState {
 
 class BoardConfigLoaded extends DartboardState {
   final BoardConfig config;
+  final List<CameraInfo> cameras;
 
   const BoardConfigLoaded({
     required this.config,
+    this.cameras = const [],
     super.systemStatus,
     super.connectionState = BoardConnectionState.connected,
   });
 
   @override
-  List<Object?> get props => [config, systemStatus, connectionState];
+  List<Object?> get props => [config, cameras, systemStatus, connectionState];
 }
 
 class DartBoardError extends DartboardState {

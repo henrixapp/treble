@@ -262,6 +262,27 @@ class DartboardRepository {
     }
   }
 
+  Future<CameraConfig> autoDetectCorners(String camId) async {
+    _checkClient();
+    try {
+      final request = CameraImageRequest()..camId = camId;
+      return await _client!.autoDetectCorners(request);
+    } on GrpcError catch (e) {
+      throw _handleGrpcError(e);
+    }
+  }
+
+  Future<CalibrationWireframe> getCalibrationWireframe(
+    CameraConfig config,
+  ) async {
+    _checkClient();
+    try {
+      return await _client!.getCalibrationWireframe(config);
+    } on GrpcError catch (e) {
+      throw _handleGrpcError(e);
+    }
+  }
+
   /// Best-effort submission of human-verified Turn Feedback to the board server.
   Future<ConfigStatus?> submitTurnFeedback(List<ThrowOutcome> outcomes) async {
     if (_client == null || outcomes.isEmpty) return null;

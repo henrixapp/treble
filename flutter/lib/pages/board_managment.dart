@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/dartboard/dartboard_bloc.dart';
@@ -7,10 +6,11 @@ import '../bloc/dartboard/dartboard_state.dart';
 import '../components/domain_port_input.dart';
 import '../components/glass_container.dart';
 import '../components/image_labeler.dart';
+import '../generated/service.pb.dart';
 import '../theme/app_theme.dart';
 
 class BoardManagment extends StatefulWidget {
-  const BoardManagment({Key? key}) : super(key: key);
+  const BoardManagment({super.key});
 
   @override
   State<StatefulWidget> createState() {
@@ -19,10 +19,59 @@ class BoardManagment extends StatefulWidget {
 }
 
 class _BoardManagementState extends State<BoardManagment> {
+  List<_MergedCamera> _mergeCameras(
+    BoardConfig config,
+    List<CameraInfo> cameras,
+  ) {
+    final configById = <String, CameraConfig>{
+      for (final c in config.cameraConfigs) c.camId: c,
+    };
+    final seen = <String>{};
+    final merged = <_MergedCamera>[];
+
+    for (final info in cameras) {
+      seen.add(info.camId);
+      merged.add(
+        _MergedCamera(
+          camId: info.camId,
+          devPath: info.devPath,
+          config: configById[info.camId] ?? (CameraConfig()..camId = info.camId),
+        ),
+      );
+    }
+
+    for (final cfg in config.cameraConfigs) {
+      if (seen.add(cfg.camId)) {
+        merged.add(
+          _MergedCamera(
+            camId: cfg.camId,
+            devPath: '',
+            config: cfg,
+          ),
+        );
+      }
+    }
+
+    return merged;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Board Cameras & Calibration")),
+      appBar: AppBar(
+        title: const Text("Board Cameras & Calibration"),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh Cameras & Config',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: () {
+              BlocProvider.of<DartboardBloc>(
+                context,
+              ).add(const LoadBoardConfig());
+            },
+          ),
+        ],
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
@@ -33,8 +82,12 @@ class _BoardManagementState extends State<BoardManagment> {
                 final config = state is BoardConfigLoaded
                     ? state.config
                     : (state as DartboardStatusState).config!;
+                final cameras = state is BoardConfigLoaded
+                    ? state.cameras
+                    : const <CameraInfo>[];
+                final mergedCameras = _mergeCameras(config, cameras);
 
-                if (config.cameraConfigs.isEmpty) {
+                if (mergedCameras.isEmpty) {
                   return Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24.0),
@@ -52,7 +105,7 @@ class _BoardManagementState extends State<BoardManagment> {
                             ),
                             const SizedBox(height: 12),
                             const Text(
-                              "No cameras reported in board config",
+                              "No cameras reported by board server",
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 16,
@@ -79,9 +132,10 @@ class _BoardManagementState extends State<BoardManagment> {
 
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
-                  itemCount: config.cameraConfigs.length,
+                  itemCount: mergedCameras.length,
                   itemBuilder: (context, index) {
-                    final camConfig = config.cameraConfigs[index];
+                    final cam = mergedCameras[index];
+                    final camConfig = cam.config;
                     return GlassContainer(
                       margin: const EdgeInsets.only(bottom: 12),
                       padding: const EdgeInsets.all(16),
@@ -112,13 +166,23 @@ class _BoardManagementState extends State<BoardManagment> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  "Camera Sensor ${camConfig.camId}",
+                                  "Camera Sensor ${cam.camId}",
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w700,
                                     color: Colors.white,
                                   ),
                                 ),
+                                if (cam.devPath.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    cam.devPath,
+                                    style: AppTheme.monoMetric(
+                                      fontSize: 11,
+                                      color: Colors.white38,
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(height: 4),
                                 Text(
                                   "${camConfig.corners.length} calibration anchors configured",
@@ -137,9 +201,13 @@ class _BoardManagementState extends State<BoardManagment> {
                             ),
                             label: const Text("Calibrate"),
                             onPressed: () {
-                              BlocProvider.of<DartboardBloc>(
-                                context,
-                              ).add(LoadCameraPicture(camConfig));
+                              Navigator.of(context).push(
+                                MaterialPageRoute<bool>(
+                                  builder: (_) => ClickableLabeler(
+                                    cameraConfig: camConfig,
+                                  ),
+                                ),
+                              );
                             },
                           ),
                         ],
@@ -209,13 +277,6 @@ class _BoardManagementState extends State<BoardManagment> {
                 );
               }
 
-              if (state is CameraImageLoaded) {
-                return ClickableLabeler(
-                  Uint8List.fromList(state.image.image.data),
-                  state.cameraConfig,
-                );
-              }
-
               return const Center(child: CircularProgressIndicator());
             },
           ),
@@ -223,4 +284,16 @@ class _BoardManagementState extends State<BoardManagment> {
       ),
     );
   }
+}
+
+class _MergedCamera {
+  final String camId;
+  final String devPath;
+  final CameraConfig config;
+
+  const _MergedCamera({
+    required this.camId,
+    required this.devPath,
+    required this.config,
+  });
 }

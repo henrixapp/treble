@@ -10,6 +10,7 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
   StreamSubscription<SystemStatus>? _statusSub;
   StreamSubscription<BoardConnectionState>? _connSub;
   BoardConfig? _cachedConfig;
+  List<CameraInfo> _cachedCameras = const [];
 
   DartboardBloc(this.repository)
       : super(
@@ -40,6 +41,16 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
     }
   }
 
+  Future<List<CameraInfo>> _fetchCamerasBestEffort() async {
+    try {
+      final res = await repository.listCameras();
+      _cachedCameras = res.cameras;
+      return res.cameras;
+    } catch (_) {
+      return _cachedCameras;
+    }
+  }
+
   Future<void> _onLoadBoardConfig(
     LoadBoardConfig event,
     Emitter<DartboardState> emit,
@@ -50,9 +61,11 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
     ));
     try {
       final config = await repository.getBoardConfig();
+      final cameras = await _fetchCamerasBestEffort();
       _cachedConfig = config;
       emit(BoardConfigLoaded(
         config: config,
+        cameras: cameras,
         systemStatus: repository.lastStatus ?? state.systemStatus,
         connectionState: repository.connectionState,
       ));
@@ -76,9 +89,11 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
     try {
       await repository.connect(event.domain, event.port);
       final config = await repository.getBoardConfig();
+      final cameras = await _fetchCamerasBestEffort();
       _cachedConfig = config;
       emit(BoardConfigLoaded(
         config: config,
+        cameras: cameras,
         systemStatus: repository.lastStatus,
         connectionState: BoardConnectionState.connected,
       ));
@@ -103,9 +118,11 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
     if (success) {
       try {
         final config = await repository.getBoardConfig();
+        final cameras = await _fetchCamerasBestEffort();
         _cachedConfig = config;
         emit(BoardConfigLoaded(
           config: config,
+          cameras: cameras,
           systemStatus: repository.lastStatus,
           connectionState: BoardConnectionState.connected,
         ));
@@ -151,9 +168,11 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
       );
       if (status.status == StatusType.SUCCESS) {
         final config = await repository.getBoardConfig();
+        final cameras = await _fetchCamerasBestEffort();
         _cachedConfig = config;
         emit(BoardConfigLoaded(
           config: config,
+          cameras: cameras,
           systemStatus: state.systemStatus,
           connectionState: state.connectionState,
         ));
@@ -195,8 +214,10 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
     Emitter<DartboardState> emit,
   ) {
     if (state is BoardConfigLoaded) {
+      final loaded = state as BoardConfigLoaded;
       emit(BoardConfigLoaded(
-        config: (state as BoardConfigLoaded).config,
+        config: loaded.config,
+        cameras: loaded.cameras,
         systemStatus: event.status,
         connectionState: BoardConnectionState.connected,
       ));
@@ -217,6 +238,7 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
       if (_cachedConfig != null) {
         emit(BoardConfigLoaded(
           config: _cachedConfig!,
+          cameras: _cachedCameras,
           systemStatus: state.systemStatus,
           connectionState: event.connectionState,
         ));
