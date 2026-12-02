@@ -76,8 +76,8 @@ const FederatedLoginRequest_Provider$json = {
 
 /// Descriptor for `FederatedLoginRequest`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List federatedLoginRequestDescriptor = $convert.base64Decode(
-    'ChVGZWRlcmF0ZWRMb2dpblJlcXVlc3QSVAoIcHJvdmlkZXIYASABKA4yOC5hcHAuaGVucml4Lm'
-    'RhcnRvbi5yZW1vdGUuRmVkZXJhdGVkTG9naW5SZXF1ZXN0LlByb3ZpZGVyUghwcm92aWRlchIZ'
+    'ChVGZWRlcmF0ZWRMb2dpblJlcXVlc3QSVAoIcHJvdmlkZXIYASABKA4yOC5hcHAuaGVucml4Ln'
+    'RyZWJsZS5yZW1vdGUuRmVkZXJhdGVkTG9naW5SZXF1ZXN0LlByb3ZpZGVyUghwcm92aWRlchIZ'
     'CghpZF90b2tlbhgCIAEoCVIHaWRUb2tlbhIhCgxkaXNwbGF5X25hbWUYAyABKAlSC2Rpc3BsYX'
     'lOYW1lIi0KCFByb3ZpZGVyEgoKBkdPT0dMRRAAEgkKBUFQUExFEAESCgoGQ1VTVE9NEAI=');
 
@@ -100,7 +100,7 @@ const AuthResponse$json = {
 /// Descriptor for `AuthResponse`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List authResponseDescriptor = $convert.base64Decode(
     'CgxBdXRoUmVzcG9uc2USFAoFdG9rZW4YASABKAlSBXRva2VuEkEKB3Byb2ZpbGUYAiABKAsyJy'
-    '5hcHAuaGVucml4LmRhcnRvbi5yZW1vdGUuUGxheWVyUHJvZmlsZVIHcHJvZmlsZQ==');
+    '5hcHAuaGVucml4LnRyZWJsZS5yZW1vdGUuUGxheWVyUHJvZmlsZVIHcHJvZmlsZQ==');
 
 @$core.Deprecated('Use playerProfileDescriptor instead')
 const PlayerProfile$json = {
@@ -176,8 +176,8 @@ const CreateLobbyRequest$json = {
 
 /// Descriptor for `CreateLobbyRequest`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List createLobbyRequestDescriptor = $convert.base64Decode(
-    'ChJDcmVhdGVMb2JieVJlcXVlc3QSPAoGY29uZmlnGAEgASgLMiQuYXBwLmhlbnJpeC5kYXJ0b2'
-    '4ucmVtb3RlLkdhbWVDb25maWdSBmNvbmZpZw==');
+    'ChJDcmVhdGVMb2JieVJlcXVlc3QSPAoGY29uZmlnGAEgASgLMiQuYXBwLmhlbnJpeC50cmVibG'
+    'UucmVtb3RlLkdhbWVDb25maWdSBmNvbmZpZw==');
 
 @$core.Deprecated('Use joinLobbyRequestDescriptor instead')
 const JoinLobbyRequest$json = {
@@ -238,8 +238,8 @@ const LobbyState$json = {
 /// Descriptor for `LobbyState`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List lobbyStateDescriptor = $convert.base64Decode(
     'CgpMb2JieVN0YXRlEh0KCm1hdGNoX2NvZGUYASABKAlSCW1hdGNoQ29kZRI8CgZjb25maWcYAi'
-    'ABKAsyJC5hcHAuaGVucml4LmRhcnRvbi5yZW1vdGUuR2FtZUNvbmZpZ1IGY29uZmlnEk4KDHBh'
-    'cnRpY2lwYW50cxgDIAMoCzIqLmFwcC5oZW5yaXguZGFydG9uLnJlbW90ZS5Mb2JieVBhcnRpY2'
+    'ABKAsyJC5hcHAuaGVucml4LnRyZWJsZS5yZW1vdGUuR2FtZUNvbmZpZ1IGY29uZmlnEk4KDHBh'
+    'cnRpY2lwYW50cxgDIAMoCzIqLmFwcC5oZW5yaXgudHJlYmxlLnJlbW90ZS5Mb2JieVBhcnRpY2'
     'lwYW50UgxwYXJ0aWNpcGFudHMSIQoMZ2FtZV9zdGFydGVkGAQgASgIUgtnYW1lU3RhcnRlZBIZ'
     'CghtYXRjaF9pZBgFIAEoCVIHbWF0Y2hJZBIbCglpc19jbG9zZWQYBiABKAhSCGlzQ2xvc2Vk');
 
@@ -285,7 +285,7 @@ const TurnCommit$json = {
 /// Descriptor for `TurnCommit`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List turnCommitDescriptor = $convert.base64Decode(
     'CgpUdXJuQ29tbWl0Eh0KCnR1cm5faW5kZXgYASABKAVSCXR1cm5JbmRleBIbCglwbGF5ZXJfaW'
-    'QYAiABKAlSCHBsYXllcklkEjsKBnRocm93cxgDIAMoCzIjLmFwcC5oZW5yaXguZGFydG9uLnJl'
+    'QYAiABKAlSCHBsYXllcklkEjsKBnRocm93cxgDIAMoCzIjLmFwcC5oZW5yaXgudHJlYmxlLnJl'
     'bW90ZS5EYXJ0VGhyb3dSBnRocm93cxIdCgpzdGF0ZV9oYXNoGAQgASgJUglzdGF0ZUhhc2gSGw'
     'oJbGVnX2luZGV4GAUgASgFUghsZWdJbmRleA==');
 
@@ -312,7 +312,7 @@ const TurnBroadcast$json = {
 /// Descriptor for `TurnBroadcast`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List turnBroadcastDescriptor = $convert.base64Decode(
     'Cg1UdXJuQnJvYWRjYXN0Eh0KCnR1cm5faW5kZXgYASABKAVSCXR1cm5JbmRleBIbCglwbGF5ZX'
-    'JfaWQYAiABKAlSCHBsYXllcklkEjsKBnRocm93cxgDIAMoCzIjLmFwcC5oZW5yaXguZGFydG9u'
+    'JfaWQYAiABKAlSCHBsYXllcklkEjsKBnRocm93cxgDIAMoCzIjLmFwcC5oZW5yaXgudHJlYmxl'
     'LnJlbW90ZS5EYXJ0VGhyb3dSBnRocm93cxIdCgpzdGF0ZV9oYXNoGAQgASgJUglzdGF0ZUhhc2'
     'gSGwoJbGVnX2luZGV4GAUgASgFUghsZWdJbmRleBIhCgx0aW1lc3RhbXBfbXMYBiABKANSC3Rp'
     'bWVzdGFtcE1z');
@@ -401,7 +401,7 @@ const FinishMatchRequest$json = {
 /// Descriptor for `FinishMatchRequest`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List finishMatchRequestDescriptor = $convert.base64Decode(
     'ChJGaW5pc2hNYXRjaFJlcXVlc3QSKAoQd2lubmVyX3BsYXllcl9pZBgBIAEoCVIOd2lubmVyUG'
-    'xheWVySWQSTQoMcGxheWVyX3N0YXRzGAIgAygLMiouYXBwLmhlbnJpeC5kYXJ0b24ucmVtb3Rl'
+    'xheWVySWQSTQoMcGxheWVyX3N0YXRzGAIgAygLMiouYXBwLmhlbnJpeC50cmVibGUucmVtb3Rl'
     'LlBsYXllck1hdGNoU3RhdHNSC3BsYXllclN0YXRzEiwKEm1hdGNoX3N1bW1hcnlfanNvbhgDIA'
     'EoCVIQbWF0Y2hTdW1tYXJ5SnNvbg==');
 
@@ -424,7 +424,7 @@ const MatchFinishedEvent$json = {
 /// Descriptor for `MatchFinishedEvent`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List matchFinishedEventDescriptor = $convert.base64Decode(
     'ChJNYXRjaEZpbmlzaGVkRXZlbnQSKAoQd2lubmVyX3BsYXllcl9pZBgBIAEoCVIOd2lubmVyUG'
-    'xheWVySWQSTQoMcGxheWVyX3N0YXRzGAIgAygLMiouYXBwLmhlbnJpeC5kYXJ0b24ucmVtb3Rl'
+    'xheWVySWQSTQoMcGxheWVyX3N0YXRzGAIgAygLMiouYXBwLmhlbnJpeC50cmVibGUucmVtb3Rl'
     'LlBsYXllck1hdGNoU3RhdHNSC3BsYXllclN0YXRz');
 
 @$core.Deprecated('Use replayTurnsResponseDescriptor instead')
@@ -453,9 +453,9 @@ const ReplayTurnsResponse$json = {
 
 /// Descriptor for `ReplayTurnsResponse`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List replayTurnsResponseDescriptor = $convert.base64Decode(
-    'ChNSZXBsYXlUdXJuc1Jlc3BvbnNlEjwKBmNvbmZpZxgBIAEoCzIkLmFwcC5oZW5yaXguZGFydG'
-    '9uLnJlbW90ZS5HYW1lQ29uZmlnUgZjb25maWcSPQoFdHVybnMYAiADKAsyJy5hcHAuaGVucml4'
-    'LmRhcnRvbi5yZW1vdGUuVHVybkJyb2FkY2FzdFIFdHVybnMSHQoKcGxheWVyX2lkcxgDIAMoCV'
+    'ChNSZXBsYXlUdXJuc1Jlc3BvbnNlEjwKBmNvbmZpZxgBIAEoCzIkLmFwcC5oZW5yaXgudHJlYm'
+    'xlLnJlbW90ZS5HYW1lQ29uZmlnUgZjb25maWcSPQoFdHVybnMYAiADKAsyJy5hcHAuaGVucml4'
+    'LnRyZWJsZS5yZW1vdGUuVHVybkJyb2FkY2FzdFIFdHVybnMSHQoKcGxheWVyX2lkcxgDIAMoCV'
     'IJcGxheWVySWRz');
 
 @$core.Deprecated('Use webRtcSignalDescriptor instead')
@@ -581,14 +581,14 @@ const ClientMatchEvent$json = {
 final $typed_data.Uint8List clientMatchEventDescriptor = $convert.base64Decode(
     'ChBDbGllbnRNYXRjaEV2ZW50EhkKCG1hdGNoX2lkGAEgASgJUgdtYXRjaElkEh8KCmpvaW5fdG'
     '9rZW4YAiABKAlIAFIJam9pblRva2VuEkYKC3N0YWdlX3Rocm93GAMgASgLMiMuYXBwLmhlbnJp'
-    'eC5kYXJ0b24ucmVtb3RlLkRhcnRUaHJvd0gAUgpzdGFnZVRocm93Eh8KCmNsZWFyX3Nsb3QYBC'
-    'ABKAVIAFIJY2xlYXJTbG90EkcKC2NvbW1pdF90dXJuGAUgASgLMiQuYXBwLmhlbnJpeC5kYXJ0'
-    'b24ucmVtb3RlLlR1cm5Db21taXRIAFIKY29tbWl0VHVybhJdChFyZWNvdmVyeV9zbmFwc2hvdB'
-    'gGIAEoCzIuLmFwcC5oZW5yaXguZGFydG9uLnJlbW90ZS5Ib3N0UmVjb3ZlcnlTbmFwc2hvdEgA'
-    'UhByZWNvdmVyeVNuYXBzaG90ElEKDGZpbmlzaF9tYXRjaBgHIAEoCzIsLmFwcC5oZW5yaXguZG'
-    'FydG9uLnJlbW90ZS5GaW5pc2hNYXRjaFJlcXVlc3RIAFILZmluaXNoTWF0Y2gSTQoNd2VicnRj'
-    'X3NpZ25hbBgIIAEoCzImLmFwcC5oZW5yaXguZGFydG9uLnJlbW90ZS5XZWJSdGNTaWduYWxIAF'
-    'IMd2VicnRjU2lnbmFsEkIKCGhpdF96b29tGAkgASgLMiUuYXBwLmhlbnJpeC5kYXJ0b24ucmVt'
+    'eC50cmVibGUucmVtb3RlLkRhcnRUaHJvd0gAUgpzdGFnZVRocm93Eh8KCmNsZWFyX3Nsb3QYBC'
+    'ABKAVIAFIJY2xlYXJTbG90EkcKC2NvbW1pdF90dXJuGAUgASgLMiQuYXBwLmhlbnJpeC50cmVi'
+    'bGUucmVtb3RlLlR1cm5Db21taXRIAFIKY29tbWl0VHVybhJdChFyZWNvdmVyeV9zbmFwc2hvdB'
+    'gGIAEoCzIuLmFwcC5oZW5yaXgudHJlYmxlLnJlbW90ZS5Ib3N0UmVjb3ZlcnlTbmFwc2hvdEgA'
+    'UhByZWNvdmVyeVNuYXBzaG90ElEKDGZpbmlzaF9tYXRjaBgHIAEoCzIsLmFwcC5oZW5yaXgudH'
+    'JlYmxlLnJlbW90ZS5GaW5pc2hNYXRjaFJlcXVlc3RIAFILZmluaXNoTWF0Y2gSTQoNd2VicnRj'
+    'X3NpZ25hbBgIIAEoCzImLmFwcC5oZW5yaXgudHJlYmxlLnJlbW90ZS5XZWJSdGNTaWduYWxIAF'
+    'IMd2VicnRjU2lnbmFsEkIKCGhpdF96b29tGAkgASgLMiUuYXBwLmhlbnJpeC50cmVibGUucmVt'
     'b3RlLkhpdFpvb21EYXRhSABSB2hpdFpvb20SLAoRcGluZ190aW1lc3RhbXBfbXMYCiABKANIAF'
     'IPcGluZ1RpbWVzdGFtcE1zQgcKBWV2ZW50');
 
@@ -700,17 +700,17 @@ const ServerMatchEvent$json = {
 
 /// Descriptor for `ServerMatchEvent`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List serverMatchEventDescriptor = $convert.base64Decode(
-    'ChBTZXJ2ZXJNYXRjaEV2ZW50ElIKDHJlcGxheV90dXJucxgBIAEoCzItLmFwcC5oZW5yaXguZG'
-    'FydG9uLnJlbW90ZS5SZXBsYXlUdXJuc1Jlc3BvbnNlSABSC3JlcGxheVR1cm5zEkgKDHRocm93'
-    'X3N0YWdlZBgCIAEoCzIjLmFwcC5oZW5yaXguZGFydG9uLnJlbW90ZS5EYXJ0VGhyb3dIAFILdG'
+    'ChBTZXJ2ZXJNYXRjaEV2ZW50ElIKDHJlcGxheV90dXJucxgBIAEoCzItLmFwcC5oZW5yaXgudH'
+    'JlYmxlLnJlbW90ZS5SZXBsYXlUdXJuc1Jlc3BvbnNlSABSC3JlcGxheVR1cm5zEkgKDHRocm93'
+    'X3N0YWdlZBgCIAEoCzIjLmFwcC5oZW5yaXgudHJlYmxlLnJlbW90ZS5EYXJ0VGhyb3dIAFILdG'
     'hyb3dTdGFnZWQSIwoMc2xvdF9jbGVhcmVkGAMgASgFSABSC3Nsb3RDbGVhcmVkElAKDnR1cm5f'
-    'Y29tbWl0dGVkGAQgASgLMicuYXBwLmhlbnJpeC5kYXJ0b24ucmVtb3RlLlR1cm5Ccm9hZGNhc3'
+    'Y29tbWl0dGVkGAQgASgLMicuYXBwLmhlbnJpeC50cmVibGUucmVtb3RlLlR1cm5Ccm9hZGNhc3'
     'RIAFINdHVybkNvbW1pdHRlZBJdChFyZWNvdmVyeV9zbmFwc2hvdBgFIAEoCzIuLmFwcC5oZW5y'
-    'aXguZGFydG9uLnJlbW90ZS5Ib3N0UmVjb3ZlcnlTbmFwc2hvdEgAUhByZWNvdmVyeVNuYXBzaG'
-    '90ElUKDm1hdGNoX2ZpbmlzaGVkGAYgASgLMiwuYXBwLmhlbnJpeC5kYXJ0b24ucmVtb3RlLk1h'
+    'aXgudHJlYmxlLnJlbW90ZS5Ib3N0UmVjb3ZlcnlTbmFwc2hvdEgAUhByZWNvdmVyeVNuYXBzaG'
+    '90ElUKDm1hdGNoX2ZpbmlzaGVkGAYgASgLMiwuYXBwLmhlbnJpeC50cmVibGUucmVtb3RlLk1h'
     'dGNoRmluaXNoZWRFdmVudEgAUg1tYXRjaEZpbmlzaGVkEk0KDXdlYnJ0Y19zaWduYWwYByABKA'
-    'syJi5hcHAuaGVucml4LmRhcnRvbi5yZW1vdGUuV2ViUnRjU2lnbmFsSABSDHdlYnJ0Y1NpZ25h'
-    'bBJCCghoaXRfem9vbRgIIAEoCzIlLmFwcC5oZW5yaXguZGFydG9uLnJlbW90ZS5IaXRab29tRG'
+    'syJi5hcHAuaGVucml4LnRyZWJsZS5yZW1vdGUuV2ViUnRjU2lnbmFsSABSDHdlYnJ0Y1NpZ25h'
+    'bBJCCghoaXRfem9vbRgIIAEoCzIlLmFwcC5oZW5yaXgudHJlYmxlLnJlbW90ZS5IaXRab29tRG'
     'F0YUgAUgdoaXRab29tEjEKE3BsYXllcl9kaXNjb25uZWN0ZWQYCSABKAlIAFIScGxheWVyRGlz'
     'Y29ubmVjdGVkEi8KEnBsYXllcl9yZWNvbm5lY3RlZBgKIAEoCUgAUhFwbGF5ZXJSZWNvbm5lY3'
     'RlZBIsChFwb25nX3RpbWVzdGFtcF9tcxgLIAEoA0gAUg9wb25nVGltZXN0YW1wTXMSJQoNZXJy'

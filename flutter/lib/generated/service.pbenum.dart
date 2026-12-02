@@ -137,6 +137,47 @@ class StatusType extends $pb.ProtobufEnum {
   const StatusType._(super.value, super.name);
 }
 
+class DatasetFilter extends $pb.ProtobufEnum {
+  static const DatasetFilter UNVERIFIED_MISMATCHES =
+      DatasetFilter._(0, _omitEnumNames ? '' : 'UNVERIFIED_MISMATCHES');
+  static const DatasetFilter ALL_MISMATCHES =
+      DatasetFilter._(1, _omitEnumNames ? '' : 'ALL_MISMATCHES');
+  static const DatasetFilter ALL_SAMPLES =
+      DatasetFilter._(2, _omitEnumNames ? '' : 'ALL_SAMPLES');
+
+  static const $core.List<DatasetFilter> values = <DatasetFilter>[
+    UNVERIFIED_MISMATCHES,
+    ALL_MISMATCHES,
+    ALL_SAMPLES,
+  ];
+
+  static final $core.List<DatasetFilter?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static DatasetFilter? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DatasetFilter._(super.value, super.name);
+}
+
+class DatasetFrameType extends $pb.ProtobufEnum {
+  static const DatasetFrameType DATASET_FRAME_CURRENT =
+      DatasetFrameType._(0, _omitEnumNames ? '' : 'DATASET_FRAME_CURRENT');
+  static const DatasetFrameType DATASET_FRAME_BEFORE =
+      DatasetFrameType._(1, _omitEnumNames ? '' : 'DATASET_FRAME_BEFORE');
+
+  static const $core.List<DatasetFrameType> values = <DatasetFrameType>[
+    DATASET_FRAME_CURRENT,
+    DATASET_FRAME_BEFORE,
+  ];
+
+  static final $core.List<DatasetFrameType?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 1);
+  static DatasetFrameType? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DatasetFrameType._(super.value, super.name);
+}
+
 class SystemStatus_State extends $pb.ProtobufEnum {
   static const SystemStatus_State UNINITIALIZED =
       SystemStatus_State._(0, _omitEnumNames ? '' : 'UNINITIALIZED');

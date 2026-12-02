@@ -2278,6 +2278,928 @@ class CalibrationWireframe extends $pb.GeneratedMessage {
   void clearErrorMessage() => $_clearField(6);
 }
 
+class DatasetLabel extends $pb.GeneratedMessage {
+  factory DatasetLabel({
+    $core.String? status,
+    Multiplicity? multiplicity,
+    Field? section,
+    Coordinate? coords,
+    $core.bool? verified,
+    $core.String? notes,
+    $core.String? feedbackSource,
+  }) {
+    final result = DatasetLabel._();
+    if (status != null) result.status = status;
+    if (multiplicity != null) result.multiplicity = multiplicity;
+    if (section != null) result.section = section;
+    if (coords != null) result.coords = coords;
+    if (verified != null) result.verified = verified;
+    if (notes != null) result.notes = notes;
+    if (feedbackSource != null) result.feedbackSource = feedbackSource;
+    return result;
+  }
+
+  DatasetLabel._();
+
+  factory DatasetLabel.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DatasetLabel()..mergeFromBuffer(data, registry);
+  factory DatasetLabel.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DatasetLabel()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DatasetLabel',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: DatasetLabel.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'status')
+    ..aE<Multiplicity>(2, _omitFieldNames ? '' : 'multiplicity',
+        enumValues: Multiplicity.values)
+    ..aE<Field>(3, _omitFieldNames ? '' : 'section', enumValues: Field.values)
+    ..aOM<Coordinate>(4, _omitFieldNames ? '' : 'coords',
+        subBuilder: Coordinate.$_createMessage)
+    ..aOB(5, _omitFieldNames ? '' : 'verified')
+    ..aOS(6, _omitFieldNames ? '' : 'notes')
+    ..aOS(7, _omitFieldNames ? '' : 'feedbackSource')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DatasetLabel clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DatasetLabel copyWith(void Function(DatasetLabel) updates) =>
+      super.copyWith((message) => updates(message as DatasetLabel))
+          as DatasetLabel;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DatasetLabel() / DatasetLabel.new instead')
+  static DatasetLabel create() => DatasetLabel._();
+  static $pb.GeneratedMessage $_createMessage() => DatasetLabel._();
+  @$core.override
+  DatasetLabel createEmptyInstance() => DatasetLabel._();
+  @$core.pragma('dart2js:noInline')
+  static DatasetLabel getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DatasetLabel>(
+          DatasetLabel.$_createMessage);
+  static DatasetLabel? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get status => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set status($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStatus() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStatus() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  Multiplicity get multiplicity => $_getN(1);
+  @$pb.TagNumber(2)
+  set multiplicity(Multiplicity value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMultiplicity() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMultiplicity() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  Field get section => $_getN(2);
+  @$pb.TagNumber(3)
+  set section(Field value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSection() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSection() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  Coordinate get coords => $_getN(3);
+  @$pb.TagNumber(4)
+  set coords(Coordinate value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasCoords() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearCoords() => $_clearField(4);
+  @$pb.TagNumber(4)
+  Coordinate ensureCoords() => $_ensure(3);
+
+  @$pb.TagNumber(5)
+  $core.bool get verified => $_getBF(4);
+  @$pb.TagNumber(5)
+  set verified($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasVerified() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearVerified() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get notes => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set notes($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasNotes() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearNotes() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get feedbackSource => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set feedbackSource($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasFeedbackSource() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearFeedbackSource() => $_clearField(7);
+}
+
+class DatasetSampleSummary extends $pb.GeneratedMessage {
+  factory DatasetSampleSummary({
+    $core.String? eventId,
+    $fixnum.Int64? timestampMs,
+    DatasetLabel? storedLabel,
+    DatasetLabel? rerunPrediction,
+    $core.bool? isMismatch,
+    $core.String? rerunStageName,
+    $core.Iterable<$core.String>? camIds,
+    $core.bool? hasRerun,
+  }) {
+    final result = DatasetSampleSummary._();
+    if (eventId != null) result.eventId = eventId;
+    if (timestampMs != null) result.timestampMs = timestampMs;
+    if (storedLabel != null) result.storedLabel = storedLabel;
+    if (rerunPrediction != null) result.rerunPrediction = rerunPrediction;
+    if (isMismatch != null) result.isMismatch = isMismatch;
+    if (rerunStageName != null) result.rerunStageName = rerunStageName;
+    if (camIds != null) result.camIds.addAll(camIds);
+    if (hasRerun != null) result.hasRerun = hasRerun;
+    return result;
+  }
+
+  DatasetSampleSummary._();
+
+  factory DatasetSampleSummary.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DatasetSampleSummary()..mergeFromBuffer(data, registry);
+  factory DatasetSampleSummary.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DatasetSampleSummary()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DatasetSampleSummary',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: DatasetSampleSummary.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'eventId')
+    ..aInt64(2, _omitFieldNames ? '' : 'timestampMs')
+    ..aOM<DatasetLabel>(3, _omitFieldNames ? '' : 'storedLabel',
+        subBuilder: DatasetLabel.$_createMessage)
+    ..aOM<DatasetLabel>(4, _omitFieldNames ? '' : 'rerunPrediction',
+        subBuilder: DatasetLabel.$_createMessage)
+    ..aOB(5, _omitFieldNames ? '' : 'isMismatch')
+    ..aOS(6, _omitFieldNames ? '' : 'rerunStageName')
+    ..pPS(7, _omitFieldNames ? '' : 'camIds')
+    ..aOB(8, _omitFieldNames ? '' : 'hasRerun')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DatasetSampleSummary clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DatasetSampleSummary copyWith(void Function(DatasetSampleSummary) updates) =>
+      super.copyWith((message) => updates(message as DatasetSampleSummary))
+          as DatasetSampleSummary;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DatasetSampleSummary() / DatasetSampleSummary.new instead')
+  static DatasetSampleSummary create() => DatasetSampleSummary._();
+  static $pb.GeneratedMessage $_createMessage() => DatasetSampleSummary._();
+  @$core.override
+  DatasetSampleSummary createEmptyInstance() => DatasetSampleSummary._();
+  @$core.pragma('dart2js:noInline')
+  static DatasetSampleSummary getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DatasetSampleSummary>(
+          DatasetSampleSummary.$_createMessage);
+  static DatasetSampleSummary? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get eventId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set eventId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEventId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEventId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get timestampMs => $_getI64(1);
+  @$pb.TagNumber(2)
+  set timestampMs($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTimestampMs() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTimestampMs() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  DatasetLabel get storedLabel => $_getN(2);
+  @$pb.TagNumber(3)
+  set storedLabel(DatasetLabel value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasStoredLabel() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearStoredLabel() => $_clearField(3);
+  @$pb.TagNumber(3)
+  DatasetLabel ensureStoredLabel() => $_ensure(2);
+
+  @$pb.TagNumber(4)
+  DatasetLabel get rerunPrediction => $_getN(3);
+  @$pb.TagNumber(4)
+  set rerunPrediction(DatasetLabel value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRerunPrediction() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRerunPrediction() => $_clearField(4);
+  @$pb.TagNumber(4)
+  DatasetLabel ensureRerunPrediction() => $_ensure(3);
+
+  @$pb.TagNumber(5)
+  $core.bool get isMismatch => $_getBF(4);
+  @$pb.TagNumber(5)
+  set isMismatch($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasIsMismatch() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearIsMismatch() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get rerunStageName => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set rerunStageName($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasRerunStageName() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearRerunStageName() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $pb.PbList<$core.String> get camIds => $_getList(6);
+
+  @$pb.TagNumber(8)
+  $core.bool get hasRerun => $_getBF(7);
+  @$pb.TagNumber(8)
+  set hasRerun($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasHasRerun() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearHasRerun() => $_clearField(8);
+}
+
+class ListDatasetSamplesRequest extends $pb.GeneratedMessage {
+  factory ListDatasetSamplesRequest({
+    DatasetFilter? filter,
+  }) {
+    final result = ListDatasetSamplesRequest._();
+    if (filter != null) result.filter = filter;
+    return result;
+  }
+
+  ListDatasetSamplesRequest._();
+
+  factory ListDatasetSamplesRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListDatasetSamplesRequest()..mergeFromBuffer(data, registry);
+  factory ListDatasetSamplesRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListDatasetSamplesRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListDatasetSamplesRequest',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: ListDatasetSamplesRequest.$_createMessage)
+    ..aE<DatasetFilter>(1, _omitFieldNames ? '' : 'filter',
+        enumValues: DatasetFilter.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListDatasetSamplesRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListDatasetSamplesRequest copyWith(
+          void Function(ListDatasetSamplesRequest) updates) =>
+      super.copyWith((message) => updates(message as ListDatasetSamplesRequest))
+          as ListDatasetSamplesRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ListDatasetSamplesRequest() / ListDatasetSamplesRequest.new instead')
+  static ListDatasetSamplesRequest create() => ListDatasetSamplesRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ListDatasetSamplesRequest._();
+  @$core.override
+  ListDatasetSamplesRequest createEmptyInstance() =>
+      ListDatasetSamplesRequest._();
+  @$core.pragma('dart2js:noInline')
+  static ListDatasetSamplesRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ListDatasetSamplesRequest>(
+          ListDatasetSamplesRequest.$_createMessage);
+  static ListDatasetSamplesRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  DatasetFilter get filter => $_getN(0);
+  @$pb.TagNumber(1)
+  set filter(DatasetFilter value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFilter() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFilter() => $_clearField(1);
+}
+
+class ListDatasetSamplesResponse extends $pb.GeneratedMessage {
+  factory ListDatasetSamplesResponse({
+    $core.Iterable<DatasetSampleSummary>? samples,
+    $core.int? totalSamples,
+    $core.int? totalMismatches,
+    $core.int? unverifiedMismatches,
+  }) {
+    final result = ListDatasetSamplesResponse._();
+    if (samples != null) result.samples.addAll(samples);
+    if (totalSamples != null) result.totalSamples = totalSamples;
+    if (totalMismatches != null) result.totalMismatches = totalMismatches;
+    if (unverifiedMismatches != null)
+      result.unverifiedMismatches = unverifiedMismatches;
+    return result;
+  }
+
+  ListDatasetSamplesResponse._();
+
+  factory ListDatasetSamplesResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListDatasetSamplesResponse()..mergeFromBuffer(data, registry);
+  factory ListDatasetSamplesResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListDatasetSamplesResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListDatasetSamplesResponse',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: ListDatasetSamplesResponse.$_createMessage)
+    ..pPM<DatasetSampleSummary>(1, _omitFieldNames ? '' : 'samples',
+        subBuilder: DatasetSampleSummary.$_createMessage)
+    ..aI(2, _omitFieldNames ? '' : 'totalSamples')
+    ..aI(3, _omitFieldNames ? '' : 'totalMismatches')
+    ..aI(4, _omitFieldNames ? '' : 'unverifiedMismatches')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListDatasetSamplesResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListDatasetSamplesResponse copyWith(
+          void Function(ListDatasetSamplesResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as ListDatasetSamplesResponse))
+          as ListDatasetSamplesResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ListDatasetSamplesResponse() / ListDatasetSamplesResponse.new instead')
+  static ListDatasetSamplesResponse create() => ListDatasetSamplesResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ListDatasetSamplesResponse._();
+  @$core.override
+  ListDatasetSamplesResponse createEmptyInstance() =>
+      ListDatasetSamplesResponse._();
+  @$core.pragma('dart2js:noInline')
+  static ListDatasetSamplesResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ListDatasetSamplesResponse>(
+          ListDatasetSamplesResponse.$_createMessage);
+  static ListDatasetSamplesResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<DatasetSampleSummary> get samples => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $core.int get totalSamples => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set totalSamples($core.int value) => $_setSignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTotalSamples() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTotalSamples() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get totalMismatches => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set totalMismatches($core.int value) => $_setSignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTotalMismatches() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTotalMismatches() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get unverifiedMismatches => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set unverifiedMismatches($core.int value) => $_setSignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasUnverifiedMismatches() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearUnverifiedMismatches() => $_clearField(4);
+}
+
+class GetDatasetSampleRequest extends $pb.GeneratedMessage {
+  factory GetDatasetSampleRequest({
+    $core.String? eventId,
+    $core.bool? includeImages,
+  }) {
+    final result = GetDatasetSampleRequest._();
+    if (eventId != null) result.eventId = eventId;
+    if (includeImages != null) result.includeImages = includeImages;
+    return result;
+  }
+
+  GetDatasetSampleRequest._();
+
+  factory GetDatasetSampleRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetDatasetSampleRequest()..mergeFromBuffer(data, registry);
+  factory GetDatasetSampleRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetDatasetSampleRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetDatasetSampleRequest',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: GetDatasetSampleRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'eventId')
+    ..aOB(2, _omitFieldNames ? '' : 'includeImages')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetDatasetSampleRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetDatasetSampleRequest copyWith(
+          void Function(GetDatasetSampleRequest) updates) =>
+      super.copyWith((message) => updates(message as GetDatasetSampleRequest))
+          as GetDatasetSampleRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetDatasetSampleRequest() / GetDatasetSampleRequest.new instead')
+  static GetDatasetSampleRequest create() => GetDatasetSampleRequest._();
+  static $pb.GeneratedMessage $_createMessage() => GetDatasetSampleRequest._();
+  @$core.override
+  GetDatasetSampleRequest createEmptyInstance() => GetDatasetSampleRequest._();
+  @$core.pragma('dart2js:noInline')
+  static GetDatasetSampleRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetDatasetSampleRequest>(
+          GetDatasetSampleRequest.$_createMessage);
+  static GetDatasetSampleRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get eventId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set eventId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEventId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEventId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get includeImages => $_getBF(1);
+  @$pb.TagNumber(2)
+  set includeImages($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasIncludeImages() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearIncludeImages() => $_clearField(2);
+}
+
+class RerunDatasetSampleRequest extends $pb.GeneratedMessage {
+  factory RerunDatasetSampleRequest({
+    $core.String? eventId,
+  }) {
+    final result = RerunDatasetSampleRequest._();
+    if (eventId != null) result.eventId = eventId;
+    return result;
+  }
+
+  RerunDatasetSampleRequest._();
+
+  factory RerunDatasetSampleRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RerunDatasetSampleRequest()..mergeFromBuffer(data, registry);
+  factory RerunDatasetSampleRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RerunDatasetSampleRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RerunDatasetSampleRequest',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: RerunDatasetSampleRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'eventId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RerunDatasetSampleRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RerunDatasetSampleRequest copyWith(
+          void Function(RerunDatasetSampleRequest) updates) =>
+      super.copyWith((message) => updates(message as RerunDatasetSampleRequest))
+          as RerunDatasetSampleRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use RerunDatasetSampleRequest() / RerunDatasetSampleRequest.new instead')
+  static RerunDatasetSampleRequest create() => RerunDatasetSampleRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      RerunDatasetSampleRequest._();
+  @$core.override
+  RerunDatasetSampleRequest createEmptyInstance() =>
+      RerunDatasetSampleRequest._();
+  @$core.pragma('dart2js:noInline')
+  static RerunDatasetSampleRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RerunDatasetSampleRequest>(
+          RerunDatasetSampleRequest.$_createMessage);
+  static RerunDatasetSampleRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get eventId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set eventId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEventId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEventId() => $_clearField(1);
+}
+
+class GetDatasetSampleImageRequest extends $pb.GeneratedMessage {
+  factory GetDatasetSampleImageRequest({
+    $core.String? eventId,
+    $core.String? camId,
+    DatasetFrameType? frameType,
+  }) {
+    final result = GetDatasetSampleImageRequest._();
+    if (eventId != null) result.eventId = eventId;
+    if (camId != null) result.camId = camId;
+    if (frameType != null) result.frameType = frameType;
+    return result;
+  }
+
+  GetDatasetSampleImageRequest._();
+
+  factory GetDatasetSampleImageRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetDatasetSampleImageRequest()..mergeFromBuffer(data, registry);
+  factory GetDatasetSampleImageRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetDatasetSampleImageRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetDatasetSampleImageRequest',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: GetDatasetSampleImageRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'eventId')
+    ..aOS(2, _omitFieldNames ? '' : 'camId')
+    ..aE<DatasetFrameType>(3, _omitFieldNames ? '' : 'frameType',
+        enumValues: DatasetFrameType.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetDatasetSampleImageRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetDatasetSampleImageRequest copyWith(
+          void Function(GetDatasetSampleImageRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as GetDatasetSampleImageRequest))
+          as GetDatasetSampleImageRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetDatasetSampleImageRequest() / GetDatasetSampleImageRequest.new instead')
+  static GetDatasetSampleImageRequest create() =>
+      GetDatasetSampleImageRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      GetDatasetSampleImageRequest._();
+  @$core.override
+  GetDatasetSampleImageRequest createEmptyInstance() =>
+      GetDatasetSampleImageRequest._();
+  @$core.pragma('dart2js:noInline')
+  static GetDatasetSampleImageRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetDatasetSampleImageRequest>(
+          GetDatasetSampleImageRequest.$_createMessage);
+  static GetDatasetSampleImageRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get eventId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set eventId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEventId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEventId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get camId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set camId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCamId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCamId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  DatasetFrameType get frameType => $_getN(2);
+  @$pb.TagNumber(3)
+  set frameType(DatasetFrameType value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasFrameType() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearFrameType() => $_clearField(3);
+}
+
+class DatasetCameraFrame extends $pb.GeneratedMessage {
+  factory DatasetCameraFrame({
+    $core.String? camId,
+    Picture? beforeImage,
+    Picture? currentImage,
+  }) {
+    final result = DatasetCameraFrame._();
+    if (camId != null) result.camId = camId;
+    if (beforeImage != null) result.beforeImage = beforeImage;
+    if (currentImage != null) result.currentImage = currentImage;
+    return result;
+  }
+
+  DatasetCameraFrame._();
+
+  factory DatasetCameraFrame.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DatasetCameraFrame()..mergeFromBuffer(data, registry);
+  factory DatasetCameraFrame.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DatasetCameraFrame()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DatasetCameraFrame',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: DatasetCameraFrame.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'camId')
+    ..aOM<Picture>(2, _omitFieldNames ? '' : 'beforeImage',
+        subBuilder: Picture.$_createMessage)
+    ..aOM<Picture>(3, _omitFieldNames ? '' : 'currentImage',
+        subBuilder: Picture.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DatasetCameraFrame clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DatasetCameraFrame copyWith(void Function(DatasetCameraFrame) updates) =>
+      super.copyWith((message) => updates(message as DatasetCameraFrame))
+          as DatasetCameraFrame;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DatasetCameraFrame() / DatasetCameraFrame.new instead')
+  static DatasetCameraFrame create() => DatasetCameraFrame._();
+  static $pb.GeneratedMessage $_createMessage() => DatasetCameraFrame._();
+  @$core.override
+  DatasetCameraFrame createEmptyInstance() => DatasetCameraFrame._();
+  @$core.pragma('dart2js:noInline')
+  static DatasetCameraFrame getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DatasetCameraFrame>(
+          DatasetCameraFrame.$_createMessage);
+  static DatasetCameraFrame? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get camId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set camId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCamId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCamId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  Picture get beforeImage => $_getN(1);
+  @$pb.TagNumber(2)
+  set beforeImage(Picture value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasBeforeImage() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearBeforeImage() => $_clearField(2);
+  @$pb.TagNumber(2)
+  Picture ensureBeforeImage() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  Picture get currentImage => $_getN(2);
+  @$pb.TagNumber(3)
+  set currentImage(Picture value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasCurrentImage() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearCurrentImage() => $_clearField(3);
+  @$pb.TagNumber(3)
+  Picture ensureCurrentImage() => $_ensure(2);
+}
+
+class GetDatasetSampleResponse extends $pb.GeneratedMessage {
+  factory GetDatasetSampleResponse({
+    DatasetSampleSummary? summary,
+    CvDebugEvent? recordedEvent,
+    $core.Iterable<DatasetCameraFrame>? cameraFrames,
+  }) {
+    final result = GetDatasetSampleResponse._();
+    if (summary != null) result.summary = summary;
+    if (recordedEvent != null) result.recordedEvent = recordedEvent;
+    if (cameraFrames != null) result.cameraFrames.addAll(cameraFrames);
+    return result;
+  }
+
+  GetDatasetSampleResponse._();
+
+  factory GetDatasetSampleResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetDatasetSampleResponse()..mergeFromBuffer(data, registry);
+  factory GetDatasetSampleResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetDatasetSampleResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetDatasetSampleResponse',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: GetDatasetSampleResponse.$_createMessage)
+    ..aOM<DatasetSampleSummary>(1, _omitFieldNames ? '' : 'summary',
+        subBuilder: DatasetSampleSummary.$_createMessage)
+    ..aOM<CvDebugEvent>(2, _omitFieldNames ? '' : 'recordedEvent',
+        subBuilder: CvDebugEvent.$_createMessage)
+    ..pPM<DatasetCameraFrame>(3, _omitFieldNames ? '' : 'cameraFrames',
+        subBuilder: DatasetCameraFrame.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetDatasetSampleResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetDatasetSampleResponse copyWith(
+          void Function(GetDatasetSampleResponse) updates) =>
+      super.copyWith((message) => updates(message as GetDatasetSampleResponse))
+          as GetDatasetSampleResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetDatasetSampleResponse() / GetDatasetSampleResponse.new instead')
+  static GetDatasetSampleResponse create() => GetDatasetSampleResponse._();
+  static $pb.GeneratedMessage $_createMessage() => GetDatasetSampleResponse._();
+  @$core.override
+  GetDatasetSampleResponse createEmptyInstance() =>
+      GetDatasetSampleResponse._();
+  @$core.pragma('dart2js:noInline')
+  static GetDatasetSampleResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetDatasetSampleResponse>(
+          GetDatasetSampleResponse.$_createMessage);
+  static GetDatasetSampleResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  DatasetSampleSummary get summary => $_getN(0);
+  @$pb.TagNumber(1)
+  set summary(DatasetSampleSummary value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSummary() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSummary() => $_clearField(1);
+  @$pb.TagNumber(1)
+  DatasetSampleSummary ensureSummary() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  CvDebugEvent get recordedEvent => $_getN(1);
+  @$pb.TagNumber(2)
+  set recordedEvent(CvDebugEvent value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRecordedEvent() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRecordedEvent() => $_clearField(2);
+  @$pb.TagNumber(2)
+  CvDebugEvent ensureRecordedEvent() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<DatasetCameraFrame> get cameraFrames => $_getList(2);
+}
+
+class VerifyDatasetSampleRequest extends $pb.GeneratedMessage {
+  factory VerifyDatasetSampleRequest({
+    $core.String? eventId,
+    $core.bool? deleteSample,
+    DatasetLabel? updatedLabel,
+  }) {
+    final result = VerifyDatasetSampleRequest._();
+    if (eventId != null) result.eventId = eventId;
+    if (deleteSample != null) result.deleteSample = deleteSample;
+    if (updatedLabel != null) result.updatedLabel = updatedLabel;
+    return result;
+  }
+
+  VerifyDatasetSampleRequest._();
+
+  factory VerifyDatasetSampleRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      VerifyDatasetSampleRequest()..mergeFromBuffer(data, registry);
+  factory VerifyDatasetSampleRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      VerifyDatasetSampleRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'VerifyDatasetSampleRequest',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'app.henrix.treble.server'),
+      createEmptyInstance: VerifyDatasetSampleRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'eventId')
+    ..aOB(2, _omitFieldNames ? '' : 'deleteSample')
+    ..aOM<DatasetLabel>(3, _omitFieldNames ? '' : 'updatedLabel',
+        subBuilder: DatasetLabel.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  VerifyDatasetSampleRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  VerifyDatasetSampleRequest copyWith(
+          void Function(VerifyDatasetSampleRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as VerifyDatasetSampleRequest))
+          as VerifyDatasetSampleRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use VerifyDatasetSampleRequest() / VerifyDatasetSampleRequest.new instead')
+  static VerifyDatasetSampleRequest create() => VerifyDatasetSampleRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      VerifyDatasetSampleRequest._();
+  @$core.override
+  VerifyDatasetSampleRequest createEmptyInstance() =>
+      VerifyDatasetSampleRequest._();
+  @$core.pragma('dart2js:noInline')
+  static VerifyDatasetSampleRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<VerifyDatasetSampleRequest>(
+          VerifyDatasetSampleRequest.$_createMessage);
+  static VerifyDatasetSampleRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get eventId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set eventId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEventId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEventId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get deleteSample => $_getBF(1);
+  @$pb.TagNumber(2)
+  set deleteSample($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDeleteSample() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDeleteSample() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  DatasetLabel get updatedLabel => $_getN(2);
+  @$pb.TagNumber(3)
+  set updatedLabel(DatasetLabel value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasUpdatedLabel() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearUpdatedLabel() => $_clearField(3);
+  @$pb.TagNumber(3)
+  DatasetLabel ensureUpdatedLabel() => $_ensure(2);
+}
+
 const $core.bool _omitFieldNames =
     $core.bool.fromEnvironment('protobuf.omit_field_names');
 const $core.bool _omitMessageNames =

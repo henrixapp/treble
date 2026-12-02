@@ -96,6 +96,35 @@ const StatusType$json = {
 final $typed_data.Uint8List statusTypeDescriptor =
     $convert.base64Decode('CgpTdGF0dXNUeXBlEggKBEZBSUwQABILCgdTVUNDRVNTEAE=');
 
+@$core.Deprecated('Use datasetFilterDescriptor instead')
+const DatasetFilter$json = {
+  '1': 'DatasetFilter',
+  '2': [
+    {'1': 'UNVERIFIED_MISMATCHES', '2': 0},
+    {'1': 'ALL_MISMATCHES', '2': 1},
+    {'1': 'ALL_SAMPLES', '2': 2},
+  ],
+};
+
+/// Descriptor for `DatasetFilter`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List datasetFilterDescriptor = $convert.base64Decode(
+    'Cg1EYXRhc2V0RmlsdGVyEhkKFVVOVkVSSUZJRURfTUlTTUFUQ0hFUxAAEhIKDkFMTF9NSVNNQV'
+    'RDSEVTEAESDwoLQUxMX1NBTVBMRVMQAg==');
+
+@$core.Deprecated('Use datasetFrameTypeDescriptor instead')
+const DatasetFrameType$json = {
+  '1': 'DatasetFrameType',
+  '2': [
+    {'1': 'DATASET_FRAME_CURRENT', '2': 0},
+    {'1': 'DATASET_FRAME_BEFORE', '2': 1},
+  ],
+};
+
+/// Descriptor for `DatasetFrameType`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List datasetFrameTypeDescriptor = $convert.base64Decode(
+    'ChBEYXRhc2V0RnJhbWVUeXBlEhkKFURBVEFTRVRfRlJBTUVfQ1VSUkVOVBAAEhgKFERBVEFTRV'
+    'RfRlJBTUVfQkVGT1JFEAE=');
+
 @$core.Deprecated('Use coordinateDescriptor instead')
 const Coordinate$json = {
   '1': 'Coordinate',
@@ -148,8 +177,8 @@ const Line$json = {
 
 /// Descriptor for `Line`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List lineDescriptor = $convert.base64Decode(
-    'CgRMaW5lEjIKAWEYASABKAsyJC5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuQ29vcmRpbmF0ZV'
-    'IBYRIyCgFiGAIgASgLMiQuYXBwLmhlbnJpeC5kYXJ0b24uc2VydmVyLkNvb3JkaW5hdGVSAWI=');
+    'CgRMaW5lEjIKAWEYASABKAsyJC5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZXIuQ29vcmRpbmF0ZV'
+    'IBYRIyCgFiGAIgASgLMiQuYXBwLmhlbnJpeC50cmVibGUuc2VydmVyLkNvb3JkaW5hdGVSAWI=');
 
 @$core.Deprecated('Use namedLineDescriptor instead')
 const NamedLine$json = {
@@ -181,9 +210,9 @@ const NamedLine$json = {
 /// Descriptor for `NamedLine`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List namedLineDescriptor = $convert.base64Decode(
     'CglOYW1lZExpbmUSIwoNc3RyYXRlZ3lfbmFtZRgBIAEoCVIMc3RyYXRlZ3lOYW1lEjIKBGxpbm'
-    'UYAiABKAsyHi5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuTGluZVIEbGluZRIeCgpjb25maWRl'
-    'bmNlGAMgASgCUgpjb25maWRlbmNlEkEKCXRpcF9wb2ludBgEIAEoCzIkLmFwcC5oZW5yaXguZG'
-    'FydG9uLnNlcnZlci5Db29yZGluYXRlUgh0aXBQb2ludBIWCgZmYWlsZWQYBSABKAhSBmZhaWxl'
+    'UYAiABKAsyHi5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZXIuTGluZVIEbGluZRIeCgpjb25maWRl'
+    'bmNlGAMgASgCUgpjb25maWRlbmNlEkEKCXRpcF9wb2ludBgEIAEoCzIkLmFwcC5oZW5yaXgudH'
+    'JlYmxlLnNlcnZlci5Db29yZGluYXRlUgh0aXBQb2ludBIWCgZmYWlsZWQYBSABKAhSBmZhaWxl'
     'ZBIfCgtmYWlsX3JlYXNvbhgGIAEoCVIKZmFpbFJlYXNvbg==');
 
 @$core.Deprecated('Use cornerDescriptor instead')
@@ -205,7 +234,7 @@ const Corner$json = {
 /// Descriptor for `Corner`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List cornerDescriptor = $convert.base64Decode(
     'CgZDb3JuZXISEgoEbmFtZRgBIAEoCVIEbmFtZRJFCgtpbWFnZV9jb29yZBgCIAEoCzIkLmFwcC'
-    '5oZW5yaXguZGFydG9uLnNlcnZlci5Db29yZGluYXRlUgppbWFnZUNvb3Jk');
+    '5oZW5yaXgudHJlYmxlLnNlcnZlci5Db29yZGluYXRlUgppbWFnZUNvb3Jk');
 
 @$core.Deprecated('Use cameraConfigDescriptor instead')
 const CameraConfig$json = {
@@ -226,7 +255,7 @@ const CameraConfig$json = {
 /// Descriptor for `CameraConfig`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List cameraConfigDescriptor = $convert.base64Decode(
     'CgxDYW1lcmFDb25maWcSFQoGY2FtX2lkGAEgASgJUgVjYW1JZBI6Cgdjb3JuZXJzGAIgAygLMi'
-    'AuYXBwLmhlbnJpeC5kYXJ0b24uc2VydmVyLkNvcm5lclIHY29ybmVycw==');
+    'AuYXBwLmhlbnJpeC50cmVibGUuc2VydmVyLkNvcm5lclIHY29ybmVycw==');
 
 @$core.Deprecated('Use boardConfigDescriptor instead')
 const BoardConfig$json = {
@@ -245,8 +274,8 @@ const BoardConfig$json = {
 
 /// Descriptor for `BoardConfig`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List boardConfigDescriptor = $convert.base64Decode(
-    'CgtCb2FyZENvbmZpZxJNCg5jYW1lcmFfY29uZmlncxgBIAMoCzImLmFwcC5oZW5yaXguZGFydG'
-    '9uLnNlcnZlci5DYW1lcmFDb25maWdSDWNhbWVyYUNvbmZpZ3M=');
+    'CgtCb2FyZENvbmZpZxJNCg5jYW1lcmFfY29uZmlncxgBIAMoCzImLmFwcC5oZW5yaXgudHJlYm'
+    'xlLnNlcnZlci5DYW1lcmFDb25maWdSDWNhbWVyYUNvbmZpZ3M=');
 
 @$core.Deprecated('Use singleDartScoreDescriptor instead')
 const SingleDartScore$json = {
@@ -283,10 +312,10 @@ const SingleDartScore$json = {
 
 /// Descriptor for `SingleDartScore`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List singleDartScoreDescriptor = $convert.base64Decode(
-    'Cg9TaW5nbGVEYXJ0U2NvcmUSSgoMbXVsdGlwbGljaXR5GAEgASgOMiYuYXBwLmhlbnJpeC5kYX'
-    'J0b24uc2VydmVyLk11bHRpcGxpY2l0eVIMbXVsdGlwbGljaXR5EjkKB3NlY3Rpb24YAiABKA4y'
-    'Hy5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuRmllbGRSB3NlY3Rpb24SPAoGY29vcmRzGAMgAS'
-    'gLMiQuYXBwLmhlbnJpeC5kYXJ0b24uc2VydmVyLkNvb3JkaW5hdGVSBmNvb3JkcxIiCg1oaXRf'
+    'Cg9TaW5nbGVEYXJ0U2NvcmUSSgoMbXVsdGlwbGljaXR5GAEgASgOMiYuYXBwLmhlbnJpeC50cm'
+    'VibGUuc2VydmVyLk11bHRpcGxpY2l0eVIMbXVsdGlwbGljaXR5EjkKB3NlY3Rpb24YAiABKA4y'
+    'Hy5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZXIuRmllbGRSB3NlY3Rpb24SPAoGY29vcmRzGAMgAS'
+    'gLMiQuYXBwLmhlbnJpeC50cmVibGUuc2VydmVyLkNvb3JkaW5hdGVSBmNvb3JkcxIiCg1oaXRf'
     'em9vbV9qcGVnGAQgASgMUgtoaXRab29tSnBlZxIZCghldmVudF9pZBgFIAEoCVIHZXZlbnRJZA'
     '==');
 
@@ -325,10 +354,10 @@ const ThrowOutcome$json = {
 /// Descriptor for `ThrowOutcome`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List throwOutcomeDescriptor = $convert.base64Decode(
     'CgxUaHJvd091dGNvbWUSGQoIZXZlbnRfaWQYASABKAlSB2V2ZW50SWQSRAoHb3V0Y29tZRgCIA'
-    'EoDjIqLmFwcC5oZW5yaXguZGFydG9uLnNlcnZlci5UaHJvd091dGNvbWVUeXBlUgdvdXRjb21l'
-    'El0KFmNvcnJlY3RlZF9tdWx0aXBsaWNpdHkYAyABKA4yJi5hcHAuaGVucml4LmRhcnRvbi5zZX'
+    'EoDjIqLmFwcC5oZW5yaXgudHJlYmxlLnNlcnZlci5UaHJvd091dGNvbWVUeXBlUgdvdXRjb21l'
+    'El0KFmNvcnJlY3RlZF9tdWx0aXBsaWNpdHkYAyABKA4yJi5hcHAuaGVucml4LnRyZWJsZS5zZX'
     'J2ZXIuTXVsdGlwbGljaXR5UhVjb3JyZWN0ZWRNdWx0aXBsaWNpdHkSTAoRY29ycmVjdGVkX3Nl'
-    'Y3Rpb24YBCABKA4yHy5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuRmllbGRSEGNvcnJlY3RlZF'
+    'Y3Rpb24YBCABKA4yHy5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZXIuRmllbGRSEGNvcnJlY3RlZF'
     'NlY3Rpb24=');
 
 @$core.Deprecated('Use submitTurnFeedbackRequestDescriptor instead')
@@ -350,7 +379,7 @@ const SubmitTurnFeedbackRequest$json = {
 final $typed_data.Uint8List submitTurnFeedbackRequestDescriptor =
     $convert.base64Decode(
         'ChlTdWJtaXRUdXJuRmVlZGJhY2tSZXF1ZXN0EkIKCG91dGNvbWVzGAEgAygLMiYuYXBwLmhlbn'
-        'JpeC5kYXJ0b24uc2VydmVyLlRocm93T3V0Y29tZVIIb3V0Y29tZXM=');
+        'JpeC50cmVibGUuc2VydmVyLlRocm93T3V0Y29tZVIIb3V0Y29tZXM=');
 
 @$core.Deprecated('Use connectRequestDescriptor instead')
 const ConnectRequest$json = {
@@ -379,7 +408,7 @@ const ConfigStatus$json = {
 
 /// Descriptor for `ConfigStatus`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List configStatusDescriptor = $convert.base64Decode(
-    'CgxDb25maWdTdGF0dXMSPAoGc3RhdHVzGAEgASgOMiQuYXBwLmhlbnJpeC5kYXJ0b24uc2Vydm'
+    'CgxDb25maWdTdGF0dXMSPAoGc3RhdHVzGAEgASgOMiQuYXBwLmhlbnJpeC50cmVibGUuc2Vydm'
     'VyLlN0YXR1c1R5cGVSBnN0YXR1cxIfCgtzdGF0dXNfdGV4dBgCIAEoCVIKc3RhdHVzVGV4dA==');
 
 @$core.Deprecated('Use getBoardConfigMessageDescriptor instead')
@@ -423,7 +452,7 @@ const CameraImage$json = {
 /// Descriptor for `CameraImage`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List cameraImageDescriptor = $convert.base64Decode(
     'CgtDYW1lcmFJbWFnZRIVCgZjYW1faWQYASABKAlSBWNhbUlkEjcKBWltYWdlGAIgASgLMiEuYX'
-    'BwLmhlbnJpeC5kYXJ0b24uc2VydmVyLlBpY3R1cmVSBWltYWdl');
+    'BwLmhlbnJpeC50cmVibGUuc2VydmVyLlBpY3R1cmVSBWltYWdl');
 
 @$core.Deprecated('Use systemStatusDescriptor instead')
 const SystemStatus$json = {
@@ -468,9 +497,9 @@ const SystemStatus_State$json = {
 
 /// Descriptor for `SystemStatus`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List systemStatusDescriptor = $convert.base64Decode(
-    'CgxTeXN0ZW1TdGF0dXMSQgoFc3RhdGUYASABKA4yLC5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZX'
+    'CgxTeXN0ZW1TdGF0dXMSQgoFc3RhdGUYASABKA4yLC5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZX'
     'IuU3lzdGVtU3RhdHVzLlN0YXRlUgVzdGF0ZRIdCgpzeXN0ZW1fZnBzGAIgASgCUglzeXN0ZW1G'
-    'cHMSTwoPY2FtZXJhX3N0YXR1c2VzGAMgAygLMiYuYXBwLmhlbnJpeC5kYXJ0b24uc2VydmVyLk'
+    'cHMSTwoPY2FtZXJhX3N0YXR1c2VzGAMgAygLMiYuYXBwLmhlbnJpeC50cmVibGUuc2VydmVyLk'
     'NhbWVyYVN0YXR1c1IOY2FtZXJhU3RhdHVzZXMSGAoHbWVzc2FnZRgEIAEoCVIHbWVzc2FnZRIh'
     'Cgx0aW1lc3RhbXBfbXMYBSABKANSC3RpbWVzdGFtcE1zIoMBCgVTdGF0ZRIRCg1VTklOSVRJQU'
     'xJWkVEEAASCAoESURMRRABEhMKD01PVElPTl9ERVRFQ1RFRBACEhMKD1BST0NFU1NJTkdfREFS'
@@ -617,16 +646,16 @@ const CameraAnalysisData$json = {
 final $typed_data.Uint8List cameraAnalysisDataDescriptor = $convert.base64Decode(
     'ChJDYW1lcmFBbmFseXNpc0RhdGESFQoGY2FtX2lkGAEgASgJUgVjYW1JZBIhCgx0aW1lc3RhbX'
     'BfbXMYAiABKANSC3RpbWVzdGFtcE1zEksKDWNhbWVyYV9jb25maWcYAyABKAsyJi5hcHAuaGVu'
-    'cml4LmRhcnRvbi5zZXJ2ZXIuQ2FtZXJhQ29uZmlnUgxjYW1lcmFDb25maWcSTQoLY2FsaWJyYX'
-    'Rpb24YBCABKAsyKy5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuQ2FtZXJhQ2FsaWJyYXRpb25S'
+    'cml4LnRyZWJsZS5zZXJ2ZXIuQ2FtZXJhQ29uZmlnUgxjYW1lcmFDb25maWcSTQoLY2FsaWJyYX'
+    'Rpb24YBCABKAsyKy5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZXIuQ2FtZXJhQ2FsaWJyYXRpb25S'
     'C2NhbGlicmF0aW9uEicKD21vdGlvbl9kZXRlY3RlZBgFIAEoCFIObW90aW9uRGV0ZWN0ZWQSJQ'
     'oOY2hhbmdlZF9waXhlbHMYBiABKAVSDWNoYW5nZWRQaXhlbHMSJQoOcGVyY2VudF9jaGFuZ2UY'
     'ByABKAJSDXBlcmNlbnRDaGFuZ2USTAoSZGV0ZWN0ZWRfZGFydF9saW5lGAggASgLMh4uYXBwLm'
-    'hlbnJpeC5kYXJ0b24uc2VydmVyLkxpbmVSEGRldGVjdGVkRGFydExpbmUSTAoPY2FuZGlkYXRl'
-    'X2xpbmVzGAkgAygLMiMuYXBwLmhlbnJpeC5kYXJ0b24uc2VydmVyLk5hbWVkTGluZVIOY2FuZG'
-    'lkYXRlTGluZXMSRwoPcHJvamVjdGVkX3dpcmVzGAogAygLMh4uYXBwLmhlbnJpeC5kYXJ0b24u'
+    'hlbnJpeC50cmVibGUuc2VydmVyLkxpbmVSEGRldGVjdGVkRGFydExpbmUSTAoPY2FuZGlkYXRl'
+    'X2xpbmVzGAkgAygLMiMuYXBwLmhlbnJpeC50cmVibGUuc2VydmVyLk5hbWVkTGluZVIOY2FuZG'
+    'lkYXRlTGluZXMSRwoPcHJvamVjdGVkX3dpcmVzGAogAygLMh4uYXBwLmhlbnJpeC50cmVibGUu'
     'c2VydmVyLkxpbmVSDnByb2plY3RlZFdpcmVzEkAKBmltYWdlcxgLIAMoCzIoLmFwcC5oZW5yaX'
-    'guZGFydG9uLnNlcnZlci5EZWJ1Z0ltYWdlSW5mb1IGaW1hZ2VzEh4KCmNvbmZpZGVuY2UYDCAB'
+    'gudHJlYmxlLnNlcnZlci5EZWJ1Z0ltYWdlSW5mb1IGaW1hZ2VzEh4KCmNvbmZpZGVuY2UYDCAB'
     'KAJSCmNvbmZpZGVuY2USIQoMaW5saWVyX3JhdGlvGA0gASgCUgtpbmxpZXJSYXRpbxIrChFsaW'
     '5lX2Rpc2FncmVlbWVudBgOIAEoCFIQbGluZURpc2FncmVlbWVudBIqChFiZWZvcmVfZnJhbWVf'
     'cGF0aBgPIAEoCVIPYmVmb3JlRnJhbWVQYXRoEiwKEmN1cnJlbnRfZnJhbWVfcGF0aBgQIAEoCV'
@@ -672,11 +701,11 @@ const CvDebugEvent$json = {
 final $typed_data.Uint8List cvDebugEventDescriptor = $convert.base64Decode(
     'CgxDdkRlYnVnRXZlbnQSGQoIZXZlbnRfaWQYASABKAlSB2V2ZW50SWQSIQoMdGltZXN0YW1wX2'
     '1zGAIgASgDUgt0aW1lc3RhbXBNcxIdCgpzdGFnZV9uYW1lGAMgASgJUglzdGFnZU5hbWUSSgoO'
-    'Ym9hcmRfMmRfcG9pbnQYBCABKAsyJC5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuQ29vcmRpbm'
+    'Ym9hcmRfMmRfcG9pbnQYBCABKAsyJC5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZXIuQ29vcmRpbm'
     'F0ZVIMYm9hcmQyZFBvaW50Eh4KCmNvbmZpZGVuY2UYBSABKAJSCmNvbmZpZGVuY2USKQoQaGFz'
     'X2Rpc2FncmVlbWVudBgGIAEoCFIPaGFzRGlzYWdyZWVtZW50EkgKCmRhcnRfc2NvcmUYByABKA'
-    'syKS5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuU2luZ2xlRGFydFNjb3JlUglkYXJ0U2NvcmUS'
-    'VQoPY2FtZXJhX2FuYWx5c2VzGAggAygLMiwuYXBwLmhlbnJpeC5kYXJ0b24uc2VydmVyLkNhbW'
+    'syKS5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZXIuU2luZ2xlRGFydFNjb3JlUglkYXJ0U2NvcmUS'
+    'VQoPY2FtZXJhX2FuYWx5c2VzGAggAygLMiwuYXBwLmhlbnJpeC50cmVibGUuc2VydmVyLkNhbW'
     'VyYUFuYWx5c2lzRGF0YVIOY2FtZXJhQW5hbHlzZXM=');
 
 @$core.Deprecated('Use debugImageRequestDescriptor instead')
@@ -761,8 +790,8 @@ const ListCamerasResponse$json = {
 
 /// Descriptor for `ListCamerasResponse`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List listCamerasResponseDescriptor = $convert.base64Decode(
-    'ChNMaXN0Q2FtZXJhc1Jlc3BvbnNlEj4KB2NhbWVyYXMYASADKAsyJC5hcHAuaGVucml4LmRhcn'
-    'Rvbi5zZXJ2ZXIuQ2FtZXJhSW5mb1IHY2FtZXJhcw==');
+    'ChNMaXN0Q2FtZXJhc1Jlc3BvbnNlEj4KB2NhbWVyYXMYASADKAsyJC5hcHAuaGVucml4LnRyZW'
+    'JsZS5zZXJ2ZXIuQ2FtZXJhSW5mb1IHY2FtZXJhcw==');
 
 @$core.Deprecated('Use calibrationWireframeDescriptor instead')
 const CalibrationWireframe$json = {
@@ -808,9 +837,291 @@ const CalibrationWireframe$json = {
 /// Descriptor for `CalibrationWireframe`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List calibrationWireframeDescriptor = $convert.base64Decode(
     'ChRDYWxpYnJhdGlvbldpcmVmcmFtZRIUCgV2YWxpZBgBIAEoCFIFdmFsaWQSQQoMcmFkaWFsX2'
-    'xpbmVzGAIgAygLMh4uYXBwLmhlbnJpeC5kYXJ0b24uc2VydmVyLkxpbmVSC3JhZGlhbExpbmVz'
-    'EkMKCm91dGVyX3JpbmcYAyADKAsyJC5hcHAuaGVucml4LmRhcnRvbi5zZXJ2ZXIuQ29vcmRpbm'
-    'F0ZVIJb3V0ZXJSaW5nElAKEXRyZWJsZV9vdXRlcl9yaW5nGAQgAygLMiQuYXBwLmhlbnJpeC5k'
-    'YXJ0b24uc2VydmVyLkNvb3JkaW5hdGVSD3RyZWJsZU91dGVyUmluZxJQChF0cmVibGVfaW5uZX'
-    'JfcmluZxgFIAMoCzIkLmFwcC5oZW5yaXguZGFydG9uLnNlcnZlci5Db29yZGluYXRlUg90cmVi'
+    'xpbmVzGAIgAygLMh4uYXBwLmhlbnJpeC50cmVibGUuc2VydmVyLkxpbmVSC3JhZGlhbExpbmVz'
+    'EkMKCm91dGVyX3JpbmcYAyADKAsyJC5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZXIuQ29vcmRpbm'
+    'F0ZVIJb3V0ZXJSaW5nElAKEXRyZWJsZV9vdXRlcl9yaW5nGAQgAygLMiQuYXBwLmhlbnJpeC50'
+    'cmVibGUuc2VydmVyLkNvb3JkaW5hdGVSD3RyZWJsZU91dGVyUmluZxJQChF0cmVibGVfaW5uZX'
+    'JfcmluZxgFIAMoCzIkLmFwcC5oZW5yaXgudHJlYmxlLnNlcnZlci5Db29yZGluYXRlUg90cmVi'
     'bGVJbm5lclJpbmcSIwoNZXJyb3JfbWVzc2FnZRgGIAEoCVIMZXJyb3JNZXNzYWdl');
+
+@$core.Deprecated('Use datasetLabelDescriptor instead')
+const DatasetLabel$json = {
+  '1': 'DatasetLabel',
+  '2': [
+    {'1': 'status', '3': 1, '4': 1, '5': 9, '10': 'status'},
+    {
+      '1': 'multiplicity',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.app.henrix.treble.server.Multiplicity',
+      '10': 'multiplicity'
+    },
+    {
+      '1': 'section',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.app.henrix.treble.server.Field',
+      '10': 'section'
+    },
+    {
+      '1': 'coords',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.app.henrix.treble.server.Coordinate',
+      '10': 'coords'
+    },
+    {'1': 'verified', '3': 5, '4': 1, '5': 8, '10': 'verified'},
+    {'1': 'notes', '3': 6, '4': 1, '5': 9, '10': 'notes'},
+    {'1': 'feedback_source', '3': 7, '4': 1, '5': 9, '10': 'feedbackSource'},
+  ],
+};
+
+/// Descriptor for `DatasetLabel`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List datasetLabelDescriptor = $convert.base64Decode(
+    'CgxEYXRhc2V0TGFiZWwSFgoGc3RhdHVzGAEgASgJUgZzdGF0dXMSSgoMbXVsdGlwbGljaXR5GA'
+    'IgASgOMiYuYXBwLmhlbnJpeC50cmVibGUuc2VydmVyLk11bHRpcGxpY2l0eVIMbXVsdGlwbGlj'
+    'aXR5EjkKB3NlY3Rpb24YAyABKA4yHy5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZXIuRmllbGRSB3'
+    'NlY3Rpb24SPAoGY29vcmRzGAQgASgLMiQuYXBwLmhlbnJpeC50cmVibGUuc2VydmVyLkNvb3Jk'
+    'aW5hdGVSBmNvb3JkcxIaCgh2ZXJpZmllZBgFIAEoCFIIdmVyaWZpZWQSFAoFbm90ZXMYBiABKA'
+    'lSBW5vdGVzEicKD2ZlZWRiYWNrX3NvdXJjZRgHIAEoCVIOZmVlZGJhY2tTb3VyY2U=');
+
+@$core.Deprecated('Use datasetSampleSummaryDescriptor instead')
+const DatasetSampleSummary$json = {
+  '1': 'DatasetSampleSummary',
+  '2': [
+    {'1': 'event_id', '3': 1, '4': 1, '5': 9, '10': 'eventId'},
+    {'1': 'timestamp_ms', '3': 2, '4': 1, '5': 3, '10': 'timestampMs'},
+    {
+      '1': 'stored_label',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.app.henrix.treble.server.DatasetLabel',
+      '10': 'storedLabel'
+    },
+    {
+      '1': 'rerun_prediction',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.app.henrix.treble.server.DatasetLabel',
+      '10': 'rerunPrediction'
+    },
+    {'1': 'is_mismatch', '3': 5, '4': 1, '5': 8, '10': 'isMismatch'},
+    {'1': 'rerun_stage_name', '3': 6, '4': 1, '5': 9, '10': 'rerunStageName'},
+    {'1': 'cam_ids', '3': 7, '4': 3, '5': 9, '10': 'camIds'},
+    {'1': 'has_rerun', '3': 8, '4': 1, '5': 8, '10': 'hasRerun'},
+  ],
+};
+
+/// Descriptor for `DatasetSampleSummary`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List datasetSampleSummaryDescriptor = $convert.base64Decode(
+    'ChREYXRhc2V0U2FtcGxlU3VtbWFyeRIZCghldmVudF9pZBgBIAEoCVIHZXZlbnRJZBIhCgx0aW'
+    '1lc3RhbXBfbXMYAiABKANSC3RpbWVzdGFtcE1zEkkKDHN0b3JlZF9sYWJlbBgDIAEoCzImLmFw'
+    'cC5oZW5yaXgudHJlYmxlLnNlcnZlci5EYXRhc2V0TGFiZWxSC3N0b3JlZExhYmVsElEKEHJlcn'
+    'VuX3ByZWRpY3Rpb24YBCABKAsyJi5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZXIuRGF0YXNldExh'
+    'YmVsUg9yZXJ1blByZWRpY3Rpb24SHwoLaXNfbWlzbWF0Y2gYBSABKAhSCmlzTWlzbWF0Y2gSKA'
+    'oQcmVydW5fc3RhZ2VfbmFtZRgGIAEoCVIOcmVydW5TdGFnZU5hbWUSFwoHY2FtX2lkcxgHIAMo'
+    'CVIGY2FtSWRzEhsKCWhhc19yZXJ1bhgIIAEoCFIIaGFzUmVydW4=');
+
+@$core.Deprecated('Use listDatasetSamplesRequestDescriptor instead')
+const ListDatasetSamplesRequest$json = {
+  '1': 'ListDatasetSamplesRequest',
+  '2': [
+    {
+      '1': 'filter',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.app.henrix.treble.server.DatasetFilter',
+      '10': 'filter'
+    },
+  ],
+};
+
+/// Descriptor for `ListDatasetSamplesRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listDatasetSamplesRequestDescriptor =
+    $convert.base64Decode(
+        'ChlMaXN0RGF0YXNldFNhbXBsZXNSZXF1ZXN0Ej8KBmZpbHRlchgBIAEoDjInLmFwcC5oZW5yaX'
+        'gudHJlYmxlLnNlcnZlci5EYXRhc2V0RmlsdGVyUgZmaWx0ZXI=');
+
+@$core.Deprecated('Use listDatasetSamplesResponseDescriptor instead')
+const ListDatasetSamplesResponse$json = {
+  '1': 'ListDatasetSamplesResponse',
+  '2': [
+    {
+      '1': 'samples',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.app.henrix.treble.server.DatasetSampleSummary',
+      '10': 'samples'
+    },
+    {'1': 'total_samples', '3': 2, '4': 1, '5': 5, '10': 'totalSamples'},
+    {'1': 'total_mismatches', '3': 3, '4': 1, '5': 5, '10': 'totalMismatches'},
+    {
+      '1': 'unverified_mismatches',
+      '3': 4,
+      '4': 1,
+      '5': 5,
+      '10': 'unverifiedMismatches'
+    },
+  ],
+};
+
+/// Descriptor for `ListDatasetSamplesResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listDatasetSamplesResponseDescriptor = $convert.base64Decode(
+    'ChpMaXN0RGF0YXNldFNhbXBsZXNSZXNwb25zZRJICgdzYW1wbGVzGAEgAygLMi4uYXBwLmhlbn'
+    'JpeC50cmVibGUuc2VydmVyLkRhdGFzZXRTYW1wbGVTdW1tYXJ5UgdzYW1wbGVzEiMKDXRvdGFs'
+    'X3NhbXBsZXMYAiABKAVSDHRvdGFsU2FtcGxlcxIpChB0b3RhbF9taXNtYXRjaGVzGAMgASgFUg'
+    '90b3RhbE1pc21hdGNoZXMSMwoVdW52ZXJpZmllZF9taXNtYXRjaGVzGAQgASgFUhR1bnZlcmlm'
+    'aWVkTWlzbWF0Y2hlcw==');
+
+@$core.Deprecated('Use getDatasetSampleRequestDescriptor instead')
+const GetDatasetSampleRequest$json = {
+  '1': 'GetDatasetSampleRequest',
+  '2': [
+    {'1': 'event_id', '3': 1, '4': 1, '5': 9, '10': 'eventId'},
+    {'1': 'include_images', '3': 2, '4': 1, '5': 8, '10': 'includeImages'},
+  ],
+};
+
+/// Descriptor for `GetDatasetSampleRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getDatasetSampleRequestDescriptor =
+    $convert.base64Decode(
+        'ChdHZXREYXRhc2V0U2FtcGxlUmVxdWVzdBIZCghldmVudF9pZBgBIAEoCVIHZXZlbnRJZBIlCg'
+        '5pbmNsdWRlX2ltYWdlcxgCIAEoCFINaW5jbHVkZUltYWdlcw==');
+
+@$core.Deprecated('Use rerunDatasetSampleRequestDescriptor instead')
+const RerunDatasetSampleRequest$json = {
+  '1': 'RerunDatasetSampleRequest',
+  '2': [
+    {'1': 'event_id', '3': 1, '4': 1, '5': 9, '10': 'eventId'},
+  ],
+};
+
+/// Descriptor for `RerunDatasetSampleRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List rerunDatasetSampleRequestDescriptor =
+    $convert.base64Decode(
+        'ChlSZXJ1bkRhdGFzZXRTYW1wbGVSZXF1ZXN0EhkKCGV2ZW50X2lkGAEgASgJUgdldmVudElk');
+
+@$core.Deprecated('Use getDatasetSampleImageRequestDescriptor instead')
+const GetDatasetSampleImageRequest$json = {
+  '1': 'GetDatasetSampleImageRequest',
+  '2': [
+    {'1': 'event_id', '3': 1, '4': 1, '5': 9, '10': 'eventId'},
+    {'1': 'cam_id', '3': 2, '4': 1, '5': 9, '10': 'camId'},
+    {
+      '1': 'frame_type',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.app.henrix.treble.server.DatasetFrameType',
+      '10': 'frameType'
+    },
+  ],
+};
+
+/// Descriptor for `GetDatasetSampleImageRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getDatasetSampleImageRequestDescriptor =
+    $convert.base64Decode(
+        'ChxHZXREYXRhc2V0U2FtcGxlSW1hZ2VSZXF1ZXN0EhkKCGV2ZW50X2lkGAEgASgJUgdldmVudE'
+        'lkEhUKBmNhbV9pZBgCIAEoCVIFY2FtSWQSSQoKZnJhbWVfdHlwZRgDIAEoDjIqLmFwcC5oZW5y'
+        'aXgudHJlYmxlLnNlcnZlci5EYXRhc2V0RnJhbWVUeXBlUglmcmFtZVR5cGU=');
+
+@$core.Deprecated('Use datasetCameraFrameDescriptor instead')
+const DatasetCameraFrame$json = {
+  '1': 'DatasetCameraFrame',
+  '2': [
+    {'1': 'cam_id', '3': 1, '4': 1, '5': 9, '10': 'camId'},
+    {
+      '1': 'before_image',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.app.henrix.treble.server.Picture',
+      '10': 'beforeImage'
+    },
+    {
+      '1': 'current_image',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.app.henrix.treble.server.Picture',
+      '10': 'currentImage'
+    },
+  ],
+};
+
+/// Descriptor for `DatasetCameraFrame`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List datasetCameraFrameDescriptor = $convert.base64Decode(
+    'ChJEYXRhc2V0Q2FtZXJhRnJhbWUSFQoGY2FtX2lkGAEgASgJUgVjYW1JZBJECgxiZWZvcmVfaW'
+    '1hZ2UYAiABKAsyIS5hcHAuaGVucml4LnRyZWJsZS5zZXJ2ZXIuUGljdHVyZVILYmVmb3JlSW1h'
+    'Z2USRgoNY3VycmVudF9pbWFnZRgDIAEoCzIhLmFwcC5oZW5yaXgudHJlYmxlLnNlcnZlci5QaW'
+    'N0dXJlUgxjdXJyZW50SW1hZ2U=');
+
+@$core.Deprecated('Use getDatasetSampleResponseDescriptor instead')
+const GetDatasetSampleResponse$json = {
+  '1': 'GetDatasetSampleResponse',
+  '2': [
+    {
+      '1': 'summary',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.app.henrix.treble.server.DatasetSampleSummary',
+      '10': 'summary'
+    },
+    {
+      '1': 'recorded_event',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.app.henrix.treble.server.CvDebugEvent',
+      '10': 'recordedEvent'
+    },
+    {
+      '1': 'camera_frames',
+      '3': 3,
+      '4': 3,
+      '5': 11,
+      '6': '.app.henrix.treble.server.DatasetCameraFrame',
+      '10': 'cameraFrames'
+    },
+  ],
+};
+
+/// Descriptor for `GetDatasetSampleResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getDatasetSampleResponseDescriptor = $convert.base64Decode(
+    'ChhHZXREYXRhc2V0U2FtcGxlUmVzcG9uc2USSAoHc3VtbWFyeRgBIAEoCzIuLmFwcC5oZW5yaX'
+    'gudHJlYmxlLnNlcnZlci5EYXRhc2V0U2FtcGxlU3VtbWFyeVIHc3VtbWFyeRJNCg5yZWNvcmRl'
+    'ZF9ldmVudBgCIAEoCzImLmFwcC5oZW5yaXgudHJlYmxlLnNlcnZlci5DdkRlYnVnRXZlbnRSDX'
+    'JlY29yZGVkRXZlbnQSUQoNY2FtZXJhX2ZyYW1lcxgDIAMoCzIsLmFwcC5oZW5yaXgudHJlYmxl'
+    'LnNlcnZlci5EYXRhc2V0Q2FtZXJhRnJhbWVSDGNhbWVyYUZyYW1lcw==');
+
+@$core.Deprecated('Use verifyDatasetSampleRequestDescriptor instead')
+const VerifyDatasetSampleRequest$json = {
+  '1': 'VerifyDatasetSampleRequest',
+  '2': [
+    {'1': 'event_id', '3': 1, '4': 1, '5': 9, '10': 'eventId'},
+    {'1': 'delete_sample', '3': 2, '4': 1, '5': 8, '10': 'deleteSample'},
+    {
+      '1': 'updated_label',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.app.henrix.treble.server.DatasetLabel',
+      '10': 'updatedLabel'
+    },
+  ],
+};
+
+/// Descriptor for `VerifyDatasetSampleRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List verifyDatasetSampleRequestDescriptor = $convert.base64Decode(
+    'ChpWZXJpZnlEYXRhc2V0U2FtcGxlUmVxdWVzdBIZCghldmVudF9pZBgBIAEoCVIHZXZlbnRJZB'
+    'IjCg1kZWxldGVfc2FtcGxlGAIgASgIUgxkZWxldGVTYW1wbGUSSwoNdXBkYXRlZF9sYWJlbBgD'
+    'IAEoCzImLmFwcC5oZW5yaXgudHJlYmxlLnNlcnZlci5EYXRhc2V0TGFiZWxSDHVwZGF0ZWRMYW'
+    'JlbA==');

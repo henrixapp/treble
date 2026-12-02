@@ -116,6 +116,41 @@ class TrebleServiceClient extends $grpc.Client {
     return $createUnaryCall(_$submitTurnFeedback, request, options: options);
   }
 
+  $grpc.ResponseFuture<$0.ListDatasetSamplesResponse> listDatasetSamples(
+    $0.ListDatasetSamplesRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$listDatasetSamples, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.GetDatasetSampleResponse> getDatasetSample(
+    $0.GetDatasetSampleRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getDatasetSample, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.DatasetSampleSummary> rerunDatasetSample(
+    $0.RerunDatasetSampleRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$rerunDatasetSample, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.Picture> getDatasetSampleImage(
+    $0.GetDatasetSampleImageRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getDatasetSampleImage, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.ConfigStatus> verifyDatasetSample(
+    $0.VerifyDatasetSampleRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$verifyDatasetSample, request, options: options);
+  }
+
   // method descriptors
 
   static final _$getBoardConfig =
@@ -172,6 +207,31 @@ class TrebleServiceClient extends $grpc.Client {
       $grpc.ClientMethod<$0.SubmitTurnFeedbackRequest, $0.ConfigStatus>(
           '/app.henrix.treble.server.TrebleService/SubmitTurnFeedback',
           ($0.SubmitTurnFeedbackRequest value) => value.writeToBuffer(),
+          $0.ConfigStatus.fromBuffer);
+  static final _$listDatasetSamples = $grpc.ClientMethod<
+          $0.ListDatasetSamplesRequest, $0.ListDatasetSamplesResponse>(
+      '/app.henrix.treble.server.TrebleService/ListDatasetSamples',
+      ($0.ListDatasetSamplesRequest value) => value.writeToBuffer(),
+      $0.ListDatasetSamplesResponse.fromBuffer);
+  static final _$getDatasetSample = $grpc.ClientMethod<
+          $0.GetDatasetSampleRequest, $0.GetDatasetSampleResponse>(
+      '/app.henrix.treble.server.TrebleService/GetDatasetSample',
+      ($0.GetDatasetSampleRequest value) => value.writeToBuffer(),
+      $0.GetDatasetSampleResponse.fromBuffer);
+  static final _$rerunDatasetSample =
+      $grpc.ClientMethod<$0.RerunDatasetSampleRequest, $0.DatasetSampleSummary>(
+          '/app.henrix.treble.server.TrebleService/RerunDatasetSample',
+          ($0.RerunDatasetSampleRequest value) => value.writeToBuffer(),
+          $0.DatasetSampleSummary.fromBuffer);
+  static final _$getDatasetSampleImage =
+      $grpc.ClientMethod<$0.GetDatasetSampleImageRequest, $0.Picture>(
+          '/app.henrix.treble.server.TrebleService/GetDatasetSampleImage',
+          ($0.GetDatasetSampleImageRequest value) => value.writeToBuffer(),
+          $0.Picture.fromBuffer);
+  static final _$verifyDatasetSample =
+      $grpc.ClientMethod<$0.VerifyDatasetSampleRequest, $0.ConfigStatus>(
+          '/app.henrix.treble.server.TrebleService/VerifyDatasetSample',
+          ($0.VerifyDatasetSampleRequest value) => value.writeToBuffer(),
           $0.ConfigStatus.fromBuffer);
 }
 
@@ -265,6 +325,50 @@ abstract class TrebleServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.SubmitTurnFeedbackRequest.fromBuffer(value),
             ($0.ConfigStatus value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.ListDatasetSamplesRequest,
+            $0.ListDatasetSamplesResponse>(
+        'ListDatasetSamples',
+        listDatasetSamples_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.ListDatasetSamplesRequest.fromBuffer(value),
+        ($0.ListDatasetSamplesResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.GetDatasetSampleRequest,
+            $0.GetDatasetSampleResponse>(
+        'GetDatasetSample',
+        getDatasetSample_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.GetDatasetSampleRequest.fromBuffer(value),
+        ($0.GetDatasetSampleResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.RerunDatasetSampleRequest,
+            $0.DatasetSampleSummary>(
+        'RerunDatasetSample',
+        rerunDatasetSample_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.RerunDatasetSampleRequest.fromBuffer(value),
+        ($0.DatasetSampleSummary value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.GetDatasetSampleImageRequest, $0.Picture>(
+        'GetDatasetSampleImage',
+        getDatasetSampleImage_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.GetDatasetSampleImageRequest.fromBuffer(value),
+        ($0.Picture value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.VerifyDatasetSampleRequest, $0.ConfigStatus>(
+            'VerifyDatasetSample',
+            verifyDatasetSample_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.VerifyDatasetSampleRequest.fromBuffer(value),
+            ($0.ConfigStatus value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.BoardConfig> getBoardConfig_Pre($grpc.ServiceCall $call,
@@ -354,4 +458,48 @@ abstract class TrebleServiceBase extends $grpc.Service {
 
   $async.Future<$0.ConfigStatus> submitTurnFeedback(
       $grpc.ServiceCall call, $0.SubmitTurnFeedbackRequest request);
+
+  $async.Future<$0.ListDatasetSamplesResponse> listDatasetSamples_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.ListDatasetSamplesRequest> $request) async {
+    return listDatasetSamples($call, await $request);
+  }
+
+  $async.Future<$0.ListDatasetSamplesResponse> listDatasetSamples(
+      $grpc.ServiceCall call, $0.ListDatasetSamplesRequest request);
+
+  $async.Future<$0.GetDatasetSampleResponse> getDatasetSample_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.GetDatasetSampleRequest> $request) async {
+    return getDatasetSample($call, await $request);
+  }
+
+  $async.Future<$0.GetDatasetSampleResponse> getDatasetSample(
+      $grpc.ServiceCall call, $0.GetDatasetSampleRequest request);
+
+  $async.Future<$0.DatasetSampleSummary> rerunDatasetSample_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.RerunDatasetSampleRequest> $request) async {
+    return rerunDatasetSample($call, await $request);
+  }
+
+  $async.Future<$0.DatasetSampleSummary> rerunDatasetSample(
+      $grpc.ServiceCall call, $0.RerunDatasetSampleRequest request);
+
+  $async.Future<$0.Picture> getDatasetSampleImage_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.GetDatasetSampleImageRequest> $request) async {
+    return getDatasetSampleImage($call, await $request);
+  }
+
+  $async.Future<$0.Picture> getDatasetSampleImage(
+      $grpc.ServiceCall call, $0.GetDatasetSampleImageRequest request);
+
+  $async.Future<$0.ConfigStatus> verifyDatasetSample_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.VerifyDatasetSampleRequest> $request) async {
+    return verifyDatasetSample($call, await $request);
+  }
+
+  $async.Future<$0.ConfigStatus> verifyDatasetSample(
+      $grpc.ServiceCall call, $0.VerifyDatasetSampleRequest request);
 }
