@@ -78,33 +78,35 @@ import WatchConnectivity
        session.delegate = self;
        session.activate();
     }
-    let controller : FlutterViewController = window?.rootViewController as! FlutterViewController
-    let channel = FlutterMethodChannel(name: "myWatchChannel",
-    binaryMessenger: controller.binaryMessenger)
-    methodChannel = FlutterMethodChannel(name: "app.henrix.treble/score", binaryMessenger: controller.binaryMessenger)
-    channel.setMethodCallHandler({
-        (call: FlutterMethodCall, result: @escaping FlutterResult) -> Void in
-       
-   if(call.method == "sendCurrentPlayerToWatch"){
-   // We will call a method called "sendStringToNative" in flutter.
-    self.sendInt(value: call.arguments as! Int,param:"player")
+    if let registrar = self.registrar(forPlugin: "WatchConnectivity") {
+      let messenger = registrar.messenger()
+      let channel = FlutterMethodChannel(name: "myWatchChannel",
+      binaryMessenger: messenger)
+      methodChannel = FlutterMethodChannel(name: "app.henrix.treble/score", binaryMessenger: messenger)
+      channel.setMethodCallHandler({
+          (call: FlutterMethodCall, result: @escaping FlutterResult) -> Void in
+         
+     if(call.method == "sendCurrentPlayerToWatch"){
+     // We will call a method called "sendStringToNative" in flutter.
+      self.sendInt(value: call.arguments as! Int,param:"player")
+      }
+          if(call.method == "sendCurrentScoreToWatch"){
+          // We will call a method called "sendStringToNative" in flutter.
+           self.sendInt(value: call.arguments as! Int,param:"score")
+           }
+      if(call.method == "syncCurrentScoreToWatch") {
+        self.sendInts(value:call.arguments as! [[Int]],param:  "sync")
+      }
+          if(call.method == "syncCurrentImageToWatch") {
+          print("sendImage")
+              self.sendPicture(url: (call.arguments as! [Any])[0] as! String, username: (call.arguments as! [Any])[1] as! String, id: (call.arguments as! [Any])[2] as! Int)
+          }
+          if(call.method == "syncPlayerNameToWatch") {
+          print("sendName")
+              self.sendName( id:(call.arguments as! [Any])[0] as! Int, username:  (call.arguments as! [Any])[1] as! String)
+          }
+      })
     }
-        if(call.method == "sendCurrentScoreToWatch"){
-        // We will call a method called "sendStringToNative" in flutter.
-         self.sendInt(value: call.arguments as! Int,param:"score")
-         }
-    if(call.method == "syncCurrentScoreToWatch") {
-      self.sendInts(value:call.arguments as! [[Int]],param:  "sync")
-    }
-        if(call.method == "syncCurrentImageToWatch") {
-        print("sendImage")
-            self.sendPicture(url: (call.arguments as! [Any])[0] as! String, username: (call.arguments as! [Any])[1] as! String, id: (call.arguments as! [Any])[2] as! Int)
-        }
-        if(call.method == "syncPlayerNameToWatch") {
-        print("sendName")
-            self.sendName( id:(call.arguments as! [Any])[0] as! Int, username:  (call.arguments as! [Any])[1] as! String)
-        }
-    })
     GeneratedPluginRegistrant.register(with: self)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
