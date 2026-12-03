@@ -65,13 +65,21 @@ class MockTrebleServicer:
             yield service_pb2.CvDebugEvent()
 
     def GetCameraPicture(self, request, context):
-        return service_pb2.CameraImage(cam_id=request.cam_id)
+        img_bytes = self.state.get_camera_picture(request.cam_id)
+        if img_bytes is None:
+            context.set_code(grpc.StatusCode.NOT_FOUND)
+            context.set_details(f"Camera {request.cam_id} not found")
+            return service_pb2.CameraImage()
+        return service_pb2.CameraImage(
+            cam_id=request.cam_id,
+            image=service_pb2.Picture(data=img_bytes, encoding="jpg"),
+        )
 
     def GetDebugImage(self, request, context):
         return service_pb2.CameraImage()
 
     def ListCameras(self, request, context):
-        return service_pb2.ListCamerasResponse()
+        return self.state.list_cameras()
 
     def GetCalibrationWireframe(self, request, context):
         return service_pb2.CalibrationWireframe(

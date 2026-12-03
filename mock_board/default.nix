@@ -28,8 +28,13 @@ python.pkgs.buildPythonApplication {
 
   propagatedBuildInputs = with python.pkgs; [
     grpcio
+    pillow
     protobuf
     zeroconf
+  ];
+
+  nativeCheckInputs = with python.pkgs; [
+    pytestCheckHook
   ];
 
   preBuild = ''

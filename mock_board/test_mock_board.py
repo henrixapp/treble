@@ -89,9 +89,43 @@ def test_grpc_server_end_to_end():
             response_deserializer=service_pb2.BoardConfig.FromString,
         )
         cfg = get_cfg(service_pb2.GetBoardConfigMessage(), timeout=2.0)
-        assert isinstance(cfg, service_pb2.BoardConfig)
+        assert [c.cam_id for c in cfg.camera_configs] == ["0", "1", "2", "3"]
 
-        # 2. StreamScores + StreamSystemStatus
+        # 2. ListCameras returns 4 connected & configured cameras
+        list_cams = channel.unary_unary(
+            "/app.henrix.treble.server.TrebleService/ListCameras",
+            request_serializer=service_pb2.ListCamerasRequest.SerializeToString,
+            response_deserializer=service_pb2.ListCamerasResponse.FromString,
+        )
+        cams_resp = list_cams(service_pb2.ListCamerasRequest(), timeout=2.0)
+        assert [(c.cam_id, c.dev_path, c.connected, c.configured) for c in cams_resp.cameras] == [
+            ("0", "/dev/mock-video0", True, True),
+            ("1", "/dev/mock-video1", True, True),
+            ("2", "/dev/mock-video2", True, True),
+            ("3", "/dev/mock-video3", True, True),
+        ]
+
+        # 3. GetCameraPicture returns valid JPEGs for cameras 0..3 and NOT_FOUND otherwise
+        get_pic = channel.unary_unary(
+            "/app.henrix.treble.server.TrebleService/GetCameraPicture",
+            request_serializer=service_pb2.CameraImageRequest.SerializeToString,
+            response_deserializer=service_pb2.CameraImage.FromString,
+        )
+        pics = {}
+        for cid in ("0", "1", "2", "3"):
+            pic_resp = get_pic(service_pb2.CameraImageRequest(cam_id=cid), timeout=2.0)
+            assert pic_resp.cam_id == cid
+            assert pic_resp.image.encoding == "jpg"
+            assert pic_resp.image.data.startswith(b"\xff\xd8")
+            assert pic_resp.image.data.endswith(b"\xff\xd9")
+            pics[cid] = pic_resp.image.data
+        assert len(set(pics.values())) == 4
+
+        with pytest.raises(grpc.RpcError) as exc_info:
+            get_pic(service_pb2.CameraImageRequest(cam_id="99"), timeout=2.0)
+        assert exc_info.value.code() == grpc.StatusCode.NOT_FOUND
+
+        # 4. StreamScores + StreamSystemStatus
         stream_scores = channel.unary_stream(
             "/app.henrix.treble.server.TrebleService/StreamScores",
             request_serializer=service_pb2.ConnectRequest.SerializeToString,
@@ -108,13 +142,21 @@ def test_grpc_server_end_to_end():
 
         first_status = next(status_call)
         assert first_status.state == service_pb2.SystemStatus.State.IDLE
+        assert [cs.cam_id for cs in first_status.camera_statuses] == ["0", "1", "2", "3"]
+        assert all(cs.connected and cs.fps == 30.0 for cs in first_status.camera_statuses)
 
         state.emit_throw(0.0, 0.0)
         received_score = next(score_call)
         assert received_score.multiplicity == service_pb2.Multiplicity.DOUBLE
         assert received_score.section == service_pb2.Field.SINGLEBULL
+        assert received_score.hit_zoom_jpeg.startswith(b"\xff\xd8")
+        assert received_score.hit_zoom_jpeg.endswith(b"\xff\xd9")
 
-        # 3. SubmitTurnFeedback
+        # Camera picture updates to reflect plotted dart
+        pic_after = get_pic(service_pb2.CameraImageRequest(cam_id="0"), timeout=2.0)
+        assert pic_after.image.data != pics["0"]
+
+        # 5. SubmitTurnFeedback
         submit_fb = channel.unary_unary(
             "/app.henrix.treble.server.TrebleService/SubmitTurnFeedback",
             request_serializer=service_pb2.SubmitTurnFeedbackRequest.SerializeToString,

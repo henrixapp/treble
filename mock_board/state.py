@@ -15,7 +15,10 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 from service import service_pb2
+from mock_board.imaging import render_camera_image, render_hit_zoom_jpeg
 from mock_board.scoring import coords_to_score, format_score_label
+
+CAMERA_IDS = ("0", "1", "2", "3")
 
 STATE_NAMES = {
     service_pb2.SystemStatus.State.UNINITIALIZED: "UNINITIALIZED",
@@ -57,7 +60,9 @@ class MockBoardState:
         self._instant_throw = instant_throw
         self._throw_step_delay_s = throw_step_delay_s
         self._overmotion_duration_s = overmotion_duration_s
-        self._board_config = service_pb2.BoardConfig()
+        self._board_config = service_pb2.BoardConfig(
+            camera_configs=[service_pb2.CameraConfig(cam_id=cid) for cid in CAMERA_IDS]
+        )
 
         self._score_queues: set[queue.Queue] = set()
         self._status_queues: set[queue.Queue] = set()
@@ -103,6 +108,15 @@ class MockBoardState:
         return service_pb2.SystemStatus(
             state=self._state,
             system_fps=self._system_fps,
+            camera_statuses=[
+                service_pb2.CameraStatus(
+                    cam_id=cid,
+                    connected=True,
+                    fps=self._system_fps,
+                    dropped_frames=0,
+                )
+                for cid in CAMERA_IDS
+            ],
             message=self._status_message,
             timestamp_ms=_now_ms(),
         )
@@ -156,13 +170,6 @@ class MockBoardState:
         label = format_score_label(mult, section)
         event_id = f"mock-{uuid.uuid4().hex[:10]}"
 
-        score_proto = service_pb2.SingleDartScore(
-            multiplicity=mult,
-            section=section,
-            coords=service_pb2.Coordinate(x=float(x), y=float(y)),
-            hit_zoom_jpeg=b"",
-            event_id=event_id,
-        )
         throw_record = {
             "event_id": event_id,
             "x": float(x),
@@ -178,7 +185,17 @@ class MockBoardState:
             self._sequence_gen += 1
             gen = self._sequence_gen
             self._plotted_throws.append(throw_record)
+            throws_snapshot = [dict(t) for t in self._plotted_throws]
             sse_targets = list(self._sse_queues)
+
+        hit_zoom_bytes = render_hit_zoom_jpeg(float(x), float(y), label, throws_snapshot)
+        score_proto = service_pb2.SingleDartScore(
+            multiplicity=mult,
+            section=section,
+            coords=service_pb2.Coordinate(x=float(x), y=float(y)),
+            hit_zoom_jpeg=hit_zoom_bytes,
+            event_id=event_id,
+        )
 
         self._broadcast_sse({"type": "throw_plotted", "throw": throw_record}, sse_targets)
 
@@ -272,6 +289,26 @@ class MockBoardState:
             status=service_pb2.StatusType.SUCCESS,
             status_text=f"Mock board recorded {len(request.outcomes)} outcome(s)",
         )
+
+    def list_cameras(self) -> service_pb2.ListCamerasResponse:
+        return service_pb2.ListCamerasResponse(
+            cameras=[
+                service_pb2.CameraInfo(
+                    cam_id=cid,
+                    dev_path=f"/dev/mock-video{cid}",
+                    connected=True,
+                    configured=True,
+                )
+                for cid in CAMERA_IDS
+            ]
+        )
+
+    def get_camera_picture(self, cam_id: str) -> Optional[bytes]:
+        if cam_id not in CAMERA_IDS:
+            return None
+        with self._lock:
+            throws_snapshot = [dict(t) for t in self._plotted_throws]
+        return render_camera_image(cam_id, throws_snapshot)
 
     def get_board_config(self) -> service_pb2.BoardConfig:
         with self._lock:

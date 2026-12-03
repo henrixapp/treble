@@ -9,6 +9,7 @@ description = "Standalone Mock Board gRPC & Web simulator for TrebleService"
 requires-python = ">=3.10"
 dependencies = [
     "grpcio",
+    "pillow",
     "protobuf",
     "zeroconf",
 ]
