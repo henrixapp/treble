@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../components/glass_container.dart';
+import '../components/treble_app_bar_title.dart';
 import '../theme/app_theme.dart';
 
 typedef PlayerOnSaveCallback =
@@ -112,7 +113,9 @@ class _PlayerStatisticsState extends State<PlayerStatistics> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.player?.displayName.value ?? "Player Analytics"),
+        title: TrebleAppBarTitle(
+          title: widget.player?.displayName.value ?? "Player Analytics",
+        ),
       ),
       body: Center(
         child: ConstrainedBox(

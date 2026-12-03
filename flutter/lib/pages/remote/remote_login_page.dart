@@ -5,6 +5,7 @@ import '../../bloc/remote/remote_auth_event.dart';
 import '../../bloc/remote/remote_auth_state.dart';
 import '../../components/glass_container.dart';
 import '../../components/remote_server_settings_dialog.dart';
+import '../../components/treble_app_bar_title.dart';
 import '../../theme/app_theme.dart';
 
 class RemoteLoginPage extends StatefulWidget {
@@ -34,8 +35,8 @@ class _RemoteLoginPageState extends State<RemoteLoginPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          _isRegister ? 'Create Remote Account' : 'Remote Darts Login',
+        title: TrebleAppBarTitle(
+          title: _isRegister ? 'Create Remote Account' : 'Remote Darts Login',
         ),
         actions: [
           IconButton(

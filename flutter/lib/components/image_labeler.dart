@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../bloc/dartboard/dartboard_bloc.dart';
 import '../bloc/dartboard/dartboard_event.dart';
+import '../components/treble_app_bar_title.dart';
 import '../generated/service.pbgrpc.dart';
 import '../theme/app_theme.dart';
 
@@ -360,49 +361,53 @@ class _ClickableLabelerState extends State<ClickableLabeler> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  'Cam ${widget.cameraConfig.camId}',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryCyan.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: AppTheme.primaryCyan.withValues(alpha: 0.4),
+        title: TrebleAppBarTitle(
+          titleWidget: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Cam ${widget.cameraConfig.camId}',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  child: Text(
-                    '$_calibratedCount / $totalVisible',
-                    style: AppTheme.monoMetric(
-                      fontSize: 11,
-                      color: AppTheme.primaryCyan,
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryCyan.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppTheme.primaryCyan.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Text(
+                      '$_calibratedCount / $totalVisible',
+                      style: AppTheme.monoMetric(
+                        fontSize: 11,
+                        color: AppTheme.primaryCyan,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            Text(
-              'Active: ${_shortLabel(_activeCorner)} (${isTrebleActive ? "Treble" : "Outside"})',
-              style: AppTheme.monoMetric(
-                fontSize: 11,
-                color: Colors.white60,
+                ],
               ),
-            ),
-          ],
+              Text(
+                'Active: ${_shortLabel(_activeCorner)} (${isTrebleActive ? "Treble" : "Outside"})',
+                style: AppTheme.monoMetric(
+                  fontSize: 11,
+                  color: Colors.white60,
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           IconButton(

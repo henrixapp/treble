@@ -10,6 +10,7 @@ import '../../bloc/remote/remote_lobby_event.dart';
 import '../../bloc/remote/remote_lobby_state.dart';
 import '../../components/glass_container.dart';
 import '../../components/remote_server_settings_dialog.dart';
+import '../../components/treble_app_bar_title.dart';
 import '../../data/repositories/remote_game_repository.dart';
 import '../../generated/remote_game.pb.dart';
 import '../../theme/app_theme.dart';
@@ -80,21 +81,23 @@ class _RemoteLobbyPageState extends State<RemoteLobbyPage>
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Remote Match Lobby'),
-              if (displayName.isNotEmpty)
-                Text(
-                  'Signed in as $displayName',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.primaryCyan,
-                    fontWeight: FontWeight.w600,
+          title: TrebleAppBarTitle(
+            titleWidget: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Remote Match Lobby'),
+                if (displayName.isNotEmpty)
+                  Text(
+                    'Signed in as $displayName',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.primaryCyan,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           actions: [
             IconButton(

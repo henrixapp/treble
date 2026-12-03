@@ -12,6 +12,7 @@ import '../engines/aim_assessment.dart';
 import '../engines/checkout_practice.dart';
 import '../engines/game_logic_engine.dart';
 import '../engines/half_it.dart';
+import '../components/treble_app_bar_title.dart';
 import '../theme/app_theme.dart';
 
 class NewGameCreator extends StatefulWidget {
@@ -79,7 +80,7 @@ class _NewGameCreatorState extends State<NewGameCreator> {
           ),
         ),
         appBar: AppBar(
-          title: const Text('New Match Setup'),
+          title: const TrebleAppBarTitle(title: 'New Match Setup'),
           bottom: TabBar(
             isScrollable: isNarrow,
             tabAlignment: isNarrow ? TabAlignment.start : TabAlignment.fill,

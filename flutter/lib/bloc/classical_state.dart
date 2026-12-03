@@ -57,7 +57,7 @@ class ClassicalLeg extends ClassicalState {
   List<Object> get props => [connected, mtch];
   @override
   ClassicalState copy(bool connected) {
-    return ClassicalEnded(this.mtch, this.boards, this.engine, connected);
+    return ClassicalLeg(this.mtch, this.boards, this.engine!, connected);
   }
 }
 

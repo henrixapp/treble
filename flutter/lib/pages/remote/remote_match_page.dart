@@ -16,6 +16,7 @@ import '../../components/dartboard.dart';
 import '../../components/glass_container.dart';
 import '../../components/heatmap.dart';
 import '../../components/mjpeg_stream_view.dart';
+import '../../components/treble_app_bar_title.dart';
 import '../../components/turn_select_dialog.dart';
 import '../../data/repositories/dartboard_repository.dart';
 import '../../data/repositories/remote_game_repository.dart';
@@ -277,24 +278,87 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
     return t.sector * t.multiplier;
   }
 
+  Future<void> _confirmAndLeaveRemoteMatch(
+    BuildContext context, {
+    required bool goHome,
+  }) async {
+    final isInProgress =
+        context.read<RemoteMatchBloc>().state is RemoteMatchInProgress;
+    if (!isInProgress) {
+      if (goHome) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      } else {
+        Navigator.of(context).pop();
+      }
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Leave remote match?'),
+        content: const Text(
+          'Leaving this match early may forfeit your current game progress.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.accentCoral,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Leave Match'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      if (goHome) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      } else {
+        Navigator.of(context).pop();
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final isInProgress = context.select<RemoteMatchBloc, bool>(
+      (b) => b.state is RemoteMatchInProgress,
+    );
+
+    return PopScope(
+      canPop: !isInProgress,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && isInProgress) {
+          _confirmAndLeaveRemoteMatch(context, goHome: false);
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Remote Match'),
-            Text(
-              'Room ${widget.matchCode}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppTheme.primaryCyan,
-                fontWeight: FontWeight.w600,
+        title: TrebleAppBarTitle(
+          onTap: () => _confirmAndLeaveRemoteMatch(context, goHome: true),
+          titleWidget: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Remote Match'),
+              Text(
+                'Room ${widget.matchCode}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.primaryCyan,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           IconButton(
@@ -324,7 +388,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
           IconButton(
             icon: const Icon(Icons.exit_to_app_rounded),
             tooltip: 'Exit Match',
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => _confirmAndLeaveRemoteMatch(context, goHome: false),
           ),
         ],
       ),
@@ -468,6 +532,7 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
           return const SizedBox.shrink();
         },
       ),
+    ),
     );
   }
 

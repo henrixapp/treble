@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../main.dart';
+import '../components/treble_app_bar_title.dart';
 import '../theme/app_theme.dart';
 
 typedef PlayerOnSaveCallback =
@@ -78,7 +79,9 @@ class _PlayerAddEditScreenState extends State<PlayerAddEditScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isEditing ? 'Edit Player Profile' : 'New Player Profile'),
+        title: TrebleAppBarTitle(
+          title: isEditing ? 'Edit Player Profile' : 'New Player Profile',
+        ),
       ),
       body: Center(
         child: ConstrainedBox(

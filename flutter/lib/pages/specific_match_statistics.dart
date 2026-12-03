@@ -8,6 +8,7 @@ import '../components/heatmap.dart';
 import '../engines/game_statistics.dart';
 import '../model/db.dart';
 import '../repository.dart';
+import '../components/treble_app_bar_title.dart';
 import '../theme/app_theme.dart';
 
 class SpecificMatchStatistics extends StatefulWidget {
@@ -34,7 +35,7 @@ class _SpecificMatchStatisticsState extends State<SpecificMatchStatistics> {
     final dateFormat = DateFormat('MMM d, yyyy · HH:mm');
 
     return Scaffold(
-      appBar: AppBar(title: const Text("Match Analytics")),
+      appBar: AppBar(title: const TrebleAppBarTitle(title: "Match Analytics")),
       body: FutureBuilder<List<dynamic>>(
         future: Future.wait([
           bloc.rep.getStatisticsForMatch(widget.matchInfo.matchId),

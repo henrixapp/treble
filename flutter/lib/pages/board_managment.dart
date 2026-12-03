@@ -6,6 +6,7 @@ import '../bloc/dartboard/dartboard_state.dart';
 import '../components/domain_port_input.dart';
 import '../components/glass_container.dart';
 import '../components/image_labeler.dart';
+import '../components/treble_app_bar_title.dart';
 import '../generated/service.pb.dart';
 import '../theme/app_theme.dart';
 
@@ -59,7 +60,7 @@ class _BoardManagementState extends State<BoardManagment> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Board Cameras & Calibration"),
+        title: const TrebleAppBarTitle(title: "Board Cameras & Calibration"),
         actions: [
           IconButton(
             tooltip: 'Refresh Cameras & Config',

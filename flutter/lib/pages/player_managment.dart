@@ -4,6 +4,7 @@ import 'package:treble/components/player_item.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../components/treble_app_bar_title.dart';
 import '../theme/app_theme.dart';
 
 class PlayerManagment extends StatefulWidget {
@@ -29,7 +30,7 @@ class _PlayerManagmentState extends State<PlayerManagment> {
         backgroundColor: AppTheme.primaryCyan,
         foregroundColor: const Color(0xFF061018),
       ),
-      appBar: AppBar(title: const Text("Player Roster")),
+      appBar: AppBar(title: const TrebleAppBarTitle(title: "Player Roster")),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
