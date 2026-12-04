@@ -49,7 +49,7 @@ Treble turns a standard steel-tip dartboard, a Raspberry Pi, and USB cameras int
   - **Camera Corner Calibrator**: 40-point (outer double & treble ring) `solvePnP` alignment with auto-detection, live wireframe projection, and zoom/loupe controls.
   - **Live Scoreboard, Camera Feeds, CV Debug Pipeline, and Dataset Review** views.
 - **Remote Multiplayer Server (`game_server/`)**:
-  - Authoritative Go backend with 6-character Match Codes, deterministic rules engines, GORM persistence, and WebRTC signaling (`proto/remote_game.proto`).
+  - Go backend with 6-character Match Codes, replicated turn relay, GORM persistence, and WebRTC signaling (`proto/remote_game.proto`).
 - **Mock Board Simulator (`mock_board/`)**:
   - Hardware-free Python gRPC + HTTP/SSE simulator for developing and testing without a Raspberry Pi or cameras.
 - **Nix & NixOS (`flake.nix`, `nixos-module.nix`)**:
@@ -61,12 +61,25 @@ Treble turns a standard steel-tip dartboard, a Raspberry Pi, and USB cameras int
 
 ```text
 +----------------------------------+         +----------------------------------+
-|     Flutter Companion App        |         |     Browser (Vue 3 Admin UI)     |
-|  iOS / Android / Desktop (BLoC)  |         |  TypeScript + Tailwind + gRPC-Web|
+|     Remote Game Server (Go)      |         |     Remote Flutter Peer(s)       |
+| game_server/ (:50052 / :443 TLS) |         |   Companion App + Local Board    |
+| Lobbies, Turn Relay, GORM, Caddy |         |                                  |
 +----------------+-----------------+         +----------------+-----------------+
+                 ^                                            ^
+                 | gRPC (:50052 / TLS)                        | WebRTC P2P
+                 | Auth, Turn Relay & Signaling               | Player & Board Video
+                 v                                            v
++----------------+--------------------------------------------+-----------------+
+|                            Flutter Companion App                              |
+|        iOS / Android / Desktop (BLoC, Drift, Local Game Engines)              |
++----------------+--------------------------------------------------------------+
+                 |                           +----------------------------------+
+        gRPC (HTTP/2 :50051, mDNS)           |     Browser (Vue 3 Admin UI)     |
+        + MJPEG Stream (:8082)               |  TypeScript + Tailwind + gRPC-Web|
+                 |                           +----------------+-----------------+
                  |                                            |
-        gRPC (HTTP/2 :50051)                         HTTP / gRPC-Web (:8080)
-        + WebRTC P2P (Remote)                                 v
+                 |                                 HTTP / gRPC-Web (:8080)
+                 |                                            v
                  |                           +----------------------------------+
                  |                           |   Nginx + treble-grpc-web-proxy  |
                  |                           |  Serves static UI & proxies RPCs |
@@ -75,13 +88,7 @@ Treble turns a standard steel-tip dartboard, a Raspberry Pi, and USB cameras int
                  v                                            v
 +-------------------------------------------------------------------------------+
 |                     Treble Python CV Server (Port 50051)                      |
-|         Multi-camera V4L2 capture, line detection, triangulation, mDNS        |
-+-------------------------------------------------------------------------------+
-                 ^
-                 |  gRPC + WebRTC Signaling
-+----------------+--------------------------------------------------------------+
-|                  Remote Game Server (game_server/, Go)                        |
-|          Match lobbies, authoritative rules, GORM, Caddy/Docker               |
+|     Multi-camera V4L2 capture, line detection, triangulation, MJPEG, mDNS     |
 +-------------------------------------------------------------------------------+
 ```
 
