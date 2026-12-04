@@ -59,11 +59,17 @@ const STATE_CONFIG: Record<
     color: '#EF4444',
     border: 'rgba(239, 68, 68, 0.5)',
   },
-    [SystemStatus_State.OVERMOTION_DETECTED]: {
+  [SystemStatus_State.OVERMOTION_DETECTED]: {
     label: 'OVERMOTION DETECTED',
     bg: 'rgba(239, 68, 68, 0.2)',
     color: '#EF4444',
     border: 'rgba(239, 68, 68, 0.5)',
+  },
+  [SystemStatus_State.TRIANGULATION_FAILED]: {
+    label: 'TRIANGULATION FAILED',
+    bg: 'rgba(249, 115, 22, 0.2)',
+    color: '#F97316',
+    border: 'rgba(249, 115, 22, 0.5)',
   },
 };
 

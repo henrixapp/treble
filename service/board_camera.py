@@ -10,7 +10,7 @@ import time
 try:
     from . import service_pb2, settings
     from .calibration_detector import auto_detect_corners
-    from .image_analyzer import ImageAnalyzer
+    from .image_analyzer import ImageAnalyzer, is_hand_like_geometry
     from .line_finder import get_line_finder_strategy
     from .utils import darts
     from .utils.debug_storage import save_camera_analysis_frames, save_debug_frame
@@ -19,7 +19,7 @@ except ImportError:
     import service_pb2
     import settings
     from calibration_detector import auto_detect_corners
-    from image_analyzer import ImageAnalyzer
+    from image_analyzer import ImageAnalyzer, is_hand_like_geometry
     from line_finder import get_line_finder_strategy
     from utils import darts
     from utils.debug_storage import save_camera_analysis_frames, save_debug_frame
@@ -61,6 +61,13 @@ class DartCamera(object):
     worker = None
     _lock = None
     _projected_wires = []
+    fps = 0.0
+    _fps_frames = 0
+    _fps_last_time = 0.0
+    current_dart_hand_like = False
+    _prev_tier1_small = None
+    _prev_sync_frame = None
+    _clean_full_frame = None
 
     def __init__(self, slot_id: str, v4l2_device: int | str, logger):
         self.slot_id = str(slot_id)
@@ -70,8 +77,25 @@ class DartCamera(object):
         self.stream = cv2.VideoCapture(v4l2_device, cv2.CAP_V4L2)
         if not self.stream.isOpened():
             self.logger.error(f"CAMERA {v4l2_device} (slot {slot_id}) not opened")
-        self.stream.set(cv2.CAP_PROP_FRAME_WIDTH, settings.CAMERA_WIDTH)  # 640
-        self.stream.set(cv2.CAP_PROP_FRAME_HEIGHT, settings.CAMERA_HEIGHT)  # 480
+        else:
+            fourcc_str = str(getattr(settings, "CAMERA_FOURCC", "MJPG")).strip()
+            if len(fourcc_str) == 4:
+                self.stream.set(
+                    cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*fourcc_str)
+                )
+            self.stream.set(cv2.CAP_PROP_FRAME_WIDTH, settings.CAMERA_WIDTH)
+            self.stream.set(cv2.CAP_PROP_FRAME_HEIGHT, settings.CAMERA_HEIGHT)
+            target_fps = int(getattr(settings, "CAMERA_FPS", 30))
+            if target_fps > 0:
+                self.stream.set(cv2.CAP_PROP_FPS, target_fps)
+            buf_size = int(getattr(settings, "CAMERA_BUFFERSIZE", 1))
+            if buf_size > 0:
+                self.stream.set(cv2.CAP_PROP_BUFFERSIZE, buf_size)
+            cap_info = self.get_capture_info()
+            self.logger.info(
+                f"CAMERA {v4l2_device} (slot {slot_id}) opened: "
+                f"{cap_info['fourcc']} {cap_info['width']}x{cap_info['height']} @ {cap_info['reported_fps']:.1f}fps"
+            )
 
         (self.grabbed, self.frame) = self.stream.read()
 
@@ -123,12 +147,12 @@ class DartCamera(object):
         self.current_dart_inlier_ratio = 0.0
         self.current_dart_disagreement = False
         self.current_dart_confidence = 0.0
+        self.current_dart_hand_like = False
         self.current_dart_details = {}
         self.last_debug_image_id = ""
         self.configured = (
             self.camera_matrix is not None and self.dist_coeffs is not None
         )
-        self.roi_mask = None
         self.camera_config = load_file_json(
             f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.cfg.json"
         )
@@ -142,15 +166,20 @@ class DartCamera(object):
             )
             self.camera_config.cam_id = self.cam_id
 
-        self._update_roi_mask()
-
         self._lock = threading.Lock()
         self.worker = None
+        self.fps = 0.0
+        self._fps_frames = 0
+        self._fps_last_time = time.monotonic()
+        self._prev_tier1_small = None
+        self._prev_sync_frame = None
+        self._clean_full_frame = self.frame if self.grabbed else None
         self._latest_status = {
             "changed_pixels": 0,
             "percent_change": 0.0,
             "motion_detected": False,
             "overmotion_detected": False,
+            "frame_diff_percent": 0.0,
             "timestamp_ms": int(time.time() * 1000),
         }
         self._projected_wires = []
@@ -190,29 +219,65 @@ class DartCamera(object):
             self.frame = frame
             self.data["frame"] = frame
 
-            ref_float = self.data.get("ref_frame_float")
-            if ref_float is None or ref_float.shape != frame.shape:
-                self.data["ref_frame_float"] = frame.astype(np.float32)
-                before_frame = frame
+            now_mono = time.monotonic()
+            if self._fps_last_time <= 0.0:
+                self._fps_last_time = now_mono
+            self._fps_frames += 1
+            elapsed_fps = now_mono - self._fps_last_time
+            if elapsed_fps >= 1.0:
+                self.fps = float(self._fps_frames / elapsed_fps)
+                self._fps_frames = 0
+                self._fps_last_time = now_mono
+
+            orig_h, orig_w = frame.shape[:2]
+            dw = getattr(settings, "TIER1_DOWNSCALE_WIDTH", 640)
+            if dw > 0 and orig_w > dw:
+                scale = dw / float(orig_w)
+                dh = max(1, int(round(orig_h * scale)))
+                tier1_frame = cv2.resize(frame, (dw, dh), interpolation=cv2.INTER_LINEAR)
+                area_scale = scale * scale
+                min_px_t1 = max(1, int(round(settings.MIN_PIXEL_CHANGE * area_scale)))
+                min_cc_t1 = max(4, int(round(25 * area_scale)))
             else:
-                before_frame = np.clip(ref_float, 0, 255).astype(np.uint8)
-            self.data["before_frame"] = before_frame
+                tier1_frame = frame
+                min_px_t1 = settings.MIN_PIXEL_CHANGE
+                min_cc_t1 = 25
+
+            ref_small = self.data.get("ref_small_float")
+            if ref_small is None or ref_small.shape != tier1_frame.shape:
+                self.data["ref_small_float"] = tier1_frame.astype(np.float32)
+                before_small = tier1_frame
+                self._clean_full_frame = frame
+                self.data["before_frame"] = frame
+            else:
+                before_small = np.clip(ref_small, 0, 255).astype(np.uint8)
+
+            frame_diff_pct = ImageAnalyzer.compute_frame_diff_percent(
+                tier1_frame, self._prev_tier1_small
+            )
+            self._prev_tier1_small = tier1_frame
 
             analysis_data = ImageAnalyzer.analyze(
                 cam_id=self.cam_id,
-                current_frame=frame,
-                before_frame=before_frame,
+                current_frame=tier1_frame,
+                before_frame=before_small,
                 debug_sink=None,
                 line_finder=None,
                 find_lines=False,
                 emit_debug_images=False,
+                min_pixel_change_override=min_px_t1,
+                min_cc_area_override=min_cc_t1,
             )
 
             is_motion = analysis_data.motion_detected
             is_over_motion = settings.MAX_PERCENT_CHANGE < analysis_data.percent_change
 
-            if not is_motion:
-                cv2.accumulateWeighted(frame, self.data["ref_frame_float"], 0.1)
+            if not is_motion and not is_over_motion:
+                cv2.accumulateWeighted(tier1_frame, self.data["ref_small_float"], 0.1)
+                self._clean_full_frame = frame
+                self.data["before_frame"] = frame
+            elif self.data.get("before_frame") is None and self._clean_full_frame is not None:
+                self.data["before_frame"] = self._clean_full_frame
 
             self.data["changed_pixels"] = analysis_data.changed_pixels
             self.data["percent_change"] = analysis_data.percent_change
@@ -223,35 +288,27 @@ class DartCamera(object):
                 "percent_change": analysis_data.percent_change,
                 "motion_detected": is_motion,
                 "overmotion_detected": is_over_motion,
+                "frame_diff_percent": frame_diff_pct,
                 "timestamp_ms": int(time.time() * 1000),
             }
 
-    def _update_roi_mask(self):
-        if (
-            self.camera_config is None
-            or not self.camera_config.corners
-            or len(self.camera_config.corners) < 3
-        ):
-            self.roi_mask = None
-            return
-
-        self.roi_mask = darts.compute_board_roi_mask(
-            camera_matrix=self.camera_matrix,
-            dist_coeffs=self.dist_coeffs,
-            rvec=self.rvec,
-            tvec=self.tvec,
-            width=self.w,
-            height=self.h,
-            buffer_px=getattr(settings, "TREBLE_MASK_BUFFER_PX", 40),
-            corners=self.camera_config.corners if self.camera_config else None,
-        )
-
-    def _get_masked_frame(self, frame: np.ndarray | None) -> np.ndarray | None:
-        if frame is None or self.roi_mask is None:
-            return frame
-        if frame.shape[:2] != self.roi_mask.shape:
-            return frame
-        return cv2.bitwise_and(frame, frame, mask=self.roi_mask)
+    def get_capture_info(self) -> dict:
+        """Returns negotiated V4L2 FourCC, resolution, and reported FPS for this camera."""
+        if not self.stream or not self.stream.isOpened():
+            return {
+                "fourcc": "NONE",
+                "width": getattr(self, "w", 0),
+                "height": getattr(self, "h", 0),
+                "reported_fps": 0.0,
+            }
+        fc_int = int(self.stream.get(cv2.CAP_PROP_FOURCC))
+        fourcc = "".join(chr((fc_int >> (8 * i)) & 0xFF) for i in range(4)).strip("\x00") or "UNK"
+        return {
+            "fourcc": fourcc,
+            "width": int(self.stream.get(cv2.CAP_PROP_FRAME_WIDTH)),
+            "height": int(self.stream.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+            "reported_fps": float(self.stream.get(cv2.CAP_PROP_FPS)),
+        }
 
     def get_image(self):
         if self.stream and self.stream.isOpened():
@@ -375,6 +432,37 @@ class DartCamera(object):
             calib.tvec.extend(self.tvec.flatten().astype(float).tolist())
         return calib
 
+    def has_hand_like_geometry(self) -> bool:
+        return bool(getattr(self, "current_dart_hand_like", False))
+
+    def is_frame_quiet(self, threshold_percent: float | None = None) -> tuple[bool, bool]:
+        """
+        Checks whether consecutive frames on this camera have settled (low inter-frame diff)
+        and whether overmotion is currently active. Used for dynamic overmotion settle-exit.
+        """
+        thresh = (
+            threshold_percent
+            if threshold_percent is not None
+            else settings.OVERMOTION_FRAME_DIFF_THRESHOLD
+        )
+        worker = getattr(self, "worker", None)
+        if worker is not None and worker.is_alive():
+            with self._lock:
+                status = self._latest_status
+                diff_pct = float(status.get("frame_diff_percent", 0.0))
+                is_over = bool(status.get("overmotion_detected", False))
+            return (diff_pct <= thresh and not is_over), is_over
+
+        frame = self.get_image()
+        if frame is None:
+            return True, False
+        diff_pct = ImageAnalyzer.compute_frame_diff_percent(
+            frame, self._prev_sync_frame, downscale_width=getattr(settings, "TIER1_DOWNSCALE_WIDTH", 640)
+        )
+        self._prev_sync_frame = frame
+        self.data["frame"] = frame
+        return diff_pct <= thresh, False
+
     def detect_motion(self, frame: np.ndarray | None = None):
         worker = getattr(self, "worker", None)
         if frame is not None or worker is None or not worker.is_alive():
@@ -396,6 +484,14 @@ class DartCamera(object):
 
             self.data["before_frame"] = before_frame
 
+            frame_diff_pct = ImageAnalyzer.compute_frame_diff_percent(
+                current_frame,
+                self._prev_sync_frame,
+                downscale_width=getattr(settings, "TIER1_DOWNSCALE_WIDTH", 640),
+            )
+            self._prev_sync_frame = current_frame
+
+            meta_out = {}
             analysis_data = ImageAnalyzer.analyze(
                 cam_id=self.cam_id,
                 current_frame=current_frame,
@@ -404,6 +500,7 @@ class DartCamera(object):
                 line_finder=self.line_finder,
                 find_lines=True,
                 emit_debug_images=True,
+                meta_out=meta_out,
             )
             analysis_data.projected_wires.extend(self._projected_wires)
             if self.camera_config is not None:
@@ -417,10 +514,18 @@ class DartCamera(object):
             is_motion = analysis_data.motion_detected
             is_over_motion = settings.MAX_PERCENT_CHANGE < analysis_data.percent_change
 
-            if not is_motion:
+            if not is_motion and not is_over_motion:
                 cv2.accumulateWeighted(current_frame, self.data["ref_frame_float"], 0.1)
 
             self.data["motion_detected"] = is_motion
+            self._latest_status = {
+                "changed_pixels": analysis_data.changed_pixels,
+                "percent_change": analysis_data.percent_change,
+                "motion_detected": is_motion,
+                "overmotion_detected": is_over_motion,
+                "frame_diff_percent": frame_diff_pct,
+                "timestamp_ms": int(time.time() * 1000),
+            }
             return (
                 analysis_data.changed_pixels,
                 analysis_data.percent_change,
@@ -450,27 +555,36 @@ class DartCamera(object):
             )
             self.data["frame"] = current_frame
             self.data["before_frame"] = current_frame
+            self._clean_full_frame = current_frame
+            self._prev_tier1_small = None
+            self._prev_sync_frame = current_frame
+            self.data["ref_small_float"] = None
             if current_frame is not None:
                 self.data["ref_frame_float"] = current_frame.astype(np.float32)
             self.darts_removed()
 
-    def detect_dart(self):
+    def detect_dart(self, emit_debug_images: bool = True, fallback_only: bool = False):
         with self._lock:
             current_frame = self.data.get("frame")
             before_frame = self.data.get("before_frame")
             frame_delta = self.data.get("frame_delta")
 
+            meta_out = {}
             analysis_data = None
             if current_frame is not None and before_frame is not None:
                 analysis_data = ImageAnalyzer.analyze(
                     cam_id=self.cam_id,
                     current_frame=current_frame,
                     before_frame=before_frame,
-                    debug_sink=self.save_debug_image,
+                    debug_sink=self.save_debug_image if emit_debug_images else None,
                     line_finder=self.line_finder,
                     find_lines=True,
-                    emit_debug_images=True,
+                    emit_debug_images=emit_debug_images,
+                    fallback_only=fallback_only,
+                    meta_out=meta_out,
                 )
+                if "frame_delta" in meta_out:
+                    self.data["frame_delta"] = meta_out["frame_delta"]
                 analysis_data.projected_wires.extend(self._projected_wires)
                 if self.camera_config is not None:
                     analysis_data.camera_config.CopyFrom(self.camera_config)
@@ -527,6 +641,10 @@ class DartCamera(object):
                                 fail_reason=str(cand.get("fail_reason", "")),
                             )
                         )
+                changed_px = int(cv2.countNonZero(frame_delta))
+                meta_out["hand_like"] = is_hand_like_geometry(
+                    frame_delta, res, changed_px
+                )
                 analysis_data.projected_wires.extend(self._projected_wires)
                 if self.camera_config is not None:
                     analysis_data.camera_config.CopyFrom(self.camera_config)
@@ -556,17 +674,19 @@ class DartCamera(object):
                 self.current_dart_inlier_ratio = analysis_data.inlier_ratio
                 self.current_dart_disagreement = analysis_data.line_disagreement
                 self.current_dart_confidence = analysis_data.confidence
+                self.current_dart_hand_like = bool(meta_out.get("hand_like", False))
             else:
                 self.current_dart_inlier_ratio = 0.0
                 self.current_dart_disagreement = False
                 self.current_dart_confidence = 0.0
-
+                self.current_dart_hand_like = False
 
     def darts_removed(self):
         self.current_dart_line = None
         self.current_dart_inlier_ratio = 0.0
         self.current_dart_disagreement = False
         self.current_dart_confidence = 0.0
+        self.current_dart_hand_like = False
         self.current_dart_details = {}
         if self.data.get("frame") is not None:
             self.data["ref_frame_float"] = self.data["frame"].astype(np.float32)
@@ -574,7 +694,7 @@ class DartCamera(object):
         self.data["motion_detected"] = False
         self.data["changed_pixels"] = 0
         self.data["percent_change"] = 0.0
-        self.data["last_analysis_data"] =None
+        self.data["last_analysis_data"] = None
     def get_config(self):
         if self.camera_config is None:
             return service_pb2.CameraConfig(cam_id=self.cam_id, corners=[])
@@ -610,12 +730,10 @@ class DartCamera(object):
             save_file_np(
                 f"{settings.CONFIG_DIR}/cam_{self.safe_slot}.tvec.npy", np.array([tvec])
             )
-            self._update_roi_mask()
             self._update_projected_wires()
             self.logger.info("Calibrated camera and saved parameters")
             return True
 
-        self._update_roi_mask()
         return False
 
     def auto_detect_corners(

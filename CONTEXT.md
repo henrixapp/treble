@@ -44,15 +44,20 @@ _Avoid_: Dataset dump, permanent debug dir
 
 
 ### Board Wire Model
-The canonical 3D geometric coordinates representing the 20 radial segment wires and board boundary, used for camera projection overlays and ROI mask computation.
+The canonical 3D geometric coordinates representing the 20 radial segment wires and board boundary, used for camera projection overlays.
 _Avoid_: Projected wire points, manual sector rays
 
 ### Projected Calibration Wireframe
 The 2D camera-projected geometric wireframe computed by the backend from candidate or saved corner points (via camera calibration / solvePnP and 3D wire model projection), comprising the radial spoke lines connecting opposite endpoints, the outer double boundary ellipse, and the treble inner and treble outer rings.
 _Avoid_: Client-side ellipse approximation, 2D fitted web, Ellipsoid wireframe
 
-### Board ROI Mask
-A 2D binary spatial mask generated from a camera's calibrated corner points (convex hull / polygon) expanded by a buffer distance, used to isolate the active dartboard area and ignore background motion or artifacts outside the board.
+### Active Camera
+A Dart Camera that is currently connected and calibrated, forming the denominator for quorum and dissent calculations.
+_Avoid_: Registered camera, configured slot
+
+### Dissent Budget
+The maximum number of Active Cameras permitted to fail or disagree during motion triggering or dart reporting (`MAX_DISSENT`), requiring at least `max(2, active_cameras - MAX_DISSENT)` cameras to concur.
+_Avoid_: Fixed consensus threshold, static quorum
 
 ### Calibration Corner
 A named 2D-to-3D reference correspondence located at the intersection of a radial segment wire with either the outer double ring (`outsideXtoY`) or the outer treble ring (`trebleXtoY`).
@@ -90,7 +95,7 @@ The triggered computer vision stage executed after motion settles, where line fi
 _Avoid_: Heavy pass, line detection stage
 
 ### System Status
-The canonical operational state of the vision pipeline broadcast to clients, detailing current activity (Idle, Continuous Motion Tracking, Dart Detection Phase, Calibration, Overmotion, Error) and per-camera health metrics.
+The canonical operational state of the vision pipeline broadcast to clients, detailing current activity (Idle, Continuous Motion Tracking, Dart Detection Phase, Calibration, Overmotion, Triangulation Failed, Error) and per-camera health metrics.
 _Avoid_: Board state, Server status, Device status
 
 ## Dart Game & Scoring Domain
@@ -140,7 +145,7 @@ The automatic placement and progression of camera-detected Throws directly into 
 _Avoid_: Auto-commit, Dart auto-fill
 
 ### Dart Retrieval
-The physical removal of thrown darts from the dartboard by a player, identified digitally by the vision pipeline transitioning into `OVERMOTION_DETECTED`.
+The physical removal of thrown darts from the dartboard by a player, identified digitally by the vision pipeline transitioning into `OVERMOTION_DETECTED` (via large-area motion or multi-camera non-dart occlusion) and persisting until the scene dynamically settles.
 _Avoid_: Takeout, Hand pull, Clearing the board
 
 ### Auto-Commit

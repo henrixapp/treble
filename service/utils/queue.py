@@ -39,6 +39,11 @@ class TopicBroadcaster:
         logger.debug(f"Subscribed {subscriber_id} to topic '{topic}'")
         return subscriber_id, q
 
+    def has_subscribers(self, topic: str) -> bool:
+        """Returns True if at least one subscriber is currently registered for `topic`."""
+        with self._lock:
+            return bool(self._topics.get(topic))
+
     def unsubscribe(self, topic: str, subscriber_id: str):
         with self._lock:
             if topic in self._topics and subscriber_id in self._topics[topic]:

@@ -1,4 +1,5 @@
 service/service_pb2.py
+service/service_pb2_grpc.py
 .DS_Store
 MODULE.bazel.lock
 bazel-*

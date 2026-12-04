@@ -101,6 +101,20 @@ class TestGeometryRobust(unittest.TestCase):
         self.assertLess(err0, 1.0)
         self.assertLess(err2, 1.0)
 
+    def test_incompatible_two_cameras_rejected(self):
+        # Two lines from the same/parallel baseline whose planes do not agree within max_reprojection_error_px
+        bad_line0 = self.line_params0.copy()
+        bad_line0[2] += 150.0  # 150px incompatible shift
+
+        lines = [
+            (self.line_params0, self.P0),
+            (bad_line0, self.P0),
+        ]
+        p1, p2, indices = compute_3d_line_robust(lines, max_reprojection_error_px=12.0)
+        self.assertIsNone(p1)
+        self.assertIsNone(p2)
+        self.assertEqual(indices, [])
+
     def test_physical_points_on_ray_near_board(self):
         from service.utils.geometry import compute_3d_line, intersect_line_plane
 

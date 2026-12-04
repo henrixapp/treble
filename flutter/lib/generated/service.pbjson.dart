@@ -492,6 +492,7 @@ const SystemStatus_State$json = {
     {'1': 'CALIBRATING', '2': 4},
     {'1': 'ERROR', '2': 5},
     {'1': 'OVERMOTION_DETECTED', '2': 6},
+    {'1': 'TRIANGULATION_FAILED', '2': 7},
   ],
 };
 
@@ -501,10 +502,10 @@ final $typed_data.Uint8List systemStatusDescriptor = $convert.base64Decode(
     'IuU3lzdGVtU3RhdHVzLlN0YXRlUgVzdGF0ZRIdCgpzeXN0ZW1fZnBzGAIgASgCUglzeXN0ZW1G'
     'cHMSTwoPY2FtZXJhX3N0YXR1c2VzGAMgAygLMiYuYXBwLmhlbnJpeC50cmVibGUuc2VydmVyLk'
     'NhbWVyYVN0YXR1c1IOY2FtZXJhU3RhdHVzZXMSGAoHbWVzc2FnZRgEIAEoCVIHbWVzc2FnZRIh'
-    'Cgx0aW1lc3RhbXBfbXMYBSABKANSC3RpbWVzdGFtcE1zIoMBCgVTdGF0ZRIRCg1VTklOSVRJQU'
+    'Cgx0aW1lc3RhbXBfbXMYBSABKANSC3RpbWVzdGFtcE1zIp0BCgVTdGF0ZRIRCg1VTklOSVRJQU'
     'xJWkVEEAASCAoESURMRRABEhMKD01PVElPTl9ERVRFQ1RFRBACEhMKD1BST0NFU1NJTkdfREFS'
     'VBADEg8KC0NBTElCUkFUSU5HEAQSCQoFRVJST1IQBRIXChNPVkVSTU9USU9OX0RFVEVDVEVEEA'
-    'Y=');
+    'YSGAoUVFJJQU5HVUxBVElPTl9GQUlMRUQQBw==');
 
 @$core.Deprecated('Use cameraStatusDescriptor instead')
 const CameraStatus$json = {

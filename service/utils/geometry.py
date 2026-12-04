@@ -164,27 +164,7 @@ def compute_3d_line_robust(
         final_indices = [camera_indices[i] for i in best_inliers]
         return p1_final, p2_final, final_indices
 
-    # Fallback to greedy backward elimination
-    point1, point2 = compute_3d_line(lines)
-    errors = [
-        reprojection_error_2d(l_params, proj_mat, point1, point2)
-        for l_params, proj_mat in lines
-    ]
-    max_err = max(errors) if errors else 0.0
-
-    if max_err > max_reprojection_error_px and len(lines) > 2:
-        worst_idx = int(np.argmax(errors))
-        remaining_lines = [l for i, l in enumerate(lines) if i != worst_idx]
-        remaining_indices = [
-            idx for i, idx in enumerate(camera_indices) if i != worst_idx
-        ]
-        return compute_3d_line_robust(
-            remaining_lines,
-            max_reprojection_error_px=max_reprojection_error_px,
-            camera_indices=remaining_indices,
-        )
-
-    return point1, point2, camera_indices
+    return None, None, []
 
 
 def slopeInDegreeFromLine(vec):

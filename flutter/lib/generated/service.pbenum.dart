@@ -193,6 +193,8 @@ class SystemStatus_State extends $pb.ProtobufEnum {
       SystemStatus_State._(5, _omitEnumNames ? '' : 'ERROR');
   static const SystemStatus_State OVERMOTION_DETECTED =
       SystemStatus_State._(6, _omitEnumNames ? '' : 'OVERMOTION_DETECTED');
+  static const SystemStatus_State TRIANGULATION_FAILED =
+      SystemStatus_State._(7, _omitEnumNames ? '' : 'TRIANGULATION_FAILED');
 
   static const $core.List<SystemStatus_State> values = <SystemStatus_State>[
     UNINITIALIZED,
@@ -202,10 +204,11 @@ class SystemStatus_State extends $pb.ProtobufEnum {
     CALIBRATING,
     ERROR,
     OVERMOTION_DETECTED,
+    TRIANGULATION_FAILED,
   ];
 
   static final $core.List<SystemStatus_State?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 6);
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
   static SystemStatus_State? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

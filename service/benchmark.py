@@ -14,9 +14,11 @@ import json
 import logging
 import math
 import os
+import platform
 import sys
 import threading
 import time
+from concurrent import futures
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -28,9 +30,10 @@ repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if repo_root not in sys.path:
     sys.path.insert(0, repo_root)
 
-from service import board_manager, service_pb2
+from service import board_manager, service_pb2, settings
 from service.board_camera import DartCamera
 from service.board_manager import BoardManager
+from service.image_analyzer import ImageAnalyzer
 from service.line_finder import get_line_finder_strategy
 from service.utils.darts import coords_to_score
 
@@ -110,7 +113,6 @@ class BenchmarkCamera(DartCamera):
         self.configured = False
         self.camera_config = None
         self._projected_wires = []
-        self._roi_mask = None
 
 
 @dataclass
@@ -234,7 +236,6 @@ def evaluate_event(
                 )
             )
         cam.camera_config = service_pb2.CameraConfig(cam_id=cid, corners=corners)
-        cam._update_roi_mask()
         cam._update_projected_wires()
 
     # Replay before & current frames through cameras
@@ -537,13 +538,290 @@ def json_serialize_fallback(o: Any) -> Any:
     return str(o)
 
 
+def _percentile_stats(samples_ms: List[float]) -> Dict[str, float]:
+    if not samples_ms:
+        return {"mean": 0.0, "p50": 0.0, "p95": 0.0, "max": 0.0}
+    arr = np.asarray(samples_ms, dtype=np.float64)
+    return {
+        "mean": float(np.mean(arr)),
+        "p50": float(np.percentile(arr, 50)),
+        "p95": float(np.percentile(arr, 95)),
+        "max": float(np.max(arr)),
+    }
+
+
+def _make_synthetic_frames(width: int = 1280, height: int = 720) -> Tuple[np.ndarray, np.ndarray]:
+    """Builds a realistic textured dartboard-like background frame and a frame with a synthetic dart."""
+    rng = np.random.default_rng(42)
+    bg = rng.integers(30, 80, size=(height, width, 3), dtype=np.uint8)
+    cx, cy = width // 2, height // 2
+    cv2.circle(bg, (cx, cy), min(width, height) // 3, (40, 140, 40), 3)
+    cv2.circle(bg, (cx, cy), min(width, height) // 5, (40, 40, 180), 2)
+    for deg in range(0, 360, 18):
+        rad = math.radians(deg)
+        ex = int(cx + (min(width, height) // 3) * math.cos(rad))
+        ey = int(cy + (min(width, height) // 3) * math.sin(rad))
+        cv2.line(bg, (cx, cy), (ex, ey), (200, 200, 200), 1)
+
+    curr = bg.copy()
+    # Shaft + tip
+    cv2.line(curr, (cx - 40, cy - 160), (cx + 10, cy - 20), (220, 220, 220), 6)
+    # Flight
+    pts = np.array(
+        [[cx - 60, cy - 190], [cx - 20, cy - 195], [cx - 35, cy - 145], [cx - 65, cy - 155]],
+        dtype=np.int32,
+    )
+    cv2.fillPoly(curr, [pts], (30, 60, 230))
+    return bg, curr
+
+
+def run_tier1_throughput_benchmark(
+    num_cams: int = 3,
+    duration_s: float = 2.0,
+    width: int = 1280,
+    height: int = 720,
+    downscale_width: int = settings.TIER1_DOWNSCALE_WIDTH,
+) -> Dict[str, Any]:
+    """Benchmarks multi-threaded Tier 1 Continuous Motion Tracking FPS on synthetic frames."""
+    logger = logging.getLogger("BenchmarkTier1")
+    logger.setLevel(logging.WARNING)
+    bg, curr = _make_synthetic_frames(width=width, height=height)
+    cams = [BenchmarkCamera(f"bench_{i}", logger) for i in range(num_cams)]
+
+    orig_dw = settings.TIER1_DOWNSCALE_WIDTH
+    settings.TIER1_DOWNSCALE_WIDTH = downscale_width
+    stop_evt = threading.Event()
+    frame_counts = [0] * num_cams
+    latencies_ms: List[List[float]] = [[] for _ in range(num_cams)]
+
+    def worker_fn(idx: int):
+        cam = cams[idx]
+        cam.clear_camera(frame=bg)
+        toggle = False
+        while not stop_evt.is_set():
+            t0 = time.perf_counter()
+            frame = curr if toggle else bg
+            toggle = not toggle
+            cam._worker_process_frame(frame)
+            latencies_ms[idx].append((time.perf_counter() - t0) * 1000.0)
+            frame_counts[idx] += 1
+
+    try:
+        threads = [threading.Thread(target=worker_fn, args=(i,), daemon=True) for i in range(num_cams)]
+        t_start = time.perf_counter()
+        for t in threads:
+            t.start()
+        time.sleep(duration_s)
+        stop_evt.set()
+        for t in threads:
+            t.join(timeout=2.0)
+        elapsed = time.perf_counter() - t_start
+    finally:
+        settings.TIER1_DOWNSCALE_WIDTH = orig_dw
+
+    per_cam_fps = [c / elapsed if elapsed > 0 else 0.0 for c in frame_counts]
+    all_lat = [ms for sub in latencies_ms for ms in sub]
+    return {
+        "num_cams": num_cams,
+        "resolution": f"{width}x{height}",
+        "downscale_width": downscale_width,
+        "elapsed_s": elapsed,
+        "total_frames": sum(frame_counts),
+        "aggregate_fps": sum(frame_counts) / elapsed if elapsed > 0 else 0.0,
+        "per_cam_fps_mean": float(np.mean(per_cam_fps)) if per_cam_fps else 0.0,
+        "frame_latency_ms": _percentile_stats(all_lat),
+    }
+
+
+def run_tier2_stage_benchmark(
+    iterations: int = 25,
+    num_cams: int = 3,
+    width: int = 1280,
+    height: int = 720,
+    fallback_only: bool = True,
+    emit_debug_images: bool = False,
+) -> Dict[str, Any]:
+    """Benchmarks Tier 2 per-stage latency across N calibrated cameras."""
+    logger = logging.getLogger("BenchmarkTier2")
+    logger.setLevel(logging.WARNING)
+    bg, curr = _make_synthetic_frames(width=width, height=height)
+
+    K = np.array([[1000.0, 0.0, width / 2.0], [0.0, 1000.0, height / 2.0], [0.0, 0.0, 1.0]], dtype=np.float32)
+    cam_poses = [
+        (np.array([0.0, 0.12, 0.0], dtype=np.float32), np.array([-0.25, 0.0, 2.0], dtype=np.float32)),
+        (np.array([0.12, 0.0, 0.0], dtype=np.float32), np.array([0.0, -0.25, 2.0], dtype=np.float32)),
+        (np.array([-0.10, -0.10, 0.0], dtype=np.float32), np.array([0.22, 0.22, 2.0], dtype=np.float32)),
+        (np.array([0.05, -0.12, 0.0], dtype=np.float32), np.array([-0.15, 0.22, 2.0], dtype=np.float32)),
+    ]
+
+    board_manager.save_dataset_event = lambda *args, **kwargs: None
+    board_manager.stage_dataset_event = lambda *args, **kwargs: None
+    board_manager.cleanup_expired_staging = lambda *args, **kwargs: 0
+
+    cam_ids = [f"bench_{i}" for i in range(num_cams)]
+    bm = BoardManager(
+        logger,
+        cam_ids,
+        camera_factory=lambda spec, log: BenchmarkCamera(spec, log),
+        enable_dataset_staging=False,
+    )
+    for idx, cid in enumerate(cam_ids):
+        cam = bm.cameras[cid]
+        rvec, tvec = cam_poses[idx % len(cam_poses)]
+        cam.camera_matrix = K
+        cam.dist_coeffs = np.zeros(5, dtype=np.float32)
+        cam.rvec = rvec
+        cam.tvec = tvec
+        cam.configured = True
+
+    stage_times: Dict[str, List[float]] = {
+        "preprocess_ms": [],
+        "debug_encode_ms": [],
+        "dart_line_ms": [],
+        "ensemble_ms": [],
+        "triangulation_ms": [],
+        "total_tier2_ms": [],
+    }
+
+    line_finder = get_line_finder_strategy()
+    cams = list(bm.cameras.values())
+
+    def _run_cam(cam: BenchmarkCamera) -> Dict[str, float]:
+        meta: Dict[str, Any] = {}
+        ImageAnalyzer.analyze(
+            cam_id=cam.cam_id,
+            current_frame=curr,
+            before_frame=bg,
+            debug_sink=cam.save_debug_image if emit_debug_images else None,
+            line_finder=line_finder,
+            find_lines=True,
+            emit_debug_images=emit_debug_images,
+            fallback_only=fallback_only,
+            meta_out=meta,
+        )
+        return meta.get("timings", {})
+
+    with futures.ThreadPoolExecutor(max_workers=max(num_cams, 1)) as pool:
+        for _ in range(iterations):
+            t_all0 = time.perf_counter()
+            timings_list = list(pool.map(_run_cam, cams))
+            for t_dict in timings_list:
+                for k in ("preprocess_ms", "debug_encode_ms", "dart_line_ms", "ensemble_ms"):
+                    stage_times[k].append(float(t_dict.get(k, 0.0)))
+
+            # Assign dummy valid lines so compute_dart triangulation cost is also measured
+            for cam in cams:
+                cam.current_dart_line = [
+                    np.array([width / 2.0 - 40.0, height / 2.0 - 160.0]),
+                    np.array([width / 2.0 + 10.0, height / 2.0 - 20.0]),
+                ]
+            t_tri0 = time.perf_counter()
+            bm.compute_dart(event_id="bench_tri")
+            stage_times["triangulation_ms"].append((time.perf_counter() - t_tri0) * 1000.0)
+            stage_times["total_tier2_ms"].append((time.perf_counter() - t_all0) * 1000.0)
+
+    bm.close()
+    return {
+        "iterations": iterations,
+        "num_cams": num_cams,
+        "fallback_only": fallback_only,
+        "emit_debug_images": emit_debug_images,
+        "stages_ms": {k: _percentile_stats(v) for k, v in stage_times.items()},
+    }
+
+
+def run_live_camera_benchmark(cam_specs: List[str], duration_s: float = 3.0) -> Dict[str, Any]:
+    """Probes live V4L2 camera acquisition + Tier 1 worker FPS on attached hardware."""
+    logger = logging.getLogger("BenchmarkLive")
+    logger.setLevel(logging.WARNING)
+    bm = BoardManager(logger, cam_specs, enable_dataset_staging=False)
+    try:
+        time.sleep(duration_s)
+        cam_stats = []
+        for cid, cam in bm.cameras.items():
+            cap_info = cam.get_capture_info() if hasattr(cam, "get_capture_info") else {}
+            cam_stats.append(
+                {
+                    "cam_id": cid,
+                    "v4l2_device": str(getattr(cam, "v4l2_device", "")),
+                    "connected": bool(getattr(cam, "grabbed", False)),
+                    "resolution": f"{getattr(cam, 'w', 0)}x{getattr(cam, 'h', 0)}",
+                    "fourcc": cap_info.get("fourcc", "UNK"),
+                    "reported_fps": cap_info.get("reported_fps", 0.0),
+                    "tier1_fps": float(getattr(cam, "fps", 0.0)),
+                }
+            )
+        return {
+            "duration_s": duration_s,
+            "cameras": cam_stats,
+        }
+    finally:
+        bm.close()
+
+
+def print_rpi_profile_report(profile: Dict[str, Any]):
+    sep = "=" * 80
+    print(sep)
+    print(" TREBLE RASPBERRY PI PERFORMANCE PROFILE ")
+    print(sep)
+    sys_info = profile["system"]
+    print(
+        f"Host: {sys_info['arch']} | CPUs: {sys_info['cpu_count']} | "
+        f"OpenCV: {sys_info['opencv_version']} (threads={sys_info['opencv_threads']}) | "
+        f"MAX_DISSENT={sys_info['max_dissent']}"
+    )
+    print("-" * 80)
+    print("TIER 1 CONTINUOUS MOTION TRACKING (3 threads):")
+    for label, key in [
+        ("Optimized (downscaled)", "tier1_optimized"),
+        ("Baseline (full-res 720p)", "tier1_fullres"),
+    ]:
+        t1 = profile[key]
+        lat = t1["frame_latency_ms"]
+        print(
+            f"  {label:<26}: {t1['per_cam_fps_mean']:6.1f} FPS/cam "
+            f"(agg {t1['aggregate_fps']:6.1f} FPS) | "
+            f"p50={lat['p50']:5.2f}ms p95={lat['p95']:5.2f}ms max={lat['max']:5.2f}ms"
+        )
+    print("-" * 80)
+    print("TIER 2 DART DETECTION PHASE (parallel across cameras):")
+    for label, key in [
+        ("Optimized (fallback_only, lazy JPEG)", "tier2_optimized"),
+        ("Baseline (full ensemble + 3x JPEG)", "tier2_baseline"),
+    ]:
+        t2 = profile[key]
+        st = t2["stages_ms"]
+        tot = st["total_tier2_ms"]
+        print(
+            f"  {label}: total p50={tot['p50']:6.2f}ms p95={tot['p95']:6.2f}ms max={tot['max']:6.2f}ms"
+        )
+        print(
+            f"    preprocess p50={st['preprocess_ms']['p50']:5.2f}ms | "
+            f"dart_spine p50={st['dart_line_ms']['p50']:5.2f}ms | "
+            f"ensemble p50={st['ensemble_ms']['p50']:5.2f}ms | "
+            f"jpeg p50={st['debug_encode_ms']['p50']:5.2f}ms | "
+            f"triang p50={st['triangulation_ms']['p50']:5.2f}ms"
+        )
+    if "live_cameras" in profile:
+        print("-" * 80)
+        print("LIVE V4L2 CAMERA PROBE:")
+        for cs in profile["live_cameras"]["cameras"]:
+            state_str = "CONNECTED" if cs["connected"] else "OFFLINE"
+            print(
+                f"  Cam {cs['cam_id']} ({cs['v4l2_device']}): {state_str} "
+                f"{cs['resolution']} [{cs.get('fourcc', 'UNK')} @ {cs.get('reported_fps', 0.0):.0f}fps] "
+                f"-> {cs['tier1_fps']:.1f} FPS"
+            )
+    print(sep)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Treble Benchmark Harness")
+    parser = argparse.ArgumentParser(description="Treble CV & Raspberry Pi Benchmark Harness")
     parser.add_argument(
         "--dataset",
         type=str,
-        default="dataset",
-        help="Path to dataset directory containing event folders",
+        default=None,
+        help="Optional path to dataset directory containing event folders",
     )
     parser.add_argument(
         "--filter",
@@ -555,6 +833,35 @@ def main():
         "--include-removals",
         action="store_true",
         help="Include dart removal events in accuracy computation",
+    )
+    parser.add_argument(
+        "--cams",
+        type=int,
+        default=3,
+        help="Number of cameras to simulate in CPU throughput/latency profile (default: 3)",
+    )
+    parser.add_argument(
+        "--duration",
+        type=float,
+        default=1.5,
+        help="Duration in seconds for Tier 1 throughput & live camera probes (default: 1.5)",
+    )
+    parser.add_argument(
+        "--iterations",
+        type=int,
+        default=20,
+        help="Number of iterations for Tier 2 per-stage latency benchmark (default: 20)",
+    )
+    parser.add_argument(
+        "--skip-profile",
+        action="store_true",
+        help="Skip CPU Tier 1 / Tier 2 performance profiling",
+    )
+    parser.add_argument(
+        "--live-cameras",
+        nargs="+",
+        default=None,
+        help="Optional V4L2 camera indices or paths to probe live FPS on Raspberry Pi (e.g. --live-cameras 0 2 4)",
     )
     parser.add_argument(
         "--output-json",
@@ -580,27 +887,78 @@ def main():
     logging.basicConfig(level=log_level, format="%(levelname)s: %(message)s")
     logger = logging.getLogger("Benchmark")
 
-    if not os.path.isdir(args.dataset):
-        print(f"Error: Dataset directory '{args.dataset}' does not exist.")
-        sys.exit(1)
+    export_payload: Dict[str, Any] = {}
 
-    summary = run_benchmark(
-        dataset_dir=args.dataset,
-        filter_substr=args.filter,
-        include_removals=args.include_removals,
-        logger=logger,
-    )
+    if not args.skip_profile:
+        profile: Dict[str, Any] = {
+            "system": {
+                "arch": platform.machine(),
+                "cpu_count": os.cpu_count() or 1,
+                "opencv_version": cv2.__version__,
+                "opencv_threads": cv2.getNumThreads(),
+                "max_dissent": settings.MAX_DISSENT,
+                "tier1_downscale_width": settings.TIER1_DOWNSCALE_WIDTH,
+            },
+            "tier1_optimized": run_tier1_throughput_benchmark(
+                num_cams=args.cams,
+                duration_s=args.duration,
+                downscale_width=settings.TIER1_DOWNSCALE_WIDTH,
+            ),
+            "tier1_fullres": run_tier1_throughput_benchmark(
+                num_cams=args.cams,
+                duration_s=args.duration,
+                downscale_width=0,
+            ),
+            "tier2_optimized": run_tier2_stage_benchmark(
+                iterations=args.iterations,
+                num_cams=args.cams,
+                fallback_only=True,
+                emit_debug_images=False,
+            ),
+            "tier2_baseline": run_tier2_stage_benchmark(
+                iterations=args.iterations,
+                num_cams=args.cams,
+                fallback_only=False,
+                emit_debug_images=True,
+            ),
+        }
+        if args.live_cameras:
+            profile["live_cameras"] = run_live_camera_benchmark(
+                args.live_cameras, duration_s=args.duration
+            )
+        print_rpi_profile_report(profile)
+        export_payload["profile"] = profile
+    elif args.live_cameras:
+        live = run_live_camera_benchmark(args.live_cameras, duration_s=args.duration)
+        export_payload["live_cameras"] = live
+        print(json.dumps(live, indent=2))
 
-    print_summary_table(summary, verbose=args.verbose)
+    dataset_path = args.dataset
+    if dataset_path is None and os.path.isdir("dataset"):
+        dataset_path = "dataset"
+
+    if dataset_path is not None:
+        if not os.path.isdir(dataset_path):
+            print(f"Error: Dataset directory '{dataset_path}' does not exist.")
+            sys.exit(1)
+
+        summary = run_benchmark(
+            dataset_dir=dataset_path,
+            filter_substr=args.filter,
+            include_removals=args.include_removals,
+            logger=logger,
+        )
+        print_summary_table(summary, verbose=args.verbose)
+        export_payload["dataset"] = asdict(summary)
+
+        if args.output_md:
+            export_markdown_report(summary, args.output_md)
+            print(f"Exported Markdown report to {args.output_md}")
 
     if args.output_json:
         with open(args.output_json, "w") as f:
-            json.dump(asdict(summary), f, indent=2, default=json_serialize_fallback)
+            json.dump(export_payload, f, indent=2, default=json_serialize_fallback)
         print(f"Exported JSON report to {args.output_json}")
-
-    if args.output_md:
-        export_markdown_report(summary, args.output_md)
-        print(f"Exported Markdown report to {args.output_md}")
 
 
 if __name__ == "__main__":

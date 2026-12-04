@@ -295,6 +295,207 @@ class TestBoardManagerIntegration(unittest.TestCase):
         green_pixels = np.sum((decoded[:, :, 1] > 180) & (decoded[:, :, 0] < 50) & (decoded[:, :, 2] < 50))
         self.assertGreater(green_pixels, 10)
 
+    def test_max_dissent_four_cameras_requires_three(self):
+        bm = BoardManager(self.logger, [0, 1, 2, 3], enable_dataset_staging=False)
+        try:
+            cams = list(bm.cameras.values())
+            K = np.array([[1000.0, 0.0, 640.0], [0.0, 1000.0, 360.0], [0.0, 0.0, 1.0]], dtype=np.float32)
+            poses = [
+                (np.array([0.0, 0.1, 0.0], dtype=np.float32), np.array([-0.2, 0.0, 2.0], dtype=np.float32)),
+                (np.array([0.1, 0.0, 0.0], dtype=np.float32), np.array([0.0, -0.2, 2.0], dtype=np.float32)),
+                (np.array([-0.1, -0.1, 0.0], dtype=np.float32), np.array([0.2, 0.2, 2.0], dtype=np.float32)),
+                (np.array([0.05, -0.1, 0.0], dtype=np.float32), np.array([-0.15, 0.2, 2.0], dtype=np.float32)),
+            ]
+            p1_3d = np.array([0.05, 0.05, 0.0], dtype=np.float32)
+            p2_3d = np.array([0.35, 0.40, 0.5], dtype=np.float32)
+
+            for cam, (r, t) in zip(cams, poses):
+                cam.configured = True
+                cam.camera_matrix = K
+                cam.dist_coeffs = np.zeros(5, dtype=np.float32)
+                cam.rvec = r
+                cam.tvec = t
+                pts, _ = cv2.projectPoints(np.vstack([p2_3d, p1_3d]), r, t, K, cam.dist_coeffs)
+                pts = pts.reshape(-1, 2)
+                cam.current_dart_line = [pts[0], pts[1]]
+
+            # 4 active cameras with MAX_DISSENT=1 -> requires 3
+            self.assertEqual(bm.required_consensus(4), 3)
+
+            # Only 2 reporting -> fails
+            cams[2].current_dart_line = None
+            cams[3].current_dart_line = None
+            self.assertFalse(bm.compute_dart(event_id="four_cams_two_valid"))
+
+            # Restore 3rd camera -> succeeds (3 >= 4 - 1)
+            pts2, _ = cv2.projectPoints(np.vstack([p2_3d, p1_3d]), poses[2][0], poses[2][1], K, cams[2].dist_coeffs)
+            pts2 = pts2.reshape(-1, 2)
+            cams[2].current_dart_line = [pts2[0], pts2[1]]
+            self.assertTrue(bm.compute_dart(event_id="four_cams_three_valid"))
+        finally:
+            bm.close()
+
+    def test_overmotion_does_not_contaminate_reference_frame(self):
+        bm = BoardManager(self.logger, [0], enable_dataset_staging=False)
+        try:
+            cam = list(bm.cameras.values())[0]
+            bg = np.zeros((480, 640, 3), dtype=np.uint8)
+            cam.detect_motion(frame=bg)
+            ref_before = cam.data["ref_frame_float"].copy()
+
+            # Cover >25% of frame (> MAX_PERCENT_CHANGE=12%)
+            overmotion_frame = bg.copy()
+            cv2.rectangle(overmotion_frame, (50, 50), (500, 400), (255, 255, 255), -1)
+            _, pct, is_motion, is_over = cam.detect_motion(frame=overmotion_frame)
+
+            self.assertTrue(is_over)
+            self.assertFalse(is_motion)
+            self.assertGreater(pct, 12.0)
+            np.testing.assert_array_equal(cam.data["ref_frame_float"], ref_before)
+        finally:
+            bm.close()
+
+    def test_dynamic_overmotion_settle_exit(self):
+        from service import settings
+
+        bm = BoardManager(self.logger, [0, 1, 2], enable_dataset_staging=False)
+        orig_settle = settings.OVERMOTION_SETTLE_SECONDS
+        settings.OVERMOTION_SETTLE_SECONDS = 0.08
+        try:
+            cams = list(bm.cameras.values())
+            _, sub_status = bm.subscribe("status", "test_overmotion_settle")
+
+            bg = np.zeros((360, 640, 3), dtype=np.uint8)
+            hand = bg.copy()
+            cv2.rectangle(hand, (100, 50), (500, 300), (255, 255, 255), -1)
+
+            # Sequence: moving hand frames then steady frames
+            seq_idx = {"i": 0}
+            frames = [hand, bg, hand, bg, bg, bg, bg, bg, bg]
+
+            def fake_get_image(idx_box=seq_idx):
+                val = frames[min(idx_box["i"], len(frames) - 1)]
+                idx_box["i"] += 1
+                return val
+
+            for cam in cams:
+                cam.configured = True
+                cam.get_image = fake_get_image
+
+            bm._wait_for_overmotion_settle(cams)
+
+            states = []
+            while not sub_status.empty():
+                states.append(sub_status.get_nowait().state)
+
+            self.assertIn(service_pb2.SystemStatus.OVERMOTION_DETECTED, states)
+            self.assertEqual(states[-1], service_pb2.SystemStatus.IDLE)
+        finally:
+            settings.OVERMOTION_SETTLE_SECONDS = orig_settle
+            bm.close()
+
+    def test_hand_like_geometry_triggers_overmotion_on_two_cameras(self):
+        from service import settings
+
+        bm = BoardManager(self.logger, [0, 1, 2], enable_dataset_staging=False)
+        orig_settle = settings.OVERMOTION_SETTLE_SECONDS
+        orig_motion_time = settings.MOTION_SUCCESS_TIME
+        settings.OVERMOTION_SETTLE_SECONDS = 0.05
+        settings.MOTION_SUCCESS_TIME = 0.01
+        try:
+            cams = list(bm.cameras.values())
+            K = np.array([[1000.0, 0.0, 640.0], [0.0, 1000.0, 360.0], [0.0, 0.0, 1.0]], dtype=np.float32)
+            bg = np.zeros((720, 1280, 3), dtype=np.uint8)
+            # Wide blob (~5% of frame, <12% MAX_PERCENT_CHANGE, wide minor_std > 28px)
+            hand_blob = bg.copy()
+            cv2.circle(hand_blob, (640, 360), 115, (255, 255, 255), -1)
+
+            for cam in cams:
+                cam.configured = True
+                cam.camera_matrix = K
+                cam.rvec = np.array([0.0, 0.1, 0.0], dtype=np.float32)
+                cam.tvec = np.array([0.0, 0.0, 2.0], dtype=np.float32)
+                cam.clear_camera(frame=bg)
+                cam.get_image = lambda f=bg: f
+
+            # Put hand blob on 2 cameras, blank on 3rd
+            cams[0].data["frame"] = hand_blob
+            cams[1].data["frame"] = hand_blob
+            cams[2].data["frame"] = bg
+
+            _, sub_status = bm.subscribe("status", "test_hand_geom_status")
+            _, sub_scores = bm.subscribe("scores", "test_hand_geom_scores")
+
+            bm._handle_throw_cycle(cams)
+
+            states = []
+            while not sub_status.empty():
+                states.append(sub_status.get_nowait().state)
+
+            self.assertTrue(sub_scores.empty())
+            self.assertIn(service_pb2.SystemStatus.OVERMOTION_DETECTED, states)
+            self.assertEqual(states[-1], service_pb2.SystemStatus.IDLE)
+        finally:
+            settings.OVERMOTION_SETTLE_SECONDS = orig_settle
+            settings.MOTION_SUCCESS_TIME = orig_motion_time
+            bm.close()
+
+    def test_triangulation_failed_state_and_nonblocking_hold(self):
+        from service import settings
+        import time
+
+        bm = BoardManager(self.logger, [0, 1, 2], enable_dataset_staging=False)
+        orig_hold = settings.TRIANGULATION_FAILED_HOLD_SECONDS
+        orig_motion_time = settings.MOTION_SUCCESS_TIME
+        settings.TRIANGULATION_FAILED_HOLD_SECONDS = 0.08
+        settings.MOTION_SUCCESS_TIME = 0.01
+        try:
+            cams = list(bm.cameras.values())
+            K = np.array([[1000.0, 0.0, 640.0], [0.0, 1000.0, 360.0], [0.0, 0.0, 1.0]], dtype=np.float32)
+            bg = np.zeros((720, 1280, 3), dtype=np.uint8)
+            # Small short streak (< DART_MIN_LENGTH_PX=80, < HAND_GEOMETRY_MIN_PIXELS=6000) -> fails valid dart, NOT hand-like
+            small_streak = bg.copy()
+            cv2.line(small_streak, (300, 300), (340, 320), (255, 255, 255), 5)
+
+            for cam in cams:
+                cam.configured = True
+                cam.camera_matrix = K
+                cam.rvec = np.array([0.0, 0.1, 0.0], dtype=np.float32)
+                cam.tvec = np.array([0.0, 0.0, 2.0], dtype=np.float32)
+                cam.clear_camera(frame=bg)
+                cam.data["frame"] = small_streak
+                cam.get_image = lambda f=bg: f
+
+            _, sub_status = bm.subscribe("status", "test_tri_fail_status")
+            bm._handle_throw_cycle(cams)
+
+            self.assertEqual(bm.current_state, service_pb2.SystemStatus.TRIANGULATION_FAILED)
+
+            # Wait past hold window and run one process_iteration with idle frames -> returns to IDLE
+            time.sleep(0.10)
+            bm.process_iteration()
+            self.assertEqual(bm.current_state, service_pb2.SystemStatus.IDLE)
+
+            states = []
+            while not sub_status.empty():
+                states.append(sub_status.get_nowait().state)
+            self.assertIn(service_pb2.SystemStatus.TRIANGULATION_FAILED, states)
+        finally:
+            settings.TRIANGULATION_FAILED_HOLD_SECONDS = orig_hold
+            settings.MOTION_SUCCESS_TIME = orig_motion_time
+            bm.close()
+
+    def test_benchmark_tier1_and_tier2_smoke(self):
+        from service.benchmark import run_tier1_throughput_benchmark, run_tier2_stage_benchmark
+
+        t1 = run_tier1_throughput_benchmark(num_cams=3, duration_s=0.2, width=640, height=360, downscale_width=320)
+        self.assertGreater(t1["total_frames"], 0)
+        self.assertGreater(t1["per_cam_fps_mean"], 0.0)
+
+        t2 = run_tier2_stage_benchmark(iterations=2, num_cams=3, width=640, height=360, fallback_only=True, emit_debug_images=False)
+        self.assertIn("dart_line_ms", t2["stages_ms"])
+        self.assertGreater(t2["stages_ms"]["total_tier2_ms"]["p50"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

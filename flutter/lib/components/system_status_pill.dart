@@ -122,6 +122,11 @@ class SystemStatusPill extends StatelessWidget {
             label: "Movement",
             color: Colors.deepOrangeAccent,
           );
+        case SystemStatus_State.TRIANGULATION_FAILED:
+          return const _StatusDisplayInfo(
+            label: "Triangulation Failed",
+            color: AppTheme.accentCoral,
+          );
         case SystemStatus_State.CALIBRATING:
           return const _StatusDisplayInfo(
             label: "Calibrating",

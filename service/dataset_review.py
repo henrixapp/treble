@@ -160,7 +160,6 @@ def _rerun_pipeline_for_event(
             cam.configured = True
 
         cam.camera_config = ca.camera_config
-        cam._update_roi_mask()
         cam._update_projected_wires()
 
     for cid in cam_ids:

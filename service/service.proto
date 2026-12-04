@@ -126,6 +126,7 @@ message SystemStatus {
     CALIBRATING = 4;
     ERROR = 5;
     OVERMOTION_DETECTED = 6;
+    TRIANGULATION_FAILED = 7;
   }
   State state = 1;
   float system_fps = 2;

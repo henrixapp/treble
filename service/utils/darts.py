@@ -107,26 +107,6 @@ def get_board_wire_model_3d() -> tuple[np.ndarray, np.ndarray]:
     return center, np.array(outer_points, dtype=np.float32)
 
 
-def get_board_boundary_model_3d(
-    radius_factor: float = 1.5, z: float = 0.02
-) -> np.ndarray:
-    """Returns 3D points representing the outer boundary polygon for ROI masking."""
-    points = [np.array([0.0, 0.0, 0.0], dtype=np.float32)]
-    angle = 9
-    for _ in range(20):
-        angle += 18
-        pt = np.array(
-            [
-                radius_factor * np.sin(np.deg2rad(angle)),
-                -radius_factor * np.cos(np.deg2rad(angle)),
-                z,
-            ],
-            dtype=np.float32,
-        )
-        points.append(pt)
-    return np.array(points, dtype=np.float32)
-
-
 def project_board_wires(
     camera_matrix: np.ndarray,
     dist_coeffs: np.ndarray,
@@ -199,64 +179,6 @@ def project_board_point(
         dist,
     )
     return img_points.ravel()[:2]
-
-
-def compute_board_roi_mask(
-    camera_matrix: np.ndarray | None = None,
-    dist_coeffs: np.ndarray | None = None,
-    rvec: np.ndarray | None = None,
-    tvec: np.ndarray | None = None,
-    width: int = 640,
-    height: int = 480,
-    buffer_px: int = 0,
-    radius_factor: float = 1.5,
-    z: float = 0.02,
-    corners: list | None = None,
-) -> np.ndarray | None:
-    """Computes a 2D binary ROI mask polygon from projected board boundary points or explicit corners."""
-    try:
-        inpt = None
-        if (
-            camera_matrix is not None
-            and dist_coeffs is not None
-            and rvec is not None
-            and tvec is not None
-        ):
-            boundary_3d = get_board_boundary_model_3d(radius_factor=radius_factor, z=z)
-            img_points, _ = cv2.projectPoints(
-                boundary_3d, rvec, tvec, camera_matrix, dist_coeffs
-            )
-            inpt = np.array(
-                [
-                    np.array(
-                        [float(i.ravel()[0]), float(i.ravel()[1])], dtype=np.int32
-                    )
-                    for i in img_points
-                ]
-            )
-        elif corners is not None and len(corners) >= 3:
-            inpt = np.array(
-                [
-                    np.array([int(c.image_coord.x), int(c.image_coord.y)], dtype=np.int32)
-                    for c in corners
-                ]
-            )
-
-        if inpt is None or len(inpt) < 3:
-            return None
-
-        hull = cv2.convexHull(inpt)
-        mask = np.zeros((height, width), dtype=np.uint8)
-        cv2.fillPoly(mask, [hull], 255)
-
-        if buffer_px > 0:
-            ksize = 2 * buffer_px + 1
-            kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ksize, ksize))
-            mask = cv2.dilate(mask, kernel, iterations=1)
-
-        return mask
-    except Exception:
-        return None
 
 
 CORNER_PAIRS = [

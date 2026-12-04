@@ -70,6 +70,42 @@ class BoardManager(object):
         self._last_fps_time = time.time()
         self._loop_count = 0
         self.latest_hit_zoom = b""
+        self._executor = futures.ThreadPoolExecutor(
+            max_workers=max(len(self.cameras), 1)
+        )
+        self._triangulation_failed_until: float | None = None
+        self._stop_event = __import__("threading").Event()
+
+    def close(self):
+        self._stop_event.set()
+        for cam in self.cameras.values():
+            if hasattr(cam, "stop_worker"):
+                cam.stop_worker()
+        self._executor.shutdown(wait=False)
+
+    def get_active_cameras(self) -> list:
+        """
+        Returns Active Cameras used as the denominator for MAX_DISSENT quorum.
+        Live cameras must be grabbed (connected) and configured; headless/replay
+        cameras without an opened V4L2 stream fall back to configured cameras.
+        """
+        cams = list(self.cameras.values())
+        live_cams = [
+            c
+            for c in cams
+            if getattr(c, "stream", None) is not None and c.stream.isOpened()
+        ]
+        if live_cams:
+            grabbed = [c for c in live_cams if getattr(c, "grabbed", False)]
+            calibrated = [c for c in grabbed if getattr(c, "configured", False)]
+            return calibrated if calibrated else grabbed
+
+        calibrated = [c for c in cams if getattr(c, "configured", False)]
+        return calibrated if calibrated else cams
+
+    def required_consensus(self, num_active: int | None = None) -> int:
+        n = num_active if num_active is not None else len(self.get_active_cameras())
+        return max(2, n - settings.MAX_DISSENT)
 
     def subscribe(self, topic: str, subscriber_id: str | None = None):
         return self.broadcaster.subscribe(topic, subscriber_id)
@@ -93,7 +129,7 @@ class BoardManager(object):
                 service_pb2.CameraStatus(
                     cam_id=cid,
                     connected=getattr(cam, "grabbed", False),
-                    fps=np.random.uniform(0, 10),
+                    fps=float(getattr(cam, "fps", 0.0)),
                     dropped_frames=0,
                 )
             )
@@ -295,10 +331,11 @@ class BoardManager(object):
             self.logger.warning(f"Failed to generate hit zoom snapshot: {e}")
         return b""
 
-    def compute_dart(self, event_id: str | None = None):
+    def compute_dart(self, event_id: str | None = None) -> bool:
         if event_id is None:
             event_id = generate_event_id()
 
+        active_cams = self.get_active_cameras()
         lines = []
         reporting_cams = []
         camera_analyses = [cam.get_camera_debug_data() for cam in self.cameras.values()]
@@ -329,14 +366,14 @@ class BoardManager(object):
             for cam in reporting_cams
         )
 
-        required_threshold = max(settings.CONSENSUS_THRESHOLD, 2)
+        required_threshold = self.required_consensus(len(active_cams))
         self.logger.debug(
-            f"Using {len(lines)} Cameras for triangulation (required consensus threshold: {required_threshold})"
+            f"Using {len(lines)}/{len(active_cams)} active cameras for triangulation (required: {required_threshold}, max_dissent: {settings.MAX_DISSENT})"
         )
 
         if len(reporting_cams) < required_threshold:
             self.logger.warning(
-                f"Consensus threshold not met: only {len(reporting_cams)} cameras found valid dart lines (required at least {required_threshold})"
+                f"Consensus not met: only {len(reporting_cams)} cameras found valid dart lines (required at least {required_threshold})"
             )
             cv_debug_evt = service_pb2.CvDebugEvent(
                 event_id=event_id,
@@ -347,12 +384,12 @@ class BoardManager(object):
                 has_disagreement=has_disagreement,
             )
             self.publish_cv_debug(cv_debug_evt)
-            return
+            return False
 
         pos1, pos2, kept_indices = compute_3d_line_robust(lines)
 
         if pos1 is None or pos2 is None:
-            self.logger.warn("Not enough lines found or robust triangulation failed")
+            self.logger.warning("Not enough lines found or robust triangulation failed")
             cv_debug_evt = service_pb2.CvDebugEvent(
                 event_id=event_id,
                 timestamp_ms=int(time.time() * 1000),
@@ -362,7 +399,7 @@ class BoardManager(object):
                 has_disagreement=has_disagreement,
             )
             self.publish_cv_debug(cv_debug_evt)
-            return
+            return False
 
         dart_coord = intersect_line_plane(pos1, pos2 - pos1, [0, 0, 1, 0])
         mult, section = coords_to_score(dart_coord)
@@ -413,12 +450,188 @@ class BoardManager(object):
                 cleanup_expired_staging()
             except Exception as e:
                 self.logger.error(f"Failed to stage dataset event: {e}")
+        return True
+
+    def _wait_for_overmotion_settle(self, active_cams: list | None = None):
+        """
+        Transitions to OVERMOTION_DETECTED and waits dynamically until consecutive frames
+        across active cameras stabilize below OVERMOTION_FRAME_DIFF_THRESHOLD for
+        OVERMOTION_SETTLE_SECONDS, then clears cameras and returns to IDLE.
+        """
+        cams = active_cams if active_cams is not None else self.get_active_cameras()
+        if not cams:
+            cams = list(self.cameras.values())
+
+        self._triangulation_failed_until = None
+        self.set_state(
+            service_pb2.SystemStatus.OVERMOTION_DETECTED,
+            "Overmotion detected",
+        )
+        quiet_since: float | None = None
+        while not self._stop_event.is_set():
+            all_quiet = True
+            for cam in cams:
+                quiet, is_over = cam.is_frame_quiet(
+                    settings.OVERMOTION_FRAME_DIFF_THRESHOLD
+                )
+                if is_over or not quiet:
+                    all_quiet = False
+                    break
+
+            now_mono = time.monotonic()
+            if all_quiet:
+                if quiet_since is None:
+                    quiet_since = now_mono
+                elif now_mono - quiet_since >= settings.OVERMOTION_SETTLE_SECONDS:
+                    break
+            else:
+                quiet_since = None
+
+            time.sleep(0.03)
+
+        for cam_c in self.cameras.values():
+            cam_c.clear_camera()
+        self.set_state(service_pb2.SystemStatus.IDLE)
+
+    def _handle_throw_cycle(self, active_cams: list):
+        self._triangulation_failed_until = None
+        self.set_state(service_pb2.SystemStatus.PROCESSING_DART)
+        throw_event_id = generate_event_id()
+
+        # Stage 1: Motion Detected debug event
+        motion_cdd = [cam.get_camera_debug_data() for cam in self.cameras.values()]
+        self.publish_cv_debug(
+            service_pb2.CvDebugEvent(
+                event_id=f"{throw_event_id}_motion",
+                timestamp_ms=int(time.time() * 1000),
+                stage_name="motion_detected",
+                camera_analyses=motion_cdd,
+            )
+        )
+
+        # Wait for dart motion to settle
+        time.sleep(settings.MOTION_SUCCESS_TIME)
+
+        emit_dbg = self.broadcaster.has_subscribers("cv_debug")
+        target_cams = active_cams if active_cams else list(self.cameras.values())
+        required = self.required_consensus(len(target_cams))
+
+        # Stage 2: Settled frame capture & Dart line detection executed in parallel
+        list(
+            self._executor.map(
+                lambda c: c.detect_dart(
+                    emit_debug_images=emit_dbg, fallback_only=True
+                ),
+                target_cams,
+            )
+        )
+
+        # Retry only if consensus threshold is not yet met
+        max_retries_per_cam = 2
+        for retry in range(max_retries_per_cam):
+            valid_count = sum(1 for cam in target_cams if cam.has_valid_dart())
+            if valid_count >= required:
+                break
+            cams_without_dart = [
+                cam for cam in target_cams if not cam.has_valid_dart()
+            ]
+            if not cams_without_dart:
+                break
+            self.logger.debug(
+                f"Retrying dart detection for {len(cams_without_dart)} cameras without dart (attempt {retry + 1}/{max_retries_per_cam})"
+            )
+            time.sleep(0.05)
+            list(
+                self._executor.map(
+                    lambda c: c.detect_dart(
+                        emit_debug_images=emit_dbg, fallback_only=True
+                    ),
+                    cams_without_dart,
+                )
+            )
+
+        # Two or more hand-like geometry failures indicate hand occlusion / Dart Retrieval
+        hand_fail_count = sum(
+            1 for cam in target_cams if cam.has_hand_like_geometry()
+        )
+        if hand_fail_count >= 2:
+            self.logger.info(
+                f"Overmotion triggered by {hand_fail_count} cameras failing dart geometry"
+            )
+            self._wait_for_overmotion_settle(target_cams)
+            return
+
+        dart_cdd = [cam.get_camera_debug_data() for cam in self.cameras.values()]
+        self.publish_cv_debug(
+            service_pb2.CvDebugEvent(
+                event_id=f"{throw_event_id}_dart",
+                timestamp_ms=int(time.time() * 1000),
+                stage_name="dart_detection",
+                camera_analyses=dart_cdd,
+            )
+        )
+
+        # Stage 3 & 4: Triangulation (evaluates MAX_DISSENT consensus internally)
+        triang_ok = self.compute_dart(event_id=throw_event_id)
+
+        for cam in self.cameras.values():
+            cam.clear_camera()
+
+        if triang_ok:
+            self.set_state(service_pb2.SystemStatus.IDLE)
+        else:
+            self._triangulation_failed_until = (
+                time.monotonic() + settings.TRIANGULATION_FAILED_HOLD_SECONDS
+            )
+            self.set_state(
+                service_pb2.SystemStatus.TRIANGULATION_FAILED,
+                "Triangulation failed",
+            )
+
+    def process_iteration(self):
+        active_cams = self.get_active_cameras()
+        eval_cams = active_cams if active_cams else list(self.cameras.values())
+        required = self.required_consensus(len(eval_cams))
+
+        motion_votes = 0
+        overmotion_detected = False
+
+        for cam in eval_cams:
+            _, _, motion, overmotion = cam.detect_motion()
+            if overmotion:
+                overmotion_detected = True
+                self.logger.debug(
+                    f"Overmotion detected on camera {cam.cam_id}; entering dynamic settle-exit"
+                )
+                self._wait_for_overmotion_settle(eval_cams)
+                return
+            if motion:
+                motion_votes += 1
+
+        if (
+            self.current_state == service_pb2.SystemStatus.TRIANGULATION_FAILED
+            and motion_votes == 0
+            and self._triangulation_failed_until is not None
+            and time.monotonic() >= self._triangulation_failed_until
+        ):
+            self._triangulation_failed_until = None
+            self.set_state(service_pb2.SystemStatus.IDLE)
+
+        if (
+            motion_votes >= 1
+            and self.current_state != service_pb2.SystemStatus.MOTION_DETECTED
+        ):
+            self._triangulation_failed_until = None
+            self.set_state(service_pb2.SystemStatus.MOTION_DETECTED)
+
+        if motion_votes >= required:
+            self._handle_throw_cycle(eval_cams)
 
     def process(self):
         self.set_state(service_pb2.SystemStatus.IDLE)
         last_status_publish = time.time()
 
-        while True:
+        while not self._stop_event.is_set():
             now = time.time()
             self._loop_count += 1
             elapsed = now - self._last_fps_time
@@ -431,105 +644,6 @@ class BoardManager(object):
                 self.publish_status(self.get_current_status())
                 last_status_publish = now
 
-            motion_votes = 0
-            overmotion_detected = False
-
-            for cid, cam in self.cameras.items():
-                pixels, percent, motion, overmotion = cam.detect_motion()
-                if overmotion:
-                    overmotion_detected = True
-                    self.logger.debug(
-                        f"Overmotion detected on camera {cid}, sleeping for {settings.OVERMOTION_TIME}"
-                    )
-                    self.set_state(
-                        service_pb2.SystemStatus.OVERMOTION_DETECTED,
-                        "Overmotion detected",
-                    )
-                    time.sleep(settings.OVERMOTION_TIME)
-                    for id_c, cam_c in self.cameras.items():
-                        cam_c.clear_camera()
-                    break
-                if motion:
-                    motion_votes += 1
-
-            if overmotion_detected:
-                time.sleep(0.1)
-                self.set_state(service_pb2.SystemStatus.IDLE)
-                continue
-
-            if (
-                motion_votes >= 1
-                and self.current_state != service_pb2.SystemStatus.MOTION_DETECTED
-            ):
-                self.set_state(service_pb2.SystemStatus.MOTION_DETECTED)
-
-            if motion_votes >= settings.CONSENSUS_THRESHOLD:
-                self.set_state(service_pb2.SystemStatus.PROCESSING_DART)
-                throw_event_id = generate_event_id()
-
-                # Stage 1: Motion Detected debug event
-                motion_cdd = [
-                    cam.get_camera_debug_data() for cam in self.cameras.values()
-                ]
-                self.publish_cv_debug(
-                    service_pb2.CvDebugEvent(
-                        event_id=f"{throw_event_id}_motion",
-                        timestamp_ms=int(time.time() * 1000),
-                        stage_name="motion_detected",
-                        camera_analyses=motion_cdd,
-                    )
-                )
-
-                # Wait for dart motion to settle
-                time.sleep(settings.MOTION_SUCCESS_TIME)
-
-                # Stage 2: Settled frame capture & Dart line detection executed in parallel
-                with futures.ThreadPoolExecutor(
-                    max_workers=max(len(self.cameras), 1)
-                ) as executor:
-                    list(executor.map(lambda c: c.detect_dart(), self.cameras.values()))
-
-                # Retry for cameras that did not detect a valid dart line
-                max_retries_per_cam = 2
-                for retry in range(max_retries_per_cam):
-                    cams_without_dart = [
-                        cam
-                        for cam in self.cameras.values()
-                        if not cam.has_valid_dart()
-                    ]
-                    if not cams_without_dart:
-                        break
-                    self.logger.debug(
-                        f"Retrying dart detection for {len(cams_without_dart)} cameras without dart (attempt {retry + 1}/{max_retries_per_cam})"
-                    )
-                    time.sleep(0.05)
-                    with futures.ThreadPoolExecutor(
-                        max_workers=max(len(cams_without_dart), 1)
-                    ) as executor:
-                        list(
-                            executor.map(
-                                lambda c: c.detect_dart(), cams_without_dart
-                            )
-                        )
-
-                dart_cdd = [
-                    cam.get_camera_debug_data() for cam in self.cameras.values()
-                ]
-                self.publish_cv_debug(
-                    service_pb2.CvDebugEvent(
-                        event_id=f"{throw_event_id}_dart",
-                        timestamp_ms=int(time.time() * 1000),
-                        stage_name="dart_detection",
-                        camera_analyses=dart_cdd,
-                    )
-                )
-
-                # Stage 3 & 4: Triangulation (evaluates consensus threshold internally)
-                self.compute_dart(event_id=throw_event_id)
-
-                for id, cam in self.cameras.items():
-                    cam.clear_camera()
-                self.set_state(service_pb2.SystemStatus.IDLE)
-
+            self.process_iteration()
             time.sleep(0.005)
 

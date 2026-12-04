@@ -11,6 +11,61 @@ except ImportError:
     from line_finder import LineCandidateResult, get_line_finder_strategy
 
 
+_KERNEL_3X3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+_KERNEL_9X9 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+_KERNEL_15X15 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
+_KERNEL_25X25 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))
+_KERNEL_27X27 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (27, 27))
+
+
+def is_hand_like_geometry(
+    thresh: np.ndarray | None,
+    line_result: LineCandidateResult | None,
+    changed_pixels: int,
+) -> bool:
+    """
+    Returns True when a motion mask/fit exhibits non-dart (hand/arm) geometry:
+    oversized line length, wide blobby foreground spread, or failed fit with large area.
+    """
+    if changed_pixels < settings.MIN_PIXEL_CHANGE:
+        return False
+
+    if (
+        line_result is not None
+        and not line_result.failed
+        and line_result.p1 is not None
+        and line_result.p2 is not None
+    ):
+        line_len = float(
+            np.linalg.norm(
+                np.asarray(line_result.p2, dtype=np.float32)
+                - np.asarray(line_result.p1, dtype=np.float32)
+            )
+        )
+        if line_len > settings.DART_MAX_LENGTH_PX:
+            return True
+
+    if changed_pixels < settings.HAND_GEOMETRY_MIN_PIXELS:
+        return False
+
+    if line_result is None or line_result.failed:
+        return True
+
+    if thresh is not None and thresh.size > 0:
+        m = cv2.moments(thresh, binaryImage=True)
+        m00 = m.get("m00", 0.0)
+        if m00 > 1e-6:
+            tr = m["mu20"] + m["mu02"]
+            diff = m["mu20"] - m["mu02"]
+            disc = float(np.sqrt(max(0.0, diff * diff + 4.0 * m["mu11"] * m["mu11"])))
+            lambda_min = max(0.0, 0.5 * (tr - disc) / m00)
+            minor_std = float(np.sqrt(lambda_min))
+            if minor_std > settings.HAND_GEOMETRY_MAX_MINOR_STD_PX:
+                return True
+
+    return False
+
+
 class DartLineDetector:
     """
     Stateless detector that extracts the 2D Dart Spine (flight tail `p1` to Tip Point `p2`)
@@ -32,40 +87,48 @@ class DartLineDetector:
         if num_labels <= 1:
             return None, None, None
 
+        h_img, w_img = thresh.shape[:2]
         areas = stats[1:, cv2.CC_STAT_AREA]
         main_label = 1 + int(np.argmax(areas))
         mx1, my1, mw, mh, _ = stats[main_label]
         mx2, my2 = mx1 + mw, my1 + mh
 
-        dart_mask = (labels == main_label).astype(np.uint8) * 255
-        clean_mask = (
-            (raw_delta >= min_delta_threshold) & (dart_mask > 0)
-        ).astype(np.uint8) * 255
-        if cv2.countNonZero(clean_mask) < 10:
-            clean_mask = dart_mask.copy()
+        pad = 32
+        rx1 = max(0, int(mx1) - pad)
+        ry1 = max(0, int(my1) - pad)
+        rx2 = min(w_img, int(mx2) + pad)
+        ry2 = min(h_img, int(my2) + pad)
 
-        # Morphological Flight-Core Amputation:
-        # Close internal flight holes first (e.g. translucent flight over white segment),
-        # then open with a 27x27 disc to isolate the bulbous flight core (width >= 27px)
-        # so subtracting it leaves only the narrow cylindrical shaft/barrel.
-        closed_dart = cv2.morphologyEx(
-            dart_mask,
+        labels_roi = labels[ry1:ry2, rx1:rx2]
+        raw_roi = raw_delta[ry1:ry2, rx1:rx2]
+
+        dart_roi = np.where(labels_roi == main_label, np.uint8(255), np.uint8(0))
+        clean_roi = np.where(
+            (raw_roi >= min_delta_threshold) & (dart_roi > 0), np.uint8(255), np.uint8(0)
+        )
+        if cv2.countNonZero(clean_roi) < 10:
+            clean_roi = dart_roi.copy()
+
+        # Morphological Flight-Core Amputation on padded ROI (much faster than full-frame):
+        # Close internal flight holes first, then open with a 27x27 disc to isolate the bulbous flight core.
+        closed_roi = cv2.morphologyEx(
+            dart_roi,
             cv2.MORPH_CLOSE,
-            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)),
+            _KERNEL_15X15,
         )
-        flight_core = cv2.morphologyEx(
-            closed_dart,
+        flight_roi = cv2.morphologyEx(
+            closed_roi,
             cv2.MORPH_OPEN,
-            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (27, 27)),
+            _KERNEL_27X27,
         )
-        shaft_mask = clean_mask.copy()
-        if cv2.countNonZero(flight_core) > 0:
+        shaft_roi = clean_roi.copy()
+        if cv2.countNonZero(flight_roi) > 0:
             flight_dilated = cv2.dilate(
-                flight_core,
-                cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)),
+                flight_roi,
+                _KERNEL_9X9,
             )
             shaft_rem = cv2.bitwise_and(
-                clean_mask, cv2.bitwise_not(flight_dilated)
+                clean_roi, cv2.bitwise_not(flight_dilated)
             )
             nl, lb, st, _ = cv2.connectedComponentsWithStats(
                 shaft_rem, connectivity=8
@@ -84,11 +147,11 @@ class DartLineDetector:
                     st[best_idx, cv2.CC_STAT_HEIGHT],
                 )
                 if st[best_idx, cv2.CC_STAT_AREA] >= 60 and best_diag >= 25.0:
-                    shaft_mask = (lb == best_idx).astype(np.uint8) * 255
-                    sy, sx = np.where(shaft_mask > 0)
-                    if len(sx) >= 4:
+                    shaft_roi = np.where(lb == best_idx, np.uint8(255), np.uint8(0))
+                    sy_r, sx_r = np.where(shaft_roi > 0)
+                    if len(sx_r) >= 4:
                         s_pts = np.column_stack(
-                            (sx.astype(np.float32), sy.astype(np.float32))
+                            (sx_r.astype(np.float32), sy_r.astype(np.float32))
                         )
                         lf = cv2.fitLine(
                             s_pts, cv2.DIST_HUBER, 0, 0.01, 0.01
@@ -111,7 +174,14 @@ class DartLineDetector:
                                 float(np.median(ortho_d)) <= 4.5
                                 and float(np.percentile(ortho_d, 90)) <= 12.0
                             ):
-                                shaft_mask[lb == i] = 255
+                                shaft_roi[lb == i] = 255
+
+        clean_mask = np.zeros((h_img, w_img), dtype=np.uint8)
+        shaft_mask = np.zeros((h_img, w_img), dtype=np.uint8)
+        flight_core = np.zeros((h_img, w_img), dtype=np.uint8)
+        clean_mask[ry1:ry2, rx1:rx2] = clean_roi
+        shaft_mask[ry1:ry2, rx1:rx2] = shaft_roi
+        flight_core[ry1:ry2, rx1:rx2] = flight_roi
 
         # Collinear Barrel/Tip Segment Reunification across nearby components in thresh:
         # Only merges nearby islands if they lie collinearly along the shaft axis (rejecting side wire jitter)
@@ -152,9 +222,24 @@ class DartLineDetector:
         return clean_mask, shaft_mask, flight_core
 
     @staticmethod
-    def _compute_spine_weights(raw_delta: np.ndarray) -> np.ndarray:
-        kernel_th = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))
-        tophat = cv2.morphologyEx(raw_delta, cv2.MORPH_TOPHAT, kernel_th)
+    def _compute_spine_weights(
+        raw_delta: np.ndarray,
+        ys: np.ndarray | None = None,
+        xs: np.ndarray | None = None,
+    ) -> np.ndarray:
+        if ys is not None and xs is not None and len(xs) > 0:
+            h_img, w_img = raw_delta.shape[:2]
+            pad = 28
+            x1 = max(0, int(xs.min()) - pad)
+            y1 = max(0, int(ys.min()) - pad)
+            x2 = min(w_img, int(xs.max()) + pad + 1)
+            y2 = min(h_img, int(ys.max()) + pad + 1)
+            roi = raw_delta[y1:y2, x1:x2]
+            tophat = cv2.morphologyEx(roi, cv2.MORPH_TOPHAT, _KERNEL_25X25)
+            w_roi = 0.7 * tophat.astype(np.float32) + 0.3 * roi.astype(np.float32)
+            return w_roi[ys - y1, xs - x1]
+
+        tophat = cv2.morphologyEx(raw_delta, cv2.MORPH_TOPHAT, _KERNEL_25X25)
         return 0.7 * tophat.astype(np.float32) + 0.3 * raw_delta.astype(np.float32)
 
     @staticmethod
@@ -265,8 +350,9 @@ class DartLineDetector:
             )
 
         pts = np.column_stack((xs.astype(np.float32), ys.astype(np.float32)))
-        spine_weight = DartLineDetector._compute_spine_weights(raw_delta)
-        weights = np.maximum(spine_weight[ys, xs], 1.0)
+        weights = np.maximum(
+            DartLineDetector._compute_spine_weights(raw_delta, ys=ys, xs=xs), 1.0
+        )
 
         w_norm = weights / float(np.sum(weights))
         mean = np.sum(pts * w_norm[:, None], axis=0)
@@ -294,29 +380,41 @@ class DartLineDetector:
             t_coords = rel @ n
 
             s_bins = np.round(s_coords).astype(np.int32)
-            unique_s = np.unique(s_bins)
+            order = np.argsort(s_bins, kind="mergesort")
+            s_bins_sorted = s_bins[order]
+            s_sorted = s_coords[order]
+            t_sorted = t_coords[order]
+            w_sorted = weights[order]
+            split_idx = np.flatnonzero(np.diff(s_bins_sorted)) + 1
+            starts = np.concatenate(([0], split_idx))
+            ends = np.concatenate((split_idx, [len(s_bins_sorted)]))
 
             all_slice_candidates = []
             slice_widths = []
 
-            for sb in unique_s:
-                mask_s = s_bins == sb
-                count_s = int(np.count_nonzero(mask_s))
+            for a, b in zip(starts, ends):
+                count_s = b - a
                 if count_s < 1:
                     continue
-                t_slice = t_coords[mask_s]
-                w_slice = weights[mask_s]
+                t_slice = t_sorted[a:b]
+                w_slice = w_sorted[a:b]
                 if count_s >= 5:
-                    width = (
-                        float(
-                            np.percentile(t_slice, 95)
-                            - np.percentile(t_slice, 5)
-                        )
-                        + 1.0
-                    )
-                    tc_mid = 0.5 * float(
-                        np.percentile(t_slice, 10) + np.percentile(t_slice, 90)
-                    )
+                    ts = np.sort(t_slice)
+                    n_m1 = count_s - 1
+                    f05 = 0.05 * n_m1
+                    i05 = int(f05)
+                    q05 = ts[i05] + (f05 - i05) * (ts[min(i05 + 1, n_m1)] - ts[i05])
+                    f10 = 0.10 * n_m1
+                    i10 = int(f10)
+                    q10 = ts[i10] + (f10 - i10) * (ts[min(i10 + 1, n_m1)] - ts[i10])
+                    f90 = 0.90 * n_m1
+                    i90 = int(f90)
+                    q90 = ts[i90] + (f90 - i90) * (ts[min(i90 + 1, n_m1)] - ts[i90])
+                    f95 = 0.95 * n_m1
+                    i95 = int(f95)
+                    q95 = ts[i95] + (f95 - i95) * (ts[min(i95 + 1, n_m1)] - ts[i95])
+                    width = float(q95 - q05) + 1.0
+                    tc_mid = 0.5 * float(q10 + q90)
                 else:
                     width = float(t_slice.max() - t_slice.min()) + 1.0
                     tc_mid = 0.5 * float(t_slice.min() + t_slice.max())
@@ -324,7 +422,7 @@ class DartLineDetector:
                 w_soft = np.sqrt(np.maximum(w_slice, 1.0))
                 tc_w = float(np.sum(t_slice * w_soft) / np.sum(w_soft))
                 tc = 0.5 * tc_w + 0.5 * tc_mid
-                sc = float(np.mean(s_coords[mask_s]))
+                sc = float(np.mean(s_sorted[a:b]))
                 pt_2d = mean + sc * u + tc * n
 
                 slice_widths.append(width)
@@ -426,6 +524,32 @@ class ImageAnalyzer:
     """
 
     @staticmethod
+    def compute_frame_diff_percent(
+        frame_a: np.ndarray | None,
+        frame_b: np.ndarray | None,
+        downscale_width: int = 0,
+        diff_threshold: int = 25,
+    ) -> float:
+        """Fast inter-frame percent change helper for dynamic settle-exit detection."""
+        if frame_a is None or frame_b is None or frame_a.shape != frame_b.shape:
+            return 0.0
+        h, w = frame_a.shape[:2]
+        if h == 0 or w == 0:
+            return 0.0
+        a_in, b_in = frame_a, frame_b
+        if downscale_width > 0 and w > downscale_width:
+            dh = max(1, int(round(h * (downscale_width / float(w)))))
+            a_in = cv2.resize(frame_a, (downscale_width, dh), interpolation=cv2.INTER_LINEAR)
+            b_in = cv2.resize(frame_b, (downscale_width, dh), interpolation=cv2.INTER_LINEAR)
+        diff_3ch = cv2.absdiff(a_in, b_in)
+        b_ch, g_ch, r_ch = cv2.split(diff_3ch)
+        max_ch = cv2.max(cv2.max(b_ch, g_ch), r_ch)
+        _, mask = cv2.threshold(max_ch, diff_threshold, 255, cv2.THRESH_BINARY)
+        changed = int(cv2.countNonZero(mask))
+        total = int(max_ch.shape[0] * max_ch.shape[1])
+        return float((changed / total) * 100.0) if total > 0 else 0.0
+
+    @staticmethod
     def analyze(
         cam_id: str,
         current_frame: np.ndarray | None,
@@ -434,6 +558,11 @@ class ImageAnalyzer:
         line_finder=None,
         find_lines: bool = True,
         emit_debug_images: bool = True,
+        downscale_width: int = 0,
+        fallback_only: bool = False,
+        meta_out: dict | None = None,
+        min_pixel_change_override: int | None = None,
+        min_cc_area_override: int | None = None,
     ) -> service_pb2.CameraAnalysisData:
         timestamp_ms = int(time.time() * 1000)
         analysis_data = service_pb2.CameraAnalysisData(
@@ -453,44 +582,80 @@ class ImageAnalyzer:
         if current_frame.shape != before_frame.shape:
             return analysis_data
 
-        total_pixels = current_frame.shape[0] * current_frame.shape[1]
-        if total_pixels == 0:
+        orig_h, orig_w = current_frame.shape[:2]
+        if orig_h * orig_w == 0:
             return analysis_data
 
-        # 1. Pre-smoothing to suppress sub-pixel wire jitter
-        ref_blur = cv2.GaussianBlur(before_frame, (5, 5), 0)
-        curr_blur = cv2.GaussianBlur(current_frame, (5, 5), 0)
+        t_pre_start = time.perf_counter()
+        curr_in = current_frame
+        bef_in = before_frame
+        min_pixel_change = (
+            min_pixel_change_override
+            if min_pixel_change_override is not None
+            else settings.MIN_PIXEL_CHANGE
+        )
 
-        # 2. Multi-channel BGR absolute difference & channel-wise max
+        if not find_lines and downscale_width > 0 and orig_w > downscale_width:
+            scale = downscale_width / float(orig_w)
+            dh = max(1, int(round(orig_h * scale)))
+            curr_in = cv2.resize(
+                current_frame, (downscale_width, dh), interpolation=cv2.INTER_LINEAR
+            )
+            bef_in = cv2.resize(
+                before_frame, (downscale_width, dh), interpolation=cv2.INTER_LINEAR
+            )
+            if min_pixel_change_override is None:
+                min_pixel_change = max(
+                    1, int(round(settings.MIN_PIXEL_CHANGE * (scale * scale)))
+                )
+
+        total_pixels = curr_in.shape[0] * curr_in.shape[1]
+
+        # 1. Pre-smoothing to suppress sub-pixel wire jitter
+        ref_blur = cv2.GaussianBlur(bef_in, (5, 5), 0)
+        curr_blur = cv2.GaussianBlur(curr_in, (5, 5), 0)
+
+        # 2. Multi-channel BGR absolute difference & channel-wise max (OpenCV C++ SIMD)
         frame_delta_3ch = cv2.absdiff(ref_blur, curr_blur)
-        frame_delta = np.max(frame_delta_3ch, axis=2)
-        raw_delta = frame_delta.copy()
+        b_ch, g_ch, r_ch = cv2.split(frame_delta_3ch)
+        frame_delta = cv2.max(cv2.max(b_ch, g_ch), r_ch)
+        raw_delta = frame_delta.copy() if find_lines else None
 
         # 3. Noise floor thresholding (< 25)
-        frame_delta[frame_delta < 25] = 0
+        _, frame_delta = cv2.threshold(frame_delta, 24, 255, cv2.THRESH_TOZERO)
 
         # 4. Morphological opening (3x3)
-        kernel_3x3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-        frame_delta = cv2.morphologyEx(frame_delta, cv2.MORPH_OPEN, kernel_3x3)
+        frame_delta = cv2.morphologyEx(frame_delta, cv2.MORPH_OPEN, _KERNEL_3X3)
 
         # 5. Median noise filtering
         frame_delta = cv2.medianBlur(frame_delta, 3)
 
         # 6. Binary thresholding (> 30)
-        thresh = cv2.threshold(frame_delta, 30, 255, cv2.THRESH_BINARY)[1]
+        _, thresh = cv2.threshold(frame_delta, 30, 255, cv2.THRESH_BINARY)
 
-        # 7. Connected component filtering (< 25 area)
+        # 7. Vectorized connected component filtering (< 25 area, scaled in Tier 1)
+        if min_cc_area_override is not None:
+            min_cc_area = min_cc_area_override
+        elif total_pixels != orig_h * orig_w:
+            min_cc_area = max(
+                4, int(round(25 * (total_pixels / float(orig_h * orig_w))))
+            )
+        else:
+            min_cc_area = 25
         num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
             thresh, connectivity=8
         )
-        for i in range(1, num_labels):
-            if stats[i, cv2.CC_STAT_AREA] < 25:
-                thresh[labels == i] = 0
+        if num_labels > 1:
+            keep = np.zeros(num_labels, dtype=np.uint8)
+            keep[1:] = np.where(stats[1:, cv2.CC_STAT_AREA] >= min_cc_area, 255, 0)
+            thresh = keep[labels]
 
         # 8. Dilate binary mask
         thresh = cv2.dilate(thresh, None, iterations=2)
+        t_pre_end = time.perf_counter()
 
         # Emit intermediate debug frames via debug_sink if provided and requested
+        t_dbg_start = t_pre_end
         if debug_sink is not None and emit_debug_images:
             try:
                 curr_frame = debug_sink("current", current_frame)
@@ -504,12 +669,13 @@ class ImageAnalyzer:
                     analysis_data.images.append(info_thresh)
             except Exception:
                 pass
+        t_dbg_end = time.perf_counter()
 
         # 9. Compute motion metrics
         changed_pixels = int(cv2.countNonZero(thresh))
         percent_change = float((changed_pixels / total_pixels) * 100)
 
-        is_motion = (changed_pixels > settings.MIN_PIXEL_CHANGE) and (
+        is_motion = (changed_pixels > min_pixel_change) and (
             percent_change < settings.MAX_PERCENT_CHANGE
         )
         is_over_motion = settings.MAX_PERCENT_CHANGE < percent_change
@@ -517,16 +683,24 @@ class ImageAnalyzer:
         analysis_data.changed_pixels = changed_pixels
         analysis_data.percent_change = percent_change
         analysis_data.motion_detected = is_motion and not is_over_motion
+
+        if meta_out is not None:
+            meta_out["frame_delta"] = frame_delta
+            meta_out["hand_like"] = False
+            meta_out["timings"] = {
+                "preprocess_ms": (t_pre_end - t_pre_start) * 1000.0,
+                "debug_encode_ms": (t_dbg_end - t_dbg_start) * 1000.0,
+                "dart_line_ms": 0.0,
+                "ensemble_ms": 0.0,
+            }
+
         if is_over_motion or not find_lines or not (is_motion or changed_pixels > 0):
             return analysis_data
 
-        # 10. Run DartLineDetector and line finder if requested and motion/pixels detected
+        # 10. Run DartLineDetector first, and line finder either always or as fallback
+        t_spine_start = time.perf_counter()
         spine_res = DartLineDetector.detect(raw_delta=raw_delta, thresh=thresh)
-
-        if line_finder is None:
-            line_finder = get_line_finder_strategy()
-
-        res = line_finder.find_line(delta_image=thresh)
+        t_spine_end = time.perf_counter()
 
         spine_valid = (
             spine_res is not None
@@ -534,6 +708,20 @@ class ImageAnalyzer:
             and spine_res.p1 is not None
             and spine_res.p2 is not None
         )
+
+        res = None
+        t_ens_start = t_spine_end
+        should_run_ensemble = (
+            (not fallback_only)
+            or (not spine_valid)
+            or (spine_res.confidence < settings.LINE_FINDER_FALLBACK_CONFIDENCE)
+        )
+        if should_run_ensemble:
+            if line_finder is None:
+                line_finder = get_line_finder_strategy()
+            res = line_finder.find_line(delta_image=thresh)
+        t_ens_end = time.perf_counter()
+
         res_valid = (
             res is not None
             and not res.failed
@@ -542,6 +730,12 @@ class ImageAnalyzer:
         )
 
         primary = spine_res if spine_valid else res
+        if meta_out is not None:
+            meta_out["hand_like"] = is_hand_like_geometry(
+                thresh=thresh, line_result=primary, changed_pixels=changed_pixels
+            )
+            meta_out["timings"]["dart_line_ms"] = (t_spine_end - t_spine_start) * 1000.0
+            meta_out["timings"]["ensemble_ms"] = (t_ens_end - t_ens_start) * 1000.0
         if primary is not None:
             if not primary.failed and primary.p1 is not None and primary.p2 is not None:
                 analysis_data.detected_dart_line.a.x = float(primary.p1[0])
