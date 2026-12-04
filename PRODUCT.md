@@ -65,13 +65,13 @@ adaptive
 
 ## Evidence on Hand
 
-- **Domain Model & Glossary**: [CONTEXT.md](file:///home/henrik/dev/cv/treble/CONTEXT.md) defines ubiquitous language (Turn, Throw, Throw Slot, Visual Slot Card, Dartboard Visualizer, Auto-Ingestion, Dart Retrieval, Auto-Commit, Turn Input, Checkout Practice, etc.).
+- **Domain Model & Glossary**: [CONTEXT.md](CONTEXT.md) defines ubiquitous language (Turn, Throw, Throw Slot, Visual Slot Card, Dartboard Visualizer, Auto-Ingestion, Dart Retrieval, Auto-Commit, Turn Input, Checkout Practice, etc.).
 - **Architectural Decision Records**:
-  - [ADR 0001: Threaded Multi-Camera Worker Architecture](file:///home/henrik/dev/cv/treble/docs/adr/0001-threaded-multicamera-worker-architecture.md)
-  - [ADR 0002: Flutter Companion & System Status Architecture](file:///home/henrik/dev/cv/treble/docs/adr/0002-flutter-companion-and-system-status-architecture.md)
-  - [ADR 0003: Unified Turn Input & Auto-Ingestion Architecture](file:///home/henrik/dev/cv/treble/docs/adr/0003-unified-turn-input-and-auto-ingestion.md)
-  - [ADR 0004: Backend Projected Calibration Wireframe](file:///home/henrik/dev/cv/treble/docs/adr/0004-backend-projected-calibration-wireframe.md)
-  - [ADR 0005: Remote Game Server & P2P Streaming Architecture](file:///home/henrik/dev/cv/treble/docs/adr/0005-remote-game-server-and-p2p-streaming-architecture.md)
+  - [ADR 0001: Threaded Multi-Camera Worker Architecture](docs/adr/0001-threaded-multicamera-worker-architecture.md)
+  - [ADR 0002: Flutter Companion & System Status Architecture](docs/adr/0002-flutter-companion-and-system-status-architecture.md)
+  - [ADR 0003: Unified Turn Input & Auto-Ingestion Architecture](docs/adr/0003-unified-turn-input-and-auto-ingestion.md)
+  - [ADR 0004: Backend Projected Calibration Wireframe](docs/adr/0004-backend-projected-calibration-wireframe.md)
+  - [ADR 0005: Remote Game Server & P2P Streaming Architecture](docs/adr/0005-remote-game-server-and-p2p-streaming-architecture.md)
 - **Protobuf Schemas**:
   - `service/service.proto` (Vision hardware & status streaming).
   - `proto/remote_game.proto` (Multiplayer game server & WebRTC signaling).

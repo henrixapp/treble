@@ -1,7 +1,7 @@
 # Implementation Plan: Camera Calibration UI Improvements
 
 ## Overview
-This document outlines the step-by-step implementation plan for enhancing the Camera Calibration UI in [CameraCalibrator.vue](file:///home/henrik/dev/cv/treble/web/src/components/CameraCalibrator.vue). The goal is to provide an intuitive, high-precision calibration experience while preserving original image aspect ratios and providing power-user tools like interactive zoom, pan, floating magnifier, keyboard nudging, and polygon wireframe visual aids.
+This document outlines the step-by-step implementation plan for enhancing the Camera Calibration UI in [CameraCalibrator.vue](web/src/components/CameraCalibrator.vue). The goal is to provide an intuitive, high-precision calibration experience while preserving original image aspect ratios and providing power-user tools like interactive zoom, pan, floating magnifier, keyboard nudging, and polygon wireframe visual aids.
 
 ---
 
@@ -20,7 +20,7 @@ This document outlines the step-by-step implementation plan for enhancing the Ca
 ## Step-by-Step Implementation Steps
 
 ### Step 1: Dynamic Image Loading & Aspect Ratio Preservation
-- Modify [CameraCalibrator.vue](file:///home/henrik/dev/cv/treble/web/src/components/CameraCalibrator.vue) `loadCameraData`:
+- Modify [CameraCalibrator.vue](web/src/components/CameraCalibrator.vue) `loadCameraData`:
   - Dynamically load `Image()` object from base64 data URL.
   - Set `<canvas>` element's internal `width` and `height` attributes to `img.naturalWidth` and `img.naturalHeight` (e.g., 1920x1080, 1280x720).
   - Wrap canvas in a responsive CSS container (`aspect-ratio: auto` or CSS object-fit styled container) to ensure no visual stretching occurs regardless of window size.

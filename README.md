@@ -112,11 +112,11 @@ python -m mock_board --instant-throw
 ```bash
 # Build and run with nix-build
 nix-build default.nix
-./result/bin/treble 0 2
+./result/bin/treble 0 2 4 6
 
 # Or with Nix Flakes (CV server only, or full stack with Nginx + Web UI)
-nix run .#treble -- 0 2
-nix run .#treble-full -- 0 2
+nix run .#treble -- 0 2 4 6
+nix run .#treble-full -- 0 2 4 6
 ```
 
 Enter the development shell with:
@@ -171,7 +171,7 @@ Import `nixos-module.nix` or use the flake output `nixosModules.default` in your
 
   services.treble = {
     enable = true;
-    cameras = [ 0 2 ]; # Reads /dev/video0 and /dev/video2
+    cameras = [ 0 2 4 6 ]; # Reads /dev/video0, /dev/video2, /dev/video4, /dev/video6
     openFirewall = true;
 
     # Serve Vue Admin UI via Nginx & proxy gRPC-Web

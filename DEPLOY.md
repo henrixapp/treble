@@ -133,14 +133,14 @@ services.openssh = {
 
 # SSH public key authorization
 users.users.root.openssh.authorizedKeys.keys = [
-  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIN5ws/lahZTvlaW1dC38LgRBcYU6ozav5Tx7qSlrRS4 henrik@HenrixRack"
+  "<your public key>"
 ];
 
 users.users.henrik = {
   isNormalUser = true;
   extraGroups = [ "wheel" "video" ];
   openssh.authorizedKeys.keys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIN5ws/lahZTvlaW1dC38LgRBcYU6ozav5Tx7qSlrRS4 henrik@HenrixRack"
+    "<your public key>"
   ];
 };
 
