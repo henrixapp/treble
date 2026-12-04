@@ -1,18 +1,21 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:drift/drift.dart' as drift;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:treble/bloc/classical_bloc.dart';
 import 'package:treble/bloc/dartboard/dartboard_bloc.dart';
-import 'package:treble/bloc/dartboard/dartboard_state.dart';
 import 'package:treble/bloc/players_bloc.dart';
 import 'package:treble/bloc/players_stat_bloc.dart';
 import 'package:treble/components/animated_morph_background.dart';
+import 'package:treble/components/image_labeler.dart';
 import 'package:treble/data/repositories/dartboard_repository.dart';
+import 'package:treble/data/repositories/settings_repository.dart';
 import 'package:treble/engines/game_logic_engine.dart';
 import 'package:treble/generated/service.pb.dart';
 import 'package:treble/main.dart';
@@ -24,12 +27,6 @@ import 'package:treble/theme/app_theme.dart';
 
 class FakeClassicalBloc extends Cubit<ClassicalState> implements ClassicalBloc {
   FakeClassicalBloc(super.initialState);
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
-class FakeDartboardBloc extends Cubit<DartboardState> implements DartboardBloc {
-  FakeDartboardBloc(super.initialState);
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -47,8 +44,72 @@ class FakePlayersStatBloc extends Cubit<PlayersStat>
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-void main() {
+Future<DartboardRepository> _connectToRealBoard() async {
+  final prefs = await SharedPreferences.getInstance();
+  final settings = SettingsRepository(prefs);
+  final dartRep = DartboardRepository(settings);
+
+  const defineHost = String.fromEnvironment('TREBLE_BOARD_HOST');
+  const definePort = int.fromEnvironment('TREBLE_BOARD_PORT', defaultValue: 0);
+  final envHost = Platform.environment['TREBLE_BOARD_HOST'] ?? '';
+  final envPort = int.tryParse(Platform.environment['TREBLE_BOARD_PORT'] ?? '');
+
+  final targetHost = defineHost.isNotEmpty ? defineHost : envHost;
+  final targetPort = definePort > 0 ? definePort : (envPort ?? 50051);
+
+  if (targetHost.isNotEmpty) {
+    // ignore: avoid_print
+    print('Connecting directly to Treble board at $targetHost:$targetPort...');
+    await dartRep.connect(targetHost, targetPort);
+  } else {
+    // ignore: avoid_print
+    print('Discovering Treble board via mDNS (_grpc._tcp)...');
+    final discovered = await dartRep.discoverAndConnect();
+    if (!discovered) {
+      await dartRep.autoReconnect();
+    }
+  }
+
+  if (!dartRep.isConnected) {
+    stderr.writeln(
+      'ERROR: Could not connect to a real Treble board on the network. '
+      'Ensure TrebleServer is running or pass TREBLE_BOARD_HOST.',
+    );
+    exit(1);
+  }
+
+  // ignore: avoid_print
+  print('Connected to Treble board at ${dartRep.host}:${dartRep.port}');
+
+  if (dartRep.lastStatus == null) {
+    try {
+      await dartRep.streamSystemStatus().first.timeout(
+        const Duration(seconds: 4),
+      );
+    } catch (_) {
+      // Proceed even if initial SystemStatus frame has not arrived yet.
+    }
+  }
+
+  return dartRep;
+}
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  final dartRep = await _connectToRealBoard();
+  final boardConfig = await dartRep.getBoardConfig();
+  if (boardConfig.cameraConfigs.isEmpty) {
+    stderr.writeln('ERROR: Real board reported no camera configurations.');
+    exit(1);
+  }
+
+  // Prefer a camera that already has calibration corners configured.
+  final calibrationCamera = boardConfig.cameraConfigs.reduce(
+    (best, cam) => cam.corners.length > best.corners.length ? cam : best,
+  );
+  final camPicture = await dartRep.getCameraImage(calibrationCamera.camId);
+  final calibrationImageBytes = Uint8List.fromList(camPicture.image.data);
 
   final alex = Player(
     id: const drift.Value(1),
@@ -88,21 +149,21 @@ void main() {
             section: 20,
             multiplicity: Multiplicity.TREBLE,
             xCoord: const drift.Value(0.0),
-            yCoord: const drift.Value(-103.0),
+            yCoord: const drift.Value(0.605),
           ),
           Thrw(
             id: const drift.Value(2),
             section: 20,
             multiplicity: Multiplicity.SINGLE,
-            xCoord: const drift.Value(4.0),
-            yCoord: const drift.Value(-125.0),
+            xCoord: const drift.Value(0.024),
+            yCoord: const drift.Value(0.735),
           ),
           Thrw(
             id: const drift.Value(3),
             section: 20,
             multiplicity: Multiplicity.TREBLE,
-            xCoord: const drift.Value(-3.0),
-            yCoord: const drift.Value(-101.0),
+            xCoord: const drift.Value(-0.018),
+            yCoord: const drift.Value(0.594),
           ),
         ],
       ),
@@ -171,15 +232,15 @@ void main() {
       id: const drift.Value(101),
       section: 20,
       multiplicity: Multiplicity.TREBLE,
-      xCoord: const drift.Value(1.5),
-      yCoord: const drift.Value(-102.0),
+      xCoord: const drift.Value(0.01),
+      yCoord: const drift.Value(0.60),
     ),
     Thrw(
       id: const drift.Value(102),
       section: 19,
       multiplicity: Multiplicity.TREBLE,
-      xCoord: const drift.Value(-31.0),
-      yCoord: const drift.Value(96.0),
+      xCoord: const drift.Value(-0.187),
+      yCoord: const drift.Value(-0.575),
     ),
   ];
 
@@ -222,45 +283,55 @@ void main() {
   ];
 
   runApp(
-    MultiBlocProvider(
-      providers: [
-        BlocProvider<ClassicalBloc>(
-          create: (_) => FakeClassicalBloc(
-            ClassicalInProgress(
-              engine,
-              true,
-              const [],
-              scoreBoard,
-              mtch_: mtch,
-              syncScores: syncThrws,
+    RepositoryProvider<DartboardRepository>.value(
+      value: dartRep,
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<ClassicalBloc>(
+            create: (_) => FakeClassicalBloc(
+              ClassicalInProgress(
+                engine,
+                true,
+                const [],
+                scoreBoard,
+                mtch_: mtch,
+                syncScores: syncThrws,
+              ),
             ),
           ),
-        ),
-        BlocProvider<DartboardBloc>(
-          create: (_) => FakeDartboardBloc(
-            DartboardStatusState(
-              status: SystemStatus(state: SystemStatus_State.IDLE),
-              connectionState: BoardConnectionState.connected,
+          BlocProvider<DartboardBloc>(
+            create: (_) => DartboardBloc(dartRep),
+          ),
+          BlocProvider<PlayersBloc>(
+            create: (_) => FakePlayersBloc(PlayersLoaded([alex, sam])),
+          ),
+          BlocProvider<PlayersStatBloc>(
+            create: (_) => FakePlayersStatBloc(
+              PlayersStatisticsState(alex, throwStats, const [], matchStats),
             ),
           ),
+        ],
+        child: _DemoApp(
+          alex: alex,
+          calibrationCamera: calibrationCamera,
+          calibrationImageBytes: calibrationImageBytes,
         ),
-        BlocProvider<PlayersBloc>(
-          create: (_) => FakePlayersBloc(PlayersLoaded([alex, sam])),
-        ),
-        BlocProvider<PlayersStatBloc>(
-          create: (_) => FakePlayersStatBloc(
-            PlayersStatisticsState(alex, throwStats, const [], matchStats),
-          ),
-        ),
-      ],
-      child: _DemoApp(alex: alex),
+      ),
     ),
   );
 }
 
 class _DemoApp extends StatefulWidget {
   final Player alex;
-  const _DemoApp({required this.alex});
+  final CameraConfig calibrationCamera;
+  final Uint8List calibrationImageBytes;
+
+  const _DemoApp({
+    required this.alex,
+    required this.calibrationCamera,
+    required this.calibrationImageBytes,
+  });
+
   @override
   State<_DemoApp> createState() => _DemoAppState();
 }
@@ -272,6 +343,7 @@ class _DemoAppState extends State<_DemoApp> {
     'flutter-live-match.png',
     'flutter-new-game.png',
     'flutter-player-stats.png',
+    'flutter-calibration.png',
   ];
 
   @override
@@ -281,7 +353,9 @@ class _DemoAppState extends State<_DemoApp> {
   }
 
   Future<void> _captureNext() async {
-    await Future.delayed(const Duration(milliseconds: 900));
+    await Future.delayed(Duration(milliseconds: _idx == 3 ? 1500 : 900));
+    if (!mounted) return;
+    await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
     final boundary =
         _boundaryKey.currentContext?.findRenderObject()
@@ -290,7 +364,12 @@ class _DemoAppState extends State<_DemoApp> {
       final image = await boundary.toImage(pixelRatio: 1.0);
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       if (byteData != null) {
-        final outPath = '${Directory.systemTemp.path}/${_names[_idx]}';
+        final envDir = Platform.environment['TREBLE_SCREENSHOT_DIR'];
+        final outDir = (envDir != null && envDir.isNotEmpty)
+            ? envDir
+            : Directory.systemTemp.path;
+        await Directory(outDir).create(recursive: true);
+        final outPath = '$outDir/${_names[_idx]}';
         await File(outPath).writeAsBytes(byteData.buffer.asUint8List());
         // ignore: avoid_print
         print('SCREENSHOT_SAVED:$outPath');
@@ -312,6 +391,10 @@ class _DemoAppState extends State<_DemoApp> {
       MainPage(),
       NewGameCreator(),
       PlayerStatistics(player: widget.alex),
+      ClickableLabeler(
+        cameraConfig: widget.calibrationCamera,
+        initialImageBytes: widget.calibrationImageBytes,
+      ),
     ];
     return MaterialApp(
       debugShowCheckedModeBanner: false,

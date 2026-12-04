@@ -5,7 +5,7 @@ pkgs.buildNpmPackage {
   version = "0.1.0";
   src = ./.;
 
-  npmDepsHash = "sha256-tlmkRlQUKygQfTT3ACR/GvVtvJfJBeGTBmi6m5xe/B4=";
+  npmDepsHash = "sha256-RLhiBLVQf/ZimixvObv45iC7TtqxEPS5loT6ZgeSc74=";
 
   # Explicitly add nodejs to your nativeBuildInputs so our wrapper can find it
   nativeBuildInputs = [ pkgs.protobuf pkgs.nodejs ];

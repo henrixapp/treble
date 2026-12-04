@@ -71,8 +71,8 @@ npm run build
 
 ## Regenerating README Screenshots
 
-- **Flutter Companion App (`1920×1080`)**: Build and run [flutter/lib/demo_main.dart](flutter/lib/demo_main.dart) (`flutter build macos --debug -t lib/demo_main.dart` and run the built binary), then copy the printed `flutter-*.png` files into `assets/screenshots/`.
-- **Web Admin Dashboard**: Start the Vite dev server (`cd web && npm run dev -- --port 3000`), launch headless Chrome with `--remote-debugging-port=9222`, and run `node scripts/screenshots/capture_web.mjs`.
+- **Flutter Companion App (`1920×1080`)**: Build and run [flutter/lib/demo_main.dart](flutter/lib/demo_main.dart) (`flutter build linux --debug -t lib/demo_main.dart` or `macos` and run the built binary). It discovers the board on the network via mDNS (or uses `TREBLE_BOARD_HOST` / `TREBLE_BOARD_PORT`) and writes `flutter-*.png` files to `TREBLE_SCREENSHOT_DIR` (or the system temp directory).
+- **Web Admin Dashboard**: Point `WEB_URL` at a running board (e.g. `http://<board-ip>:8080`) or start the Vite dev server (`cd web && npm run dev -- --port 3000`), launch headless Chrome with `--remote-debugging-port=9222`, and run `node scripts/screenshots/capture_web.mjs`.
 
 ## Pull Request Guidelines
 

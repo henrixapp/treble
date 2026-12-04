@@ -16,15 +16,19 @@ Treble turns a standard steel-tip dartboard, a Raspberry Pi, and USB cameras int
 
 ### Flutter Companion App
 
-| Live X01 Match & Checkout Hints | New Match Setup | Player Telemetry & Dispersion Heatmap |
-| :---: | :---: | :---: |
-| ![Live X01 Match](assets/screenshots/flutter-live-match.png) | ![New Match Setup](assets/screenshots/flutter-new-game.png) | ![Player Statistics](assets/screenshots/flutter-player-stats.png) |
+| Live X01 Match & Checkout Hints | New Match Setup |
+| :---: | :---: |
+| ![Live X01 Match](assets/screenshots/flutter-live-match.png) | ![New Match Setup](assets/screenshots/flutter-new-game.png) |
+
+| Player Telemetry & Dispersion Heatmap | In-App Camera Calibration & Wireframe |
+| :---: | :---: |
+| ![Player Statistics](assets/screenshots/flutter-player-stats.png) | ![In-App Camera Calibration](assets/screenshots/flutter-calibration.png) |
 
 ### Web Admin & Calibration Dashboard
 
-| Live 2D Scoreboard | 20-Point Camera Calibration |
-| :---: | :---: |
-| ![Web Admin Scoreboard](assets/screenshots/web-scoreboard.png) | ![Web Admin Calibration](assets/screenshots/web-calibration.png) |
+| Live 2D Scoreboard | 40-Point Camera Calibration | Multi-Camera Diagnostic Grid |
+| :---: | :---: | :---: |
+| ![Web Admin Scoreboard](assets/screenshots/web-scoreboard.png) | ![Web Admin Calibration](assets/screenshots/web-calibration.png) | ![Web Admin Cameras](assets/screenshots/web-cameras.png) |
 
 ---
 
@@ -38,10 +42,11 @@ Treble turns a standard steel-tip dartboard, a Raspberry Pi, and USB cameras int
   - Cross-platform client (iOS, Android, macOS, Linux, Windows) built with BLoC and Drift.
   - Supports **X01** (301/501/701/1001 with Single/Double/Master In & Out), **Cricket**, **Half-It**, **Checkout Practice**, and **Aim Assessment**.
   - Automatic throw ingestion, single-dart slot correction keypad, checkout path hints, and player telemetry with throw dispersion heatmaps.
+  - In-app camera calibration with auto-detection, CW/CCW label rotation, outer/treble ring filtering, and live projected wireframe verification.
   - Remote multiplayer with P2P WebRTC dual-track video streaming (player + board feeds).
 - **Web Admin Dashboard (`web/`)**:
   - Vue 3 + TypeScript + Tailwind CSS interface communicating over gRPC-Web.
-  - **Camera Corner Calibrator**: 20-point `solvePnP` alignment with zoom/loupe controls.
+  - **Camera Corner Calibrator**: 40-point (outer double & treble ring) `solvePnP` alignment with auto-detection, live wireframe projection, and zoom/loupe controls.
   - **Live Scoreboard, Camera Feeds, CV Debug Pipeline, and Dataset Review** views.
 - **Remote Multiplayer Server (`game_server/`)**:
   - Authoritative Go backend with 6-character Match Codes, deterministic rules engines, GORM persistence, and WebRTC signaling (`proto/remote_game.proto`).
