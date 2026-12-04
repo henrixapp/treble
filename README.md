@@ -10,6 +10,8 @@
 
 Treble turns a standard steel-tip dartboard, a Raspberry Pi, and USB cameras into an automated scoring system. It combines a Python computer vision gRPC server, a cross-platform Flutter companion app, a Vue 3 web admin & calibration dashboard, a Go remote multiplayer server, and a hardware-free mock board simulator.
 
+This repository was mostly written with LLMs, feel free to adapt it to your needs and contribute back changes.
+
 ---
 
 ## Screenshots
@@ -48,7 +50,7 @@ Treble turns a standard steel-tip dartboard, a Raspberry Pi, and USB cameras int
   - Vue 3 + TypeScript + Tailwind CSS interface communicating over gRPC-Web.
   - **Camera Corner Calibrator**: 40-point (outer double & treble ring) `solvePnP` alignment with auto-detection, live wireframe projection, and zoom/loupe controls.
   - **Live Scoreboard, Camera Feeds, CV Debug Pipeline, and Dataset Review** views.
-- **Remote Multiplayer Server (`game_server/`)**:
+- **Remote Multiplayer Server [Beta] (`game_server/`)**:
   - Go backend with 6-character Match Codes, replicated turn relay, GORM persistence, and WebRTC signaling (`proto/remote_game.proto`).
 - **Mock Board Simulator (`mock_board/`)**:
   - Hardware-free Python gRPC + HTTP/SSE simulator for developing and testing without a Raspberry Pi or cameras.
@@ -196,6 +198,9 @@ Import `nixos-module.nix` or use the flake output `nixosModules.default` in your
 | `TREBLE_OVERMOTION_TIME` | Overmotion pause duration (seconds) | `4.0` |
 
 ---
+## Recommended Hardware
+
+Should work with any fixed-camera setup, I printed this version: https://makerworld.com/de/models/1978406-new-autodarts-metal-version
 
 ## Contributing & License
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -92,6 +93,144 @@ Future<DartboardRepository> _connectToRealBoard() async {
   }
 
   return dartRep;
+}
+
+/// Generates deterministic sampled throw coordinates for the heatmap scatter overlay.
+List<Thrw> _buildSampleThrownDarts() {
+  final rng = math.Random(42);
+  final darts = <Thrw>[];
+  var nextId = 1000;
+
+  double nextGaussian() {
+    final u1 = math.max(1e-9, rng.nextDouble());
+    final u2 = rng.nextDouble();
+    return math.sqrt(-2.0 * math.log(u1)) * math.cos(2.0 * math.pi * u2);
+  }
+
+  void addCluster({
+    required int count,
+    required double centerX,
+    required double centerY,
+    required double sigmaX,
+    required double sigmaY,
+    required int section,
+    required Multiplicity multiplicity,
+  }) {
+    for (var i = 0; i < count; i++) {
+      final x = (centerX + nextGaussian() * sigmaX).clamp(-0.98, 0.98);
+      final y = (centerY + nextGaussian() * sigmaY).clamp(-0.98, 0.98);
+      darts.add(
+        Thrw(
+          id: drift.Value(nextId++),
+          section: section,
+          multiplicity: multiplicity,
+          xCoord: drift.Value(x),
+          yCoord: drift.Value(y),
+        ),
+      );
+    }
+  }
+
+  // Primary scoring cluster around T20 (top, y = +0.606)
+  addCluster(
+    count: 14,
+    centerX: 0.0,
+    centerY: 0.606,
+    sigmaX: 0.055,
+    sigmaY: 0.065,
+    section: 20,
+    multiplicity: Multiplicity.TREBLE,
+  );
+  // Outer and inner S20 strays
+  addCluster(
+    count: 8,
+    centerX: 0.0,
+    centerY: 0.76,
+    sigmaX: 0.06,
+    sigmaY: 0.075,
+    section: 20,
+    multiplicity: Multiplicity.SINGLE,
+  );
+  addCluster(
+    count: 5,
+    centerX: 0.0,
+    centerY: 0.42,
+    sigmaX: 0.055,
+    sigmaY: 0.075,
+    section: 20,
+    multiplicity: Multiplicity.SINGLE,
+  );
+  addCluster(
+    count: 4,
+    centerX: -0.15,
+    centerY: 0.64,
+    sigmaX: 0.045,
+    sigmaY: 0.08,
+    section: 5,
+    multiplicity: Multiplicity.SINGLE,
+  );
+  addCluster(
+    count: 4,
+    centerX: 0.15,
+    centerY: 0.64,
+    sigmaX: 0.045,
+    sigmaY: 0.08,
+    section: 1,
+    multiplicity: Multiplicity.SINGLE,
+  );
+
+  // Switch-down cluster around T19 (-108 deg, radius 0.606) & S19
+  addCluster(
+    count: 8,
+    centerX: -0.187,
+    centerY: -0.576,
+    sigmaX: 0.055,
+    sigmaY: 0.06,
+    section: 19,
+    multiplicity: Multiplicity.TREBLE,
+  );
+  addCluster(
+    count: 4,
+    centerX: -0.23,
+    centerY: -0.71,
+    sigmaX: 0.05,
+    sigmaY: 0.07,
+    section: 19,
+    multiplicity: Multiplicity.SINGLE,
+  );
+
+  // Checkout doubles: D20 (top) & D16 (-144 deg)
+  addCluster(
+    count: 5,
+    centerX: 0.0,
+    centerY: 0.955,
+    sigmaX: 0.045,
+    sigmaY: 0.035,
+    section: 20,
+    multiplicity: Multiplicity.DOUBLE,
+  );
+  addCluster(
+    count: 5,
+    centerX: -0.775,
+    centerY: -0.565,
+    sigmaX: 0.045,
+    sigmaY: 0.045,
+    section: 16,
+    multiplicity: Multiplicity.DOUBLE,
+  );
+
+  // Bullseye / outer bull cluster
+  addCluster(
+    count: 5,
+    centerX: 0.0,
+    centerY: 0.0,
+    sigmaX: 0.055,
+    sigmaY: 0.055,
+    section: 25,
+    multiplicity: Multiplicity.SINGLE,
+  );
+
+  return darts;
 }
 
 Future<void> main() async {
@@ -282,6 +421,8 @@ Future<void> main() async {
     ThrwStats(29, Thrw(id: const drift.Value(10), multiplicity: Multiplicity.SINGLE, section: 25)),
   ];
 
+  final sampledThrownDarts = _buildSampleThrownDarts();
+
   runApp(
     RepositoryProvider<DartboardRepository>.value(
       value: dartRep,
@@ -307,7 +448,12 @@ Future<void> main() async {
           ),
           BlocProvider<PlayersStatBloc>(
             create: (_) => FakePlayersStatBloc(
-              PlayersStatisticsState(alex, throwStats, const [], matchStats),
+              PlayersStatisticsState(
+                alex,
+                throwStats,
+                sampledThrownDarts,
+                matchStats,
+              ),
             ),
           ),
         ],
