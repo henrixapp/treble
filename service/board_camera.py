@@ -35,6 +35,7 @@ except ImportError:
 
 _VIDIOC_S_CTRL = 0xC008561C
 _VIDIOC_G_CTRL = 0xC008561B
+_V4L2_CID_BRIGHTNESS = 0x00980900
 _V4L2_CID_EXPOSURE_AUTO = 0x009A0901
 _V4L2_CID_EXPOSURE_ABSOLUTE = 0x009A0902
 _V4L2_CID_EXPOSURE_AUTO_PRIORITY = 0x009A0903
@@ -75,31 +76,33 @@ def _ioctl_v4l2_ctrl(
 
 
 def apply_v4l2_exposure_controls(v4l2_device, logger=None) -> dict:
-    """Applies configured V4L2 auto-exposure and dynamic-framerate controls."""
+    """Applies configured V4L2 exposure, dynamic-framerate, and brightness controls."""
     dev_path = _resolve_v4l2_device_path(v4l2_device)
     if not dev_path:
         return {}
+    controls = (
+        ("auto_exposure", _V4L2_CID_EXPOSURE_AUTO, getattr(settings, "CAMERA_AUTO_EXPOSURE", 1), lambda v: v >= 0),
+        (
+            "exposure_dynamic_framerate",
+            _V4L2_CID_EXPOSURE_AUTO_PRIORITY,
+            getattr(settings, "CAMERA_EXPOSURE_DYNAMIC_FRAMERATE", 0),
+            lambda v: v >= 0,
+        ),
+        (
+            "exposure_time_absolute",
+            _V4L2_CID_EXPOSURE_ABSOLUTE,
+            getattr(settings, "CAMERA_EXPOSURE_ABSOLUTE", 600),
+            lambda v: v > 0,
+        ),
+        ("brightness", _V4L2_CID_BRIGHTNESS, getattr(settings, "CAMERA_BRIGHTNESS", None), lambda v: True),
+    )
     applied = {}
-    auto_exp = int(getattr(settings, "CAMERA_AUTO_EXPOSURE", 3))
-    dyn_fps = int(getattr(settings, "CAMERA_EXPOSURE_DYNAMIC_FRAMERATE", 0))
-    exp_abs = int(getattr(settings, "CAMERA_EXPOSURE_ABSOLUTE", -1))
-
-    if auto_exp >= 0:
-        res = _ioctl_v4l2_ctrl(dev_path, _VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_AUTO, auto_exp)
+    for name, ctrl_id, val, pred in controls:
+        if val is None or not pred(int(val)):
+            continue
+        res = _ioctl_v4l2_ctrl(dev_path, _VIDIOC_S_CTRL, ctrl_id, int(val))
         if res is not None:
-            applied["auto_exposure"] = res
-    if dyn_fps >= 0:
-        res = _ioctl_v4l2_ctrl(
-            dev_path, _VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_AUTO_PRIORITY, dyn_fps
-        )
-        if res is not None:
-            applied["exposure_dynamic_framerate"] = res
-    if exp_abs > 0:
-        res = _ioctl_v4l2_ctrl(
-            dev_path, _VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_ABSOLUTE, exp_abs
-        )
-        if res is not None:
-            applied["exposure_time_absolute"] = res
+            applied[name] = res
     if logger is not None and applied:
         logger.debug(f"V4L2 exposure controls applied on {dev_path}: {applied}")
     return applied
@@ -184,6 +187,9 @@ class DartCamera(object):
                 f"{cap_info['fourcc']} {cap_info['width']}x{cap_info['height']} @ {cap_info['reported_fps']:.1f}fps "
                 f"(exp_auto={cap_info.get('auto_exposure')} dyn_fps={cap_info.get('exposure_dynamic_framerate')} exp_abs={cap_info.get('exposure_time_absolute')})"
             )
+            for _ in range(5):
+                if not self.stream.grab():
+                    break
 
         (self.grabbed, self.frame) = self.stream.read()
 
@@ -550,7 +556,7 @@ class DartCamera(object):
                 status = self._latest_status
                 diff_pct = float(status.get("frame_diff_percent", 0.0))
                 is_over = bool(status.get("overmotion_detected", False))
-            return (diff_pct <= thresh and not is_over), is_over
+            return (diff_pct <= thresh), is_over
 
         frame = self.get_image()
         if frame is None:
@@ -658,6 +664,17 @@ class DartCamera(object):
             self._prev_tier1_small = None
             self._prev_sync_frame = current_frame
             self.data["ref_small_float"] = None
+            self.data["changed_pixels"] = 0
+            self.data["percent_change"] = 0.0
+            self.data["motion_detected"] = False
+            self._latest_status = {
+                "changed_pixels": 0,
+                "percent_change": 0.0,
+                "motion_detected": False,
+                "overmotion_detected": False,
+                "frame_diff_percent": 0.0,
+                "timestamp_ms": int(time.time() * 1000),
+            }
             if current_frame is not None:
                 self.data["ref_frame_float"] = current_frame.astype(np.float32)
             self.darts_removed()

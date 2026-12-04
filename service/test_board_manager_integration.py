@@ -501,6 +501,7 @@ class TestBoardManagerIntegration(unittest.TestCase):
         from unittest.mock import patch
         from service.board_camera import (
             _VIDIOC_S_CTRL,
+            _V4L2_CID_EXPOSURE_ABSOLUTE,
             _V4L2_CID_EXPOSURE_AUTO,
             _V4L2_CID_EXPOSURE_AUTO_PRIORITY,
             _resolve_v4l2_device_path,
@@ -527,10 +528,62 @@ class TestBoardManagerIntegration(unittest.TestCase):
         ):
             applied = apply_v4l2_exposure_controls(0)
 
-        self.assertEqual(applied["auto_exposure"], 3)
+        self.assertEqual(applied["auto_exposure"], 1)
         self.assertEqual(applied["exposure_dynamic_framerate"], 0)
-        self.assertIn((_VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_AUTO, 3), calls)
+        self.assertEqual(applied["exposure_time_absolute"], 600)
+        self.assertIn((_VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_AUTO, 1), calls)
         self.assertIn((_VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_AUTO_PRIORITY, 0), calls)
+        self.assertIn((_VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_ABSOLUTE, 600), calls)
+
+    def test_overmotion_settle_exits_after_permanent_brightness_shift(self):
+        from service import settings
+
+        bm = BoardManager(self.logger, [0, 1, 2], enable_dataset_staging=False)
+        orig_settle = settings.OVERMOTION_SETTLE_SECONDS
+        settings.OVERMOTION_SETTLE_SECONDS = 0.06
+        try:
+            cams = list(bm.cameras.values())
+            _, sub_status = bm.subscribe("status", "test_perm_shift")
+
+            class FakeAliveWorker:
+                def is_alive(self):
+                    return True
+
+                def stop(self):
+                    pass
+
+                def join(self, timeout=None):
+                    pass
+
+            for cam in cams:
+                cam.configured = True
+                cam.worker = FakeAliveWorker()
+                cam.data["frame"] = np.full((360, 640, 3), 180, dtype=np.uint8)
+                cam._latest_status = {
+                    "changed_pixels": 120000,
+                    "percent_change": 52.0,
+                    "motion_detected": False,
+                    "overmotion_detected": True,
+                    "frame_diff_percent": 0.05,  # consecutive frames are quiet
+                    "timestamp_ms": 0,
+                }
+
+            quiet, is_over = cams[0].is_frame_quiet(0.5)
+            self.assertTrue(quiet)
+            self.assertTrue(is_over)
+
+            bm._wait_for_overmotion_settle(cams)
+
+            states = []
+            while not sub_status.empty():
+                states.append(sub_status.get_nowait().state)
+
+            self.assertIn(service_pb2.SystemStatus.OVERMOTION_DETECTED, states)
+            self.assertEqual(states[-1], service_pb2.SystemStatus.IDLE)
+            self.assertFalse(cams[0]._latest_status["overmotion_detected"])
+        finally:
+            settings.OVERMOTION_SETTLE_SECONDS = orig_settle
+            bm.close()
 
 
 if __name__ == "__main__":

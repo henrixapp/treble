@@ -471,10 +471,10 @@ class BoardManager(object):
         while not self._stop_event.is_set():
             all_quiet = True
             for cam in cams:
-                quiet, is_over = cam.is_frame_quiet(
+                quiet, _ = cam.is_frame_quiet(
                     settings.OVERMOTION_FRAME_DIFF_THRESHOLD
                 )
-                if is_over or not quiet:
+                if not quiet:
                     all_quiet = False
                     break
 
