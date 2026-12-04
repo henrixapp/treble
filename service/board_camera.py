@@ -1,11 +1,17 @@
 import json
 import os
+import struct
 import cv2
 import numpy as np
 from google.protobuf.json_format import Parse
 
 import threading
 import time
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 try:
     from . import service_pb2, settings
@@ -25,6 +31,78 @@ except ImportError:
     from utils.debug_storage import save_camera_analysis_frames, save_debug_frame
     from utils.fs import load_file_json, load_file_np, save_file_json, save_file_np
 
+
+
+_VIDIOC_S_CTRL = 0xC008561C
+_VIDIOC_G_CTRL = 0xC008561B
+_V4L2_CID_EXPOSURE_AUTO = 0x009A0901
+_V4L2_CID_EXPOSURE_ABSOLUTE = 0x009A0902
+_V4L2_CID_EXPOSURE_AUTO_PRIORITY = 0x009A0903
+
+
+def _resolve_v4l2_device_path(v4l2_device) -> str | None:
+    """Resolves a numeric OpenCV index or device spec to a /dev V4L2 device node."""
+    if isinstance(v4l2_device, bool) or v4l2_device is None:
+        return None
+    if isinstance(v4l2_device, int):
+        return f"/dev/video{v4l2_device}"
+    spec = str(v4l2_device).strip()
+    if spec.isdigit():
+        return f"/dev/video{spec}"
+    if spec.startswith("/dev/"):
+        return spec
+    return None
+
+
+def _ioctl_v4l2_ctrl(
+    dev_path: str | None, request: int, ctrl_id: int, value: int = 0
+) -> int | None:
+    """Reads or writes a V4L2 control via ioctl without spawning external tools."""
+    if fcntl is None or not dev_path or not os.path.exists(dev_path):
+        return None
+    fd = None
+    try:
+        fd = os.open(dev_path, os.O_RDWR | os.O_NONBLOCK)
+        buf = bytearray(struct.pack("Ii", ctrl_id, int(value)))
+        fcntl.ioctl(fd, request, buf)
+        _, out_val = struct.unpack("Ii", buf)
+        return int(out_val)
+    except OSError:
+        return None
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def apply_v4l2_exposure_controls(v4l2_device, logger=None) -> dict:
+    """Applies configured V4L2 auto-exposure and dynamic-framerate controls."""
+    dev_path = _resolve_v4l2_device_path(v4l2_device)
+    if not dev_path:
+        return {}
+    applied = {}
+    auto_exp = int(getattr(settings, "CAMERA_AUTO_EXPOSURE", 3))
+    dyn_fps = int(getattr(settings, "CAMERA_EXPOSURE_DYNAMIC_FRAMERATE", 0))
+    exp_abs = int(getattr(settings, "CAMERA_EXPOSURE_ABSOLUTE", -1))
+
+    if auto_exp >= 0:
+        res = _ioctl_v4l2_ctrl(dev_path, _VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_AUTO, auto_exp)
+        if res is not None:
+            applied["auto_exposure"] = res
+    if dyn_fps >= 0:
+        res = _ioctl_v4l2_ctrl(
+            dev_path, _VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_AUTO_PRIORITY, dyn_fps
+        )
+        if res is not None:
+            applied["exposure_dynamic_framerate"] = res
+    if exp_abs > 0:
+        res = _ioctl_v4l2_ctrl(
+            dev_path, _VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_ABSOLUTE, exp_abs
+        )
+        if res is not None:
+            applied["exposure_time_absolute"] = res
+    if logger is not None and applied:
+        logger.debug(f"V4L2 exposure controls applied on {dev_path}: {applied}")
+    return applied
 
 
 class CameraWorker(threading.Thread):
@@ -47,14 +125,20 @@ class CameraWorker(threading.Thread):
                 time.sleep(0.05)
                 continue
 
+            t_read0 = time.perf_counter()
             (grabbed, frame) = self.camera.stream.read()
+            read_ms = (time.perf_counter() - t_read0) * 1000.0
             if not grabbed or frame is None:
                 self.camera.grabbed = False
                 time.sleep(0.005)
                 continue
 
             self.camera.grabbed = True
+            t_proc0 = time.perf_counter()
             self.camera._worker_process_frame(frame)
+            proc_ms = (time.perf_counter() - t_proc0) * 1000.0
+            self.camera._last_read_ms = read_ms
+            self.camera._last_proc_ms = proc_ms
 
 
 class DartCamera(object):
@@ -64,6 +148,8 @@ class DartCamera(object):
     fps = 0.0
     _fps_frames = 0
     _fps_last_time = 0.0
+    _last_read_ms = 0.0
+    _last_proc_ms = 0.0
     current_dart_hand_like = False
     _prev_tier1_small = None
     _prev_sync_frame = None
@@ -91,10 +177,12 @@ class DartCamera(object):
             buf_size = int(getattr(settings, "CAMERA_BUFFERSIZE", 1))
             if buf_size > 0:
                 self.stream.set(cv2.CAP_PROP_BUFFERSIZE, buf_size)
+            apply_v4l2_exposure_controls(v4l2_device, self.logger)
             cap_info = self.get_capture_info()
             self.logger.info(
                 f"CAMERA {v4l2_device} (slot {slot_id}) opened: "
-                f"{cap_info['fourcc']} {cap_info['width']}x{cap_info['height']} @ {cap_info['reported_fps']:.1f}fps"
+                f"{cap_info['fourcc']} {cap_info['width']}x{cap_info['height']} @ {cap_info['reported_fps']:.1f}fps "
+                f"(exp_auto={cap_info.get('auto_exposure')} dyn_fps={cap_info.get('exposure_dynamic_framerate')} exp_abs={cap_info.get('exposure_time_absolute')})"
             )
 
         (self.grabbed, self.frame) = self.stream.read()
@@ -293,21 +381,32 @@ class DartCamera(object):
             }
 
     def get_capture_info(self) -> dict:
-        """Returns negotiated V4L2 FourCC, resolution, and reported FPS for this camera."""
+        """Returns negotiated V4L2 FourCC, resolution, FPS, and exposure controls for this camera."""
         if not self.stream or not self.stream.isOpened():
             return {
                 "fourcc": "NONE",
                 "width": getattr(self, "w", 0),
                 "height": getattr(self, "h", 0),
                 "reported_fps": 0.0,
+                "auto_exposure": None,
+                "exposure_dynamic_framerate": None,
+                "exposure_time_absolute": None,
             }
         fc_int = int(self.stream.get(cv2.CAP_PROP_FOURCC))
         fourcc = "".join(chr((fc_int >> (8 * i)) & 0xFF) for i in range(4)).strip("\x00") or "UNK"
+        dev_path = _resolve_v4l2_device_path(self.v4l2_device)
         return {
             "fourcc": fourcc,
             "width": int(self.stream.get(cv2.CAP_PROP_FRAME_WIDTH)),
             "height": int(self.stream.get(cv2.CAP_PROP_FRAME_HEIGHT)),
             "reported_fps": float(self.stream.get(cv2.CAP_PROP_FPS)),
+            "auto_exposure": _ioctl_v4l2_ctrl(dev_path, _VIDIOC_G_CTRL, _V4L2_CID_EXPOSURE_AUTO),
+            "exposure_dynamic_framerate": _ioctl_v4l2_ctrl(
+                dev_path, _VIDIOC_G_CTRL, _V4L2_CID_EXPOSURE_AUTO_PRIORITY
+            ),
+            "exposure_time_absolute": _ioctl_v4l2_ctrl(
+                dev_path, _VIDIOC_G_CTRL, _V4L2_CID_EXPOSURE_ABSOLUTE
+            ),
         }
 
     def get_image(self):

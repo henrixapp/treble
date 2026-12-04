@@ -748,7 +748,12 @@ def run_live_camera_benchmark(cam_specs: List[str], duration_s: float = 3.0) -> 
                     "resolution": f"{getattr(cam, 'w', 0)}x{getattr(cam, 'h', 0)}",
                     "fourcc": cap_info.get("fourcc", "UNK"),
                     "reported_fps": cap_info.get("reported_fps", 0.0),
+                    "auto_exposure": cap_info.get("auto_exposure"),
+                    "exposure_dynamic_framerate": cap_info.get("exposure_dynamic_framerate"),
+                    "exposure_time_absolute": cap_info.get("exposure_time_absolute"),
                     "tier1_fps": float(getattr(cam, "fps", 0.0)),
+                    "read_ms": float(getattr(cam, "_last_read_ms", 0.0)),
+                    "proc_ms": float(getattr(cam, "_last_proc_ms", 0.0)),
                 }
             )
         return {
@@ -809,8 +814,10 @@ def print_rpi_profile_report(profile: Dict[str, Any]):
             state_str = "CONNECTED" if cs["connected"] else "OFFLINE"
             print(
                 f"  Cam {cs['cam_id']} ({cs['v4l2_device']}): {state_str} "
-                f"{cs['resolution']} [{cs.get('fourcc', 'UNK')} @ {cs.get('reported_fps', 0.0):.0f}fps] "
-                f"-> {cs['tier1_fps']:.1f} FPS"
+                f"{cs['resolution']} [{cs.get('fourcc', 'UNK')} @ {cs.get('reported_fps', 0.0):.0f}fps, "
+                f"exp_auto={cs.get('auto_exposure')} dyn_fps={cs.get('exposure_dynamic_framerate')} exp_abs={cs.get('exposure_time_absolute')}] "
+                f"-> {cs['tier1_fps']:.1f} FPS "
+                f"(read={cs.get('read_ms', 0.0):.1f}ms, proc={cs.get('proc_ms', 0.0):.1f}ms)"
             )
     print(sep)
 

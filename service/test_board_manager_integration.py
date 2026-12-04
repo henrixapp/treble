@@ -496,6 +496,42 @@ class TestBoardManagerIntegration(unittest.TestCase):
         self.assertIn("dart_line_ms", t2["stages_ms"])
         self.assertGreater(t2["stages_ms"]["total_tier2_ms"]["p50"], 0.0)
 
+    def test_v4l2_exposure_controls_applied(self):
+        import struct
+        from unittest.mock import patch
+        from service.board_camera import (
+            _VIDIOC_S_CTRL,
+            _V4L2_CID_EXPOSURE_AUTO,
+            _V4L2_CID_EXPOSURE_AUTO_PRIORITY,
+            _resolve_v4l2_device_path,
+            apply_v4l2_exposure_controls,
+        )
+
+        self.assertEqual(_resolve_v4l2_device_path(0), "/dev/video0")
+        self.assertEqual(_resolve_v4l2_device_path("2"), "/dev/video2")
+        self.assertEqual(_resolve_v4l2_device_path("/dev/v4l/by-path/usb-0"), "/dev/v4l/by-path/usb-0")
+        self.assertIsNone(_resolve_v4l2_device_path("video.mp4"))
+
+        calls = []
+
+        def fake_ioctl(fd, req, buf):
+            cid, val = struct.unpack("Ii", buf)
+            calls.append((req, cid, val))
+            return 0
+
+        with (
+            patch("service.board_camera.os.path.exists", return_value=True),
+            patch("service.board_camera.os.open", return_value=42),
+            patch("service.board_camera.os.close"),
+            patch("service.board_camera.fcntl.ioctl", side_effect=fake_ioctl),
+        ):
+            applied = apply_v4l2_exposure_controls(0)
+
+        self.assertEqual(applied["auto_exposure"], 3)
+        self.assertEqual(applied["exposure_dynamic_framerate"], 0)
+        self.assertIn((_VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_AUTO, 3), calls)
+        self.assertIn((_VIDIOC_S_CTRL, _V4L2_CID_EXPOSURE_AUTO_PRIORITY, 0), calls)
+
 
 if __name__ == "__main__":
     unittest.main()
