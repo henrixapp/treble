@@ -28,6 +28,7 @@ import numpy as np
 import time
 import threading
 try:
+    from service import settings
     from service.board_manager import BoardManager
     from service.dataset_review import (
         get_dataset_sample,
@@ -39,6 +40,7 @@ try:
     from service.utils.debug_storage import get_debug_frame, promote_staged_event
     from service.mjpeg_server import start_mjpeg_server
 except ImportError:
+    import settings
     from board_manager import BoardManager
     from dataset_review import (
         get_dataset_sample,
@@ -75,19 +77,52 @@ def get_local_ip():
         s.close()
 
 
-def broadcast_service():
-    desc = {"version": "0.1.0"}
-    hostname = socket.gethostname()
-    local_ip = get_local_ip()
+def _sanitize_mdns_instance_label(name: str, fallback: str = "TrebleServer") -> str:
+    """Return a DNS-label-safe mDNS instance prefix (<= 63 UTF-8 bytes, no dots)."""
+    cleaned = name.replace(".", "-").strip()
+    if not cleaned:
+        return fallback
+    encoded = cleaned.encode("utf-8")
+    if len(encoded) > 63:
+        cleaned = encoded[:63].decode("utf-8", errors="ignore").strip()
+    return cleaned or fallback
 
-    info = ServiceInfo(
+
+def build_mdns_service_info(
+    board_name: str | None = None,
+    port: int = 50051,
+    local_ip: str | None = None,
+    hostname: str | None = None,
+):
+    """Build the Zeroconf ServiceInfo advertising this Board Server."""
+    if ServiceInfo is None:
+        return None
+    resolved_name = (board_name or settings.BOARD_NAME).strip() or "TrebleServer"
+    resolved_host = hostname or socket.gethostname()
+    resolved_ip = local_ip or get_local_ip()
+    instance_label = _sanitize_mdns_instance_label(resolved_name)
+    desc = {
+        "version": "0.1.0",
+        "app": "treble",
+        "name": resolved_name,
+    }
+    return ServiceInfo(
         "_grpc._tcp.local.",
-        f"TrebleServer._grpc._tcp.local.",
-        addresses=[socket.inet_aton(local_ip)],
-        port=50051,
+        f"{instance_label}._grpc._tcp.local.",
+        addresses=[socket.inet_aton(resolved_ip)],
+        port=port,
         properties=desc,
-        server=f"{hostname}.local.",
+        server=f"{resolved_host}.local.",
     )
+
+
+def broadcast_service():
+    if Zeroconf is None or ServiceInfo is None:
+        logger.warning("zeroconf package not installed; skipping mDNS advertisement")
+        return
+
+    local_ip = get_local_ip()
+    info = build_mdns_service_info(local_ip=local_ip)
 
     zc = Zeroconf()
     logger.info(f"Broadcasting {info.name} on {local_ip}:50051...")

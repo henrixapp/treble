@@ -196,6 +196,7 @@ Import `nixos-module.nix` or use the flake output `nixosModules.default` in your
 | `TREBLE_CAMERA_WIDTH` | Frame capture width | `1280` |
 | `TREBLE_CAMERA_HEIGHT` | Frame capture height | `720` |
 | `TREBLE_OVERMOTION_TIME` | Overmotion pause duration (seconds) | `4.0` |
+| `TREBLE_BOARD_NAME` | Human-friendly Board Server name advertised via mDNS | `TrebleServer (<hostname>)` |
 
 ---
 ## Recommended Hardware

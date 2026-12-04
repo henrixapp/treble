@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:equatable/equatable.dart';
 import 'package:treble/data/repositories/settings_repository.dart';
 import 'package:grpc/grpc.dart';
 import 'package:mdns_dart/mdns_dart.dart';
@@ -11,14 +12,42 @@ enum BoardConnectionState {
   error,
 }
 
+typedef MdnsQueryFn = Future<Stream<ServiceEntry>> Function(QueryParams params);
+
+class DiscoveredBoard extends Equatable {
+  final String id;
+  final String name;
+  final String host;
+  final int port;
+  final bool isMock;
+  final String version;
+
+  const DiscoveredBoard({
+    required this.id,
+    required this.name,
+    required this.host,
+    required this.port,
+    this.isMock = false,
+    this.version = '',
+  });
+
+  @override
+  List<Object?> get props => [id, name, host, port, isMock, version];
+}
+
 class DartboardRepository {
   final SettingsRepository _settingsRepository;
+  final MdnsQueryFn _mdnsQuery;
   ClientChannel? _channel;
   TrebleServiceClient? _client;
 
   BoardConnectionState _connectionState = BoardConnectionState.disconnected;
   final StreamController<BoardConnectionState> _connectionStateController =
       StreamController<BoardConnectionState>.broadcast();
+
+  final StreamController<List<DiscoveredBoard>> _boardSelectionController =
+      StreamController<List<DiscoveredBoard>>.broadcast();
+  List<DiscoveredBoard>? _pendingBoardSelection;
 
   final StreamController<SingleDartScore> _scoreController =
       StreamController<SingleDartScore>.broadcast();
@@ -37,7 +66,8 @@ class DartboardRepository {
     this._settingsRepository, {
     TrebleServiceClient? client,
     ClientChannel? channel,
-  }) {
+    MdnsQueryFn? mdnsQuery,
+  }) : _mdnsQuery = mdnsQuery ?? MDNSClient.query {
     if (client != null && channel != null) {
       _client = client;
       _channel = channel;
@@ -50,13 +80,25 @@ class DartboardRepository {
   bool get isConnected => _connectionState == BoardConnectionState.connected;
   Stream<BoardConnectionState> get connectionStateStream =>
       _connectionStateController.stream;
+  Stream<List<DiscoveredBoard>> get boardSelectionRequests =>
+      _boardSelectionController.stream;
+  List<DiscoveredBoard>? get pendingBoardSelection => _pendingBoardSelection;
   SystemStatus? get lastStatus => _lastStatus;
   BoardConfig? get lastConfig => _lastConfig;
 
   String get host => _settingsRepository.BoardIP();
   int get port => _settingsRepository.BoardPort();
+  String get boardName => _settingsRepository.BoardName();
 
-  Future<void> connect(String targetHost, int targetPort) async {
+  void clearPendingBoardSelection() {
+    _pendingBoardSelection = null;
+  }
+
+  Future<void> connect(
+    String targetHost,
+    int targetPort, {
+    String? boardName,
+  }) async {
     _reconnectTimer?.cancel();
     _setConnectionState(BoardConnectionState.connecting);
 
@@ -64,6 +106,7 @@ class DartboardRepository {
 
     await _settingsRepository.setBoardIP(targetHost);
     await _settingsRepository.setBoardPort(targetPort);
+    await _settingsRepository.setBoardName(boardName ?? '');
 
     try {
       final channel = ClientChannel(
@@ -85,6 +128,7 @@ class DartboardRepository {
       _channel = channel;
       _client = client;
       _lastConfig = config;
+      _pendingBoardSelection = null;
       _setConnectionState(BoardConnectionState.connected);
       _startStreams();
     } catch (e) {
@@ -144,19 +188,154 @@ class DartboardRepository {
     _reconnectTimer?.cancel();
     _reconnectTimer = Timer(const Duration(seconds: 3), () async {
       _isReconnecting = false;
-      await autoReconnect();
+      await autoReconnect(promptOnMultiple: false);
     });
   }
 
-  Future<bool> autoReconnect() async {
+  static Map<String, String> _parseTxtFields(ServiceEntry entry) {
+    final result = <String, String>{};
+    final rawFields = entry.infoFields.isNotEmpty
+        ? entry.infoFields
+        : (entry.info.isNotEmpty ? [entry.info] : const <String>[]);
+    for (final field in rawFields) {
+      final idx = field.indexOf('=');
+      if (idx <= 0) continue;
+      final key = field.substring(0, idx).trim().toLowerCase();
+      final value = field.substring(idx + 1).trim();
+      result[key] = value;
+    }
+    return result;
+  }
+
+  static String _stripServiceSuffix(String rawName) {
+    var cleaned = rawName.trim();
+    for (final suffix in const [
+      '._grpc._tcp.local.',
+      '._grpc._tcp.local',
+      '._grpc._tcp',
+      '.local.',
+      '.local',
+    ]) {
+      if (cleaned.toLowerCase().endsWith(suffix)) {
+        cleaned = cleaned.substring(0, cleaned.length - suffix.length);
+        break;
+      }
+    }
+    return cleaned.trim();
+  }
+
+  static DiscoveredBoard? parseServiceEntry(ServiceEntry entry) {
+    final txt = _parseTxtFields(entry);
+    final isTrebleByTxt = txt['app']?.toLowerCase() == 'treble';
+    final isTrebleByName = entry.name.toLowerCase().contains('treble');
+    if (!isTrebleByTxt && !isTrebleByName) {
+      return null;
+    }
+
+    final addr = entry.primaryAddress?.address ??
+        (entry.allAddresses.isNotEmpty ? entry.allAddresses.first.address : null);
+    if (addr == null || addr.isEmpty) {
+      return null;
+    }
+
+    final sPort = entry.port != 0 ? entry.port : 50051;
+    final strippedName = _stripServiceSuffix(entry.name);
+    final displayName = (txt['name'] != null && txt['name']!.isNotEmpty)
+        ? txt['name']!
+        : (strippedName.isNotEmpty ? strippedName : '$addr:$sPort');
+    final isMock = txt['mock']?.toLowerCase() == 'true' ||
+        displayName.toLowerCase().contains('mock');
+    final id = entry.name.trim().isNotEmpty ? entry.name.trim() : '$addr:$sPort';
+
+    return DiscoveredBoard(
+      id: id,
+      name: displayName,
+      host: addr,
+      port: sPort,
+      isMock: isMock,
+      version: txt['version'] ?? '',
+    );
+  }
+
+  Stream<DiscoveredBoard> scanBoards({
+    Duration timeout = const Duration(seconds: 5),
+  }) async* {
+    final seenIds = <String>{};
+    try {
+      final stream = await _mdnsQuery(QueryParams(
+        service: '_grpc._tcp',
+        timeout: timeout,
+        reusePort: true,
+      ));
+
+      await for (final entry in stream) {
+        final board = parseServiceEntry(entry);
+        if (board == null) continue;
+        final dedupeKey = board.id.toLowerCase();
+        if (seenIds.add(dedupeKey)) {
+          yield board;
+        }
+      }
+    } catch (_) {
+      // Surface empty/completed stream if mDNS socket fails.
+    }
+  }
+
+  Future<List<DiscoveredBoard>> collectBoards({
+    Duration timeout = const Duration(milliseconds: 2500),
+  }) async {
+    final boards = <DiscoveredBoard>[];
+    await for (final board in scanBoards(timeout: timeout)) {
+      boards.add(board);
+    }
+    return boards;
+  }
+
+  DiscoveredBoard? _findMatchingBoard(
+    List<DiscoveredBoard> boards,
+    String targetName,
+  ) {
+    final normalized = targetName.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    for (final board in boards) {
+      if (board.name.trim().toLowerCase() == normalized ||
+          board.id.trim().toLowerCase() == normalized ||
+          _stripServiceSuffix(board.id).toLowerCase() == normalized) {
+        return board;
+      }
+    }
+    return null;
+  }
+
+  void _requestBoardSelection(List<DiscoveredBoard> boards) {
+    _reconnectTimer?.cancel();
+    _isReconnecting = false;
+    _pendingBoardSelection = List<DiscoveredBoard>.unmodifiable(boards);
+    if (!_boardSelectionController.isClosed) {
+      _boardSelectionController.add(_pendingBoardSelection!);
+    }
+  }
+
+  Future<bool> autoReconnect({
+    bool promptOnMultiple = true,
+    Duration discoveryWindow = const Duration(milliseconds: 2500),
+  }) async {
+    _reconnectTimer?.cancel();
+    _isReconnecting = false;
     _setConnectionState(BoardConnectionState.connecting);
 
-    // 1. Try known IP if set
     final currentHost = host;
     final currentPort = port;
+    final currentName = boardName;
+
+    // 1. Try known IP if set
     if (currentHost.isNotEmpty) {
       try {
-        await connect(currentHost, currentPort);
+        await connect(
+          currentHost,
+          currentPort,
+          boardName: currentName.isNotEmpty ? currentName : null,
+        );
         return true;
       } catch (_) {
         // Fall through to mDNS
@@ -164,31 +343,72 @@ class DartboardRepository {
     }
 
     // 2. Discover via mDNS
-    return await discoverAndConnect();
+    final boards = await collectBoards(timeout: discoveryWindow);
+    if (boards.isEmpty) {
+      _setConnectionState(BoardConnectionState.disconnected);
+      if (promptOnMultiple) {
+        _reconnectTimer?.cancel();
+        _isReconnecting = false;
+      }
+      return false;
+    }
+
+    // If a specific Board Server identity is saved, prefer/pin to that board.
+    if (currentName.isNotEmpty) {
+      final matched = _findMatchingBoard(boards, currentName);
+      if (matched != null) {
+        try {
+          await connect(matched.host, matched.port, boardName: matched.name);
+          return true;
+        } catch (_) {
+          _setConnectionState(BoardConnectionState.disconnected);
+          return false;
+        }
+      }
+      // Mid-game reconnects must never silently switch to a different board.
+      _setConnectionState(BoardConnectionState.disconnected);
+      if (promptOnMultiple) {
+        _requestBoardSelection(boards);
+      }
+      return false;
+    }
+
+    // No saved board identity:
+    // - On mid-game drop with manual IP, never silently jump to a random board.
+    if (!promptOnMultiple && currentHost.isNotEmpty) {
+      _setConnectionState(BoardConnectionState.disconnected);
+      return false;
+    }
+
+    if (boards.length == 1) {
+      final only = boards.first;
+      try {
+        await connect(only.host, only.port, boardName: only.name);
+        return true;
+      } catch (_) {
+        _setConnectionState(BoardConnectionState.disconnected);
+        return false;
+      }
+    }
+
+    _setConnectionState(BoardConnectionState.disconnected);
+    if (promptOnMultiple) {
+      _requestBoardSelection(boards);
+    }
+    return false;
   }
 
-  Future<bool> discoverAndConnect() async {
+  /// Headless discovery helper (connects to the first responsive Treble board).
+  Future<bool> discoverAndConnect({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
     try {
-      final stream = await MDNSClient.query(QueryParams(
-        service: '_grpc._tcp',
-        timeout: const Duration(seconds: 5),
-        reusePort: true,
-      ));
-
-      await for (final s in stream) {
-        if (s.name.contains("TrebleServer") ||
-            s.name.toLowerCase().contains("treble")) {
-          final addr = s.primaryAddress?.address ??
-              (s.allAddresses.isNotEmpty ? s.allAddresses.first.address : null);
-          final sPort = s.port != 0 ? s.port : 50051;
-          if (addr != null) {
-            try {
-              await connect(addr, sPort);
-              return true;
-            } catch (_) {
-              // Try next discovered candidate if connection fails
-            }
-          }
+      await for (final board in scanBoards(timeout: timeout)) {
+        try {
+          await connect(board.host, board.port, boardName: board.name);
+          return true;
+        } catch (_) {
+          // Try next discovered candidate if connection fails
         }
       }
 
@@ -319,6 +539,7 @@ class DartboardRepository {
     _reconnectTimer?.cancel();
     _tearDown();
     _connectionStateController.close();
+    _boardSelectionController.close();
     _scoreController.close();
     _statusController.close();
   }

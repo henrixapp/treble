@@ -41,14 +41,22 @@ class MdnsBroadcaster:
 
         hostname = socket.gethostname()
         local_ip = get_local_ip()
-        full_name = f"{self.service_name}._grpc._tcp.local."
+        label = self.service_name.replace(".", "-").strip().encode("utf-8")[:63].decode(
+            "utf-8", errors="ignore"
+        ).strip() or "TrebleMockBoard"
+        full_name = f"{label}._grpc._tcp.local."
 
         self._info = ServiceInfo(
             "_grpc._tcp.local.",
             full_name,
             addresses=[socket.inet_aton(local_ip)],
             port=self.port,
-            properties={"version": "0.1.0", "mock": "true"},
+            properties={
+                "version": "0.1.0",
+                "app": "treble",
+                "name": self.service_name,
+                "mock": "true",
+            },
             server=f"{hostname}.local.",
         )
         self._zc = Zeroconf()

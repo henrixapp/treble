@@ -7,14 +7,61 @@ import '../data/repositories/dartboard_repository.dart';
 import '../generated/service.pbenum.dart';
 import '../generated/service.pb.dart';
 import '../theme/app_theme.dart';
+import 'board_picker_sheet.dart';
 import 'domain_port_input.dart';
 
-class SystemStatusPill extends StatelessWidget {
+class SystemStatusPill extends StatefulWidget {
   const SystemStatusPill({Key? key}) : super(key: key);
 
   @override
+  State<SystemStatusPill> createState() => _SystemStatusPillState();
+}
+
+class _SystemStatusPillState extends State<SystemStatusPill> {
+  int? _lastHandledPromptId;
+  bool _isPickerOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final state = context.read<DartboardBloc>().state;
+      if (state is BoardSelectionRequired) {
+        _openStartupPicker(context, state);
+      }
+    });
+  }
+
+  Future<void> _openStartupPicker(
+    BuildContext context,
+    BoardSelectionRequired state,
+  ) async {
+    if (_isPickerOpen || _lastHandledPromptId == state.requestId) return;
+    _lastHandledPromptId = state.requestId;
+    _isPickerOpen = true;
+    try {
+      await showBoardPickerSheet(
+        context,
+        bloc: context.read<DartboardBloc>(),
+        initialBoards: state.boards,
+        startScanning: false,
+        isStartupPrompt: true,
+      );
+    } finally {
+      _isPickerOpen = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return BlocBuilder<DartboardBloc, DartboardState>(
+    return BlocConsumer<DartboardBloc, DartboardState>(
+      listenWhen: (_, current) => current is BoardSelectionRequired,
+      listener: (context, state) {
+        if (state is BoardSelectionRequired) {
+          _openStartupPicker(context, state);
+        }
+      },
       builder: (context, state) {
         final info = _resolveStatus(state);
 
@@ -244,11 +291,16 @@ class SystemStatusPill extends StatelessWidget {
                                 color: Colors.white54,
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                "Endpoint: ${repo.host.isEmpty ? 'Auto-discovery' : repo.host}:${repo.port}",
-                                style: AppTheme.monoMetric(
-                                  fontSize: 13,
-                                  color: Colors.white70,
+                              Expanded(
+                                child: Text(
+                                  repo.boardName.isNotEmpty
+                                      ? "${repo.boardName} (${repo.host}:${repo.port})"
+                                      : "Endpoint: ${repo.host.isEmpty ? 'Auto-discovery' : repo.host}:${repo.port}",
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTheme.monoMetric(
+                                    fontSize: 13,
+                                    color: Colors.white70,
+                                  ),
                                 ),
                               ),
                             ],
@@ -368,8 +420,12 @@ class SystemStatusPill extends StatelessWidget {
                             icon: const Icon(Icons.radar_rounded, size: 18),
                             label: const Text("Scan mDNS"),
                             onPressed: () {
-                              bloc.add(const TriggerAutoReconnect());
                               Navigator.pop(sheetContext);
+                              showBoardPickerSheet(
+                                context,
+                                bloc: bloc,
+                                startScanning: true,
+                              );
                             },
                           ),
                         ),

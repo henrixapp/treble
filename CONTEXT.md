@@ -98,6 +98,10 @@ _Avoid_: Heavy pass, line detection stage
 The canonical operational state of the vision pipeline broadcast to clients, detailing current activity (Idle, Continuous Motion Tracking, Dart Detection Phase, Calibration, Overmotion, Triangulation Failed, Error) and per-camera health metrics.
 _Avoid_: Board state, Server status, Device status
 
+### Board Server
+A networked dartboard host—either physical camera hardware or a Mock Board—that advertises a discoverable identity on the local network and provides dart detection, calibration, and video streams.
+_Avoid_: Board host, Pi server, Treble instance
+
 ## Dart Game & Scoring Domain
 
 ### Turn

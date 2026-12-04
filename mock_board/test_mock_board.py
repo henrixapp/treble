@@ -231,7 +231,8 @@ def test_mdns_broadcaster_lifecycle(monkeypatch):
             self.type_ = type_
             self.name = name
             self.port = port
-            events.append(("info", name, port))
+            self.properties = properties
+            events.append(("info", name, port, properties))
 
     class FakeZeroconf:
         def register_service(self, info):
@@ -251,7 +252,17 @@ def test_mdns_broadcaster_lifecycle(monkeypatch):
     bc.stop()
 
     assert events == [
-        ("info", "TrebleMockBoard._grpc._tcp.local.", 50051),
+        (
+            "info",
+            "TrebleMockBoard._grpc._tcp.local.",
+            50051,
+            {
+                "version": "0.1.0",
+                "app": "treble",
+                "name": "TrebleMockBoard",
+                "mock": "true",
+            },
+        ),
         ("register", "TrebleMockBoard._grpc._tcp.local.", 50051),
         ("unregister", "TrebleMockBoard._grpc._tcp.local."),
         ("close",),

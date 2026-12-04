@@ -37,13 +37,25 @@ class SubscribeToSingleDartScored extends DartboardEvent {
 class ConnectToBoardRequest extends DartboardEvent {
   final String domain;
   final int port;
-  const ConnectToBoardRequest(this.domain, this.port);
+  final String? boardName;
+  const ConnectToBoardRequest(this.domain, this.port, {this.boardName});
   @override
-  List<Object?> get props => [domain, port];
+  List<Object?> get props => [domain, port, boardName];
 }
 
 class TriggerAutoReconnect extends DartboardEvent {
   const TriggerAutoReconnect();
+}
+
+class BoardSelectionRequestedEvent extends DartboardEvent {
+  final List<DiscoveredBoard> boards;
+  const BoardSelectionRequestedEvent(this.boards);
+  @override
+  List<Object?> get props => [boards];
+}
+
+class DismissBoardSelection extends DartboardEvent {
+  const DismissBoardSelection();
 }
 
 class SystemStatusUpdatedEvent extends DartboardEvent {

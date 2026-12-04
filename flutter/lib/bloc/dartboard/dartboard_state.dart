@@ -120,3 +120,18 @@ class DartboardStatusState extends DartboardState {
   @override
   List<Object?> get props => [systemStatus, connectionState, config];
 }
+
+class BoardSelectionRequired extends DartboardState {
+  final List<DiscoveredBoard> boards;
+  final int requestId;
+
+  const BoardSelectionRequired({
+    required this.boards,
+    required this.requestId,
+    super.systemStatus,
+    super.connectionState = BoardConnectionState.disconnected,
+  });
+
+  @override
+  List<Object?> get props => [boards, requestId, systemStatus, connectionState];
+}

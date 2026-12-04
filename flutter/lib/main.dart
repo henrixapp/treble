@@ -31,6 +31,7 @@ import './generated/service.pbgrpc.dart';
 import './bloc/dartboard/dartboard_bloc.dart';
 import './pages/board_managment.dart';
 import 'components/animated_morph_background.dart';
+import 'components/board_picker_sheet.dart';
 import 'components/recent_matches_list.dart';
 import 'config/build_info.dart';
 import 'pages/specific_match_statistics.dart';
@@ -233,9 +234,11 @@ class MainPage extends StatelessWidget {
                     if (i == 'Sync') {
                       BlocProvider.of<ClassicalBloc>(context).add(SyncAll());
                     } else if (i == 'Connect') {
-                      BlocProvider.of<DartboardBloc>(
+                      await showBoardPickerSheet(
                         context,
-                      ).add(const TriggerAutoReconnect());
+                        bloc: BlocProvider.of<DartboardBloc>(context),
+                        startScanning: true,
+                      );
                     } else if (i == 'Board Calibration') {
                       Navigator.pushNamed(context, '/boardManagement');
                     } else if (i == 'Players') {

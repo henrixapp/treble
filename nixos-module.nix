@@ -51,6 +51,12 @@ in {
       description = "Whether to open port 50051 (gRPC) and port 5353 (mDNS UDP) in the firewall.";
     };
 
+    boardName = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      description = "Human-friendly Board Server name advertised via mDNS (defaults to TrebleServer (<hostname>)).";
+    };
+
     webClient = {
       enable = mkOption {
         type = types.bool;
@@ -139,6 +145,8 @@ in {
       environment = {
         TREBLE_CONFIG_DIR = cfg.configDir;
         TREBLE_DEBUG_DIR = cfg.debugDir;
+      } // optionalAttrs (cfg.boardName != null) {
+        TREBLE_BOARD_NAME = cfg.boardName;
       };
 
       serviceConfig = {

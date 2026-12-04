@@ -1,4 +1,5 @@
 import os
+import socket
 
 MAX_DISSENT = int(os.environ.get("TREBLE_MAX_DISSENT", 1))
 MOTION_SUCCESS_TIME = float(os.environ.get("TREBLE_MOTION_SUCCESS_TIME", 0.25))
@@ -41,5 +42,10 @@ LINE_FINDER_FALLBACK_CONFIDENCE = float(os.environ.get("TREBLE_LINE_FINDER_FALLB
 
 DATASET_CONFIRMED_SAMPLE_RATE = float(os.environ.get("TREBLE_DATASET_CONFIRMED_SAMPLE_RATE", 0.10))
 DATASET_STAGING_TTL_SECONDS = float(os.environ.get("TREBLE_DATASET_STAGING_TTL_SECONDS", 3600.0))
+
+BOARD_NAME = (
+    os.environ.get("TREBLE_BOARD_NAME", "").strip()
+    or f"TrebleServer ({socket.gethostname()})"
+)
 
 

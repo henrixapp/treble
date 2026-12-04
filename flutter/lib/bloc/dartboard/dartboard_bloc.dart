@@ -9,6 +9,7 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
   final DartboardRepository repository;
   StreamSubscription<SystemStatus>? _statusSub;
   StreamSubscription<BoardConnectionState>? _connSub;
+  StreamSubscription<List<DiscoveredBoard>>? _selectionSub;
   BoardConfig? _cachedConfig;
   List<CameraInfo> _cachedCameras = const [];
 
@@ -25,6 +26,8 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
     on<SubscribeToSingleDartScored>(_onSubscribeToSingleDartScored);
     on<ConnectToBoardRequest>(_onConnectToBoardRequest);
     on<TriggerAutoReconnect>(_onTriggerAutoReconnect);
+    on<BoardSelectionRequestedEvent>(_onBoardSelectionRequested);
+    on<DismissBoardSelection>(_onDismissBoardSelection);
     on<SystemStatusUpdatedEvent>(_onSystemStatusUpdated);
     on<BoardConnectionStateChangedEvent>(_onBoardConnectionStateChanged);
 
@@ -35,6 +38,15 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
     _connSub = repository.connectionStateStream.listen((connState) {
       add(BoardConnectionStateChangedEvent(connState));
     });
+
+    _selectionSub = repository.boardSelectionRequests.listen((boards) {
+      add(BoardSelectionRequestedEvent(boards));
+    });
+
+    final pendingSelection = repository.pendingBoardSelection;
+    if (pendingSelection != null && pendingSelection.isNotEmpty) {
+      add(BoardSelectionRequestedEvent(pendingSelection));
+    }
 
     if (repository.isConnected) {
       add(const LoadBoardConfig());
@@ -87,7 +99,11 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
       connectionState: BoardConnectionState.connecting,
     ));
     try {
-      await repository.connect(event.domain, event.port);
+      await repository.connect(
+        event.domain,
+        event.port,
+        boardName: event.boardName,
+      );
       final config = await repository.getBoardConfig();
       final cameras = await _fetchCamerasBestEffort();
       _cachedConfig = config;
@@ -130,8 +146,33 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
         emit(DartBoardError(e.toString(), false, systemStatus: repository.lastStatus));
       }
     } else {
-      emit(DartBoardError("Could not discover TrebleServer on local network", true));
+      if (repository.pendingBoardSelection == null) {
+        emit(DartBoardError("Could not discover TrebleServer on local network", true));
+      }
     }
+  }
+
+  void _onBoardSelectionRequested(
+    BoardSelectionRequestedEvent event,
+    Emitter<DartboardState> emit,
+  ) {
+    emit(BoardSelectionRequired(
+      boards: event.boards,
+      requestId: DateTime.now().microsecondsSinceEpoch,
+      systemStatus: state.systemStatus,
+      connectionState: repository.connectionState,
+    ));
+  }
+
+  void _onDismissBoardSelection(
+    DismissBoardSelection event,
+    Emitter<DartboardState> emit,
+  ) {
+    repository.clearPendingBoardSelection();
+    emit(DartBoardInitial(
+      systemStatus: state.systemStatus,
+      connectionState: repository.connectionState,
+    ));
   }
 
   Future<void> _onSubscribeToSingleDartScored(
@@ -250,6 +291,10 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
       ));
     } else if (event.connectionState == BoardConnectionState.disconnected ||
         event.connectionState == BoardConnectionState.error) {
+      if (state is BoardSelectionRequired &&
+          event.connectionState == BoardConnectionState.disconnected) {
+        return;
+      }
       emit(DartBoardError(
         "Disconnected from TrebleServer",
         true,
@@ -263,6 +308,7 @@ class DartboardBloc extends Bloc<DartboardEvent, DartboardState> {
   Future<void> close() {
     _statusSub?.cancel();
     _connSub?.cancel();
+    _selectionSub?.cancel();
     return super.close();
   }
 }
