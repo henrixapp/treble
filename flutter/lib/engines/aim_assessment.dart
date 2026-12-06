@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:treble/model/db.dart';
@@ -292,6 +291,31 @@ class AimGeometry {
   }
 }
 
+/// Per-visit breakdown computed from persisted match turns and modeConfig.
+class AimVisitSummary {
+  final int visitNumber;
+  final int legIndex;
+  final String targetLabel;
+  final List<String> dartLabels;
+  final int points;
+  final bool isBust;
+  final bool isCheckout;
+  final double? meanMissMm;
+  final double? aimScore;
+
+  const AimVisitSummary({
+    required this.visitNumber,
+    required this.legIndex,
+    required this.targetLabel,
+    required this.dartLabels,
+    required this.points,
+    required this.isBust,
+    required this.isCheckout,
+    required this.meanMissMm,
+    required this.aimScore,
+  });
+}
+
 class AimAssessmentSettings {
   static const List<AimTarget> scoringTargets = [
     AimTarget(20, Multiplicity.TREBLE),
@@ -449,7 +473,7 @@ class AimAssessmentEngine extends GameLogicEngine {
 
   /// Computes the default [AimTarget] for the next dart given [remaining] score
   /// and [dartsRemainingInTurn] (1..3) during a checkout leg.
-  AimTarget? defaultCheckoutTargetForRemaining(
+  static AimTarget? defaultCheckoutTarget(
     int remaining,
     int dartsRemainingInTurn,
   ) {
@@ -469,6 +493,14 @@ class AimAssessmentEngine extends GameLogicEngine {
     // Bogey numbers (e.g. 169, 168, 166, 165, 163, 162, 159): aim T20 to leave a finish.
     return const AimTarget(20, Multiplicity.TREBLE);
   }
+
+  /// Computes the default [AimTarget] for the next dart given [remaining] score
+  /// and [dartsRemainingInTurn] (1..3) during a checkout leg.
+  AimTarget? defaultCheckoutTargetForRemaining(
+    int remaining,
+    int dartsRemainingInTurn,
+  ) =>
+      defaultCheckoutTarget(remaining, dartsRemainingInTurn);
 
   /// Resolves the intended target for a specific slot in an uncommitted turn.
   AimTarget? intendedTargetForPendingSlot(
@@ -996,4 +1028,182 @@ class AimAssessmentEngine extends GameLogicEngine {
 
   @override
   Mtch orderGamesAtBeginOfLeg(Mtch m) => m;
+
+  /// Reconstructs per-visit Aim Assessment summaries from persisted [turns]
+  /// and [modeConfig] for a single player.
+  static List<AimVisitSummary> computeVisitSummaries({
+    required int playerId,
+    required List<Turn> turns,
+    required Map<String, dynamic> modeConfig,
+  }) {
+    if (turns.isEmpty) return const [];
+
+    final rawScoring = modeConfig['scoringTargets'];
+    final scoringTargets = <AimTarget>[
+      if (rawScoring is List)
+        for (final item in rawScoring)
+          if (item is String && AimTarget.tryParse(item) != null)
+            AimTarget.tryParse(item)!,
+    ];
+    final effectiveScoringTargets = scoringTargets.isNotEmpty
+        ? scoringTargets
+        : AimAssessmentSettings.scoringTargets;
+
+    final checkoutTargets = <int>[];
+    final rawPlayerCheckouts = modeConfig['playerCheckoutTargets'];
+    if (rawPlayerCheckouts is Map) {
+      final list = rawPlayerCheckouts[playerId.toString()];
+      if (list is List) {
+        for (final v in list) {
+          if (v is num) checkoutTargets.add(v.toInt());
+        }
+      }
+    }
+
+    final intendedOverrides = <String, AimTarget>{};
+    final rawOverrides = modeConfig['intendedOverrides'];
+    if (rawOverrides is Map) {
+      for (final entry in rawOverrides.entries) {
+        final val = entry.value;
+        if (entry.key is String && val is String) {
+          final parsed = AimTarget.tryParse(val);
+          if (parsed != null) {
+            intendedOverrides[entry.key as String] = parsed;
+          }
+        }
+      }
+    }
+
+    // Group turns by legId in order of appearance.
+    final legs = <List<Turn>>[];
+    int? currentLegId;
+    for (final turn in turns) {
+      final legId = turn.legId.value;
+      if (legs.isEmpty || legId == null || legId != currentLegId) {
+        legs.add([turn]);
+        currentLegId = legId;
+      } else {
+        legs.last.add(turn);
+      }
+    }
+
+    final summaries = <AimVisitSummary>[];
+    int visitNumber = 1;
+
+    for (int legIdx = 0; legIdx < legs.length; legIdx++) {
+      final legTurns = legs[legIdx];
+      final isScoring = legIdx < effectiveScoringTargets.length;
+      final chkIdx = legIdx - effectiveScoringTargets.length;
+      final startTarget = (!isScoring && chkIdx >= 0 && chkIdx < checkoutTargets.length)
+          ? checkoutTargets[chkIdx]
+          : 0;
+      final targetLabel = isScoring
+          ? effectiveScoringTargets[legIdx].label
+          : (startTarget > 0 ? 'Chk $startTarget' : 'Checkout');
+
+      int legRem = startTarget;
+
+      for (int tIdx = 0; tIdx < legTurns.length; tIdx++) {
+        final turn = legTurns[tIdx];
+        final missList = <double>[];
+        final dartLabels = <String>[];
+
+        if (isScoring) {
+          final target = effectiveScoringTargets[legIdx];
+          for (int thIdx = 0; thIdx < turn.thrws.length; thIdx++) {
+            final thrw = turn.thrws[thIdx];
+            dartLabels.add(
+              AimTarget(thrw.section.value, thrw.multiplicity).label,
+            );
+            final intended =
+                intendedOverrides[_key(playerId, legIdx, tIdx, thIdx)] ?? target;
+            final mm = AimGeometry.missDistanceMm(thrw, intended);
+            if (mm != null) missList.add(mm);
+          }
+
+          final meanMiss = missList.isEmpty
+              ? null
+              : missList.reduce((a, b) => a + b) / missList.length;
+          final aimScore =
+              meanMiss == null ? null : AimGeometry.aimScoreFromMeanMiss(meanMiss);
+
+          summaries.add(
+            AimVisitSummary(
+              visitNumber: visitNumber++,
+              legIndex: legIdx,
+              targetLabel: targetLabel,
+              dartLabels: dartLabels,
+              points: turn.score.value ?? turn.simpleScore(),
+              isBust: false,
+              isCheckout: false,
+              meanMissMm: meanMiss,
+              aimScore: aimScore,
+            ),
+          );
+        } else {
+          final prev = legRem;
+          bool busted = false;
+          bool checkedOut = false;
+
+          for (int thIdx = 0; thIdx < turn.thrws.length; thIdx++) {
+            final thrw = turn.thrws[thIdx];
+            dartLabels.add(
+              AimTarget(thrw.section.value, thrw.multiplicity).label,
+            );
+
+            final remBefore = legRem;
+            final intended =
+                intendedOverrides[_key(playerId, legIdx, tIdx, thIdx)] ??
+                    (remBefore > 0
+                        ? defaultCheckoutTarget(remBefore, 3 - thIdx)
+                        : null) ??
+                    const AimTarget(20, Multiplicity.TREBLE);
+
+            final mm = AimGeometry.missDistanceMm(thrw, intended);
+            if (mm != null) missList.add(mm);
+
+            if (startTarget > 0 && !busted && !checkedOut) {
+              legRem -= thrw.simpleScore();
+              if (legRem < 0 || legRem == 1) {
+                busted = true;
+              } else if (legRem == 0) {
+                if (thrw.multiplicity == Multiplicity.DOUBLE) {
+                  checkedOut = true;
+                } else {
+                  busted = true;
+                }
+              }
+            }
+          }
+
+          if (busted) {
+            legRem = prev;
+          }
+
+          final meanMiss = missList.isEmpty
+              ? null
+              : missList.reduce((a, b) => a + b) / missList.length;
+          final aimScore =
+              meanMiss == null ? null : AimGeometry.aimScoreFromMeanMiss(meanMiss);
+          final points = busted ? 0 : (turn.score.value ?? turn.simpleScore());
+
+          summaries.add(
+            AimVisitSummary(
+              visitNumber: visitNumber++,
+              legIndex: legIdx,
+              targetLabel: targetLabel,
+              dartLabels: dartLabels,
+              points: points,
+              isBust: busted,
+              isCheckout: checkedOut,
+              meanMissMm: meanMiss,
+              aimScore: aimScore,
+            ),
+          );
+        }
+      }
+    }
+
+    return summaries;
+  }
 }

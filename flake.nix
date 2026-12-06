@@ -1,18 +1,35 @@
 {
   description = "Treble Computer Vision Dartboard Scoring Server for Raspberry Pi";
 
+  nixConfig = {
+    extra-substituters = [
+      "https://nixos-raspberrypi.cachix.org"
+    ];
+    extra-trusted-public-keys = [
+      "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI="
+    ];
+  };
+
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
+    nixos-raspberrypi.url = "github:nvmd/nixos-raspberrypi/main";
   };
 
-  outputs = { self, nixpkgs, flake-utils }:
+  outputs = { self, nixpkgs, flake-utils, nixos-raspberrypi, ... }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
         treble = pkgs.callPackage ./default.nix {};
         treble-web = pkgs.callPackage ./web/default.nix {};
         treble-mock-board = pkgs.callPackage ./mock_board/default.nix {};
+        install-ssh-key = pkgs.writeShellApplication {
+          name = "install-ssh-key";
+          runtimeInputs = [ pkgs.openssh pkgs.sshpass ];
+          text = ''
+            exec ${./scripts/install-ssh-key.sh} "$@"
+          '';
+        };
   # 2. The Nginx Configuration
   nginxConf = pkgs.writeText "nginx.conf" ''
     error_log stderr info;
@@ -86,6 +103,9 @@
           treble = treble;
           treble-web = treble-web;
           treble-mock-board = treble-mock-board;
+        } // pkgs.lib.optionalAttrs (system == "aarch64-linux") {
+          rpi4-image = self.nixosConfigurations.rpi4.config.system.build.sdImage;
+          rpi5-image = self.nixosConfigurations.rpi5.config.system.build.sdImage;
         };
 
 
@@ -110,75 +130,47 @@
             drv = treble-mock-board;
             name = "treble-mock-board";
           };
+          install-ssh-key = flake-utils.lib.mkApp {
+            drv = install-ssh-key;
+            name = "install-ssh-key";
+          };
         };
 
         devShells.default = import ./shell.nix { inherit pkgs; };
       }
-    ) // {
-      nixosModules = {
-        default = { ... }: {
-          imports = [ ./nixos-module.nix ];
-          nixpkgs.overlays = [
-            (final: prev: {
-              treble = final.callPackage ./default.nix { };
-              treble-web = final.callPackage ./web/default.nix { };
-            })
+    ) // (
+      let
+        mkRpiSystem = boardModules:
+          nixos-raspberrypi.lib.nixosSystem {
+            modules = boardModules ++ [
+              nixos-raspberrypi.nixosModules.sd-image
+              self.nixosModules.default
+              ./rpi-common.nix
+            ];
+          };
+      in {
+        nixosModules = {
+          default = { ... }: {
+            imports = [ ./nixos-module.nix ];
+            nixpkgs.overlays = [
+              (final: prev: {
+                treble = final.callPackage ./default.nix { };
+                treble-web = final.callPackage ./web/default.nix { };
+              })
+            ];
+          };
+          treble = self.nixosModules.default;
+        };
+
+        nixosConfigurations = {
+          rpi4 = mkRpiSystem [
+            nixos-raspberrypi.nixosModules.raspberry-pi-4.base
+          ];
+          rpi5 = mkRpiSystem [
+            nixos-raspberrypi.nixosModules.raspberry-pi-5.base
+            nixos-raspberrypi.nixosModules.raspberry-pi-5.page-size-16k
           ];
         };
-        treble = self.nixosModules.default;
-      };
-
-      nixosConfigurations.rpi = nixpkgs.lib.nixosSystem {
-        system = "aarch64-linux";
-        modules = [
-          self.nixosModules.default
-          ({ pkgs, ... }: {
-            nixpkgs.hostPlatform = "aarch64-linux";
-            system.stateVersion = "24.05";
-            boot.loader.grub.enable = false;
-            fileSystems."/" = {
-              device = "/dev/disk/by-label/NIXOS_SD";
-              fsType = "ext4";
-            };
-
-            # Enable OpenSSH daemon for remote inspection & management
-            services.openssh = {
-              enable = true;
-              settings = {
-                PermitRootLogin = "prohibit-password";
-                PasswordAuthentication = false;
-              };
-            };
-
-            # Authorize SSH public key for remote root inspection
-            users.users.root.openssh.authorizedKeys.keys = [
-              "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIN5ws/lahZTvlaW1dC38LgRBcYU6ozav5Tx7qSlrRS4 henrik@HenrixRack"
-            ];
-
-            # Regular user henrik with sudo access
-            users.users.henrik = {
-              isNormalUser = true;
-              extraGroups = [ "wheel" "video" ];
-              openssh.authorizedKeys.keys = [
-                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIN5ws/lahZTvlaW1dC38LgRBcYU6ozav5Tx7qSlrRS4 henrik@HenrixRack"
-              ];
-            };
-
-            # Passwordless sudo for deployment & administrative tasks
-            security.sudo.wheelNeedsPassword = false;
-
-            # Enable Treble service
-            services.treble = {
-              enable = true;
-              cameras = [ 0 2 4 6 ];
-              openFirewall = true;
-              webClient = {
-                enable = true;
-                port = 8080;
-              };
-            };
-          })
-        ];
-      };
-    };
+      }
+    );
 }

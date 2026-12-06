@@ -197,5 +197,97 @@ void main() {
       }, 0);
       expect(AimGeometry.compareScores(camB, camA), lessThan(0));
     });
+    test('computes per-visit summaries for scoring, checkout, bust, and manual visits', () {
+      // Legs: 0=T20, 1=T19, 2=T18, 3=Chk 40
+      final turns = [
+        // Leg 0 (T20): camera hit on T20
+        Turn(
+          id: const drift.Value.absent(),
+          legId: const drift.Value(10),
+          score: const drift.Value(100),
+          thrws: [
+            _thrw(20, Multiplicity.TREBLE, x: 0.0, y: 103.0 / 170.0),
+            _thrw(20, Multiplicity.SINGLE, x: 0.0, y: 130.0 / 170.0),
+            _thrw(20, Multiplicity.SINGLE, x: 0.0, y: 130.0 / 170.0),
+          ],
+        ),
+        // Leg 1 (T19): manual-only visit -> null aimScore & meanMissMm
+        Turn(
+          id: const drift.Value.absent(),
+          legId: const drift.Value(11),
+          score: const drift.Value(57),
+          thrws: [
+            _thrw(19, Multiplicity.SINGLE),
+            _thrw(19, Multiplicity.SINGLE),
+            _thrw(19, Multiplicity.SINGLE),
+          ],
+        ),
+        // Leg 2 (T18): manual-only visit
+        Turn(
+          id: const drift.Value.absent(),
+          legId: const drift.Value(12),
+          score: const drift.Value(54),
+          thrws: [
+            _thrw(18, Multiplicity.TREBLE),
+          ],
+        ),
+        // Leg 3 (Checkout 40): visit 1 busts (T20 = 60 > 40)
+        Turn(
+          id: const drift.Value.absent(),
+          legId: const drift.Value(13),
+          score: const drift.Value(0),
+          thrws: [
+            _thrw(20, Multiplicity.TREBLE, x: 0.0, y: 103.0 / 170.0),
+          ],
+        ),
+        // Leg 3 (Checkout 40): visit 2 checks out with D20
+        Turn(
+          id: const drift.Value.absent(),
+          legId: const drift.Value(13),
+          score: const drift.Value(40),
+          thrws: [
+            _thrw(20, Multiplicity.DOUBLE, x: 0.0, y: 166.0 / 170.0),
+          ],
+        ),
+      ];
+
+      final summaries = AimAssessmentEngine.computeVisitSummaries(
+        playerId: 1,
+        turns: turns,
+        modeConfig: {
+          'scoringTargets': ['T20', 'T19', 'T18'],
+          'playerCheckoutTargets': {
+            '1': [40],
+          },
+        },
+      );
+
+      expect(summaries.length, 5);
+
+      expect(summaries[0].visitNumber, 1);
+      expect(summaries[0].targetLabel, 'T20');
+      expect(summaries[0].dartLabels, ['T20', 'S20', 'S20']);
+      expect(summaries[0].points, 100);
+      expect(summaries[0].aimScore, isNotNull);
+      expect(summaries[0].meanMissMm, isNotNull);
+
+      expect(summaries[1].visitNumber, 2);
+      expect(summaries[1].targetLabel, 'T19');
+      expect(summaries[1].points, 57);
+      expect(summaries[1].aimScore, isNull);
+      expect(summaries[1].meanMissMm, isNull);
+
+      expect(summaries[3].visitNumber, 4);
+      expect(summaries[3].targetLabel, 'Chk 40');
+      expect(summaries[3].isBust, isTrue);
+      expect(summaries[3].points, 0);
+
+      expect(summaries[4].visitNumber, 5);
+      expect(summaries[4].targetLabel, 'Chk 40');
+      expect(summaries[4].isCheckout, isTrue);
+      expect(summaries[4].isBust, isFalse);
+      expect(summaries[4].points, 40);
+      expect(summaries[4].aimScore, closeTo(100.0, 0.01));
+    });
   });
 }

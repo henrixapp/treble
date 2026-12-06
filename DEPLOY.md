@@ -117,59 +117,87 @@ sudo systemctl status treble
 
 ## Part 2: NixOS on Raspberry Pi
 
-If your Raspberry Pi runs **NixOS**, configure the system declaratively using [`nixos-module.nix`](nixos-module.nix) or `nixosConfigurations.rpi` in [`flake.nix`](flake.nix).
+If your Raspberry Pi runs **NixOS**, you can build ready-to-flash SD card images for **Raspberry Pi 4** (`rpi4`) and **Raspberry Pi 5** (`rpi5`) directly from [`flake.nix`](flake.nix), or update an already-booted Board Server declaratively via `nixos-rebuild`.
 
-### 1. Configuration in `flake.nix`
+### 1. Prerequisites on an `x86_64` Workstation
 
-```nix
-# Enable OpenSSH daemon for remote inspection
-services.openssh = {
-  enable = true;
-  settings = {
-    PermitRootLogin = "prohibit-password";
-    PasswordAuthentication = false;
-  };
-};
-
-# SSH public key authorization
-users.users.root.openssh.authorizedKeys.keys = [
-  "<your public key>"
-];
-
-users.users.henrik = {
-  isNormalUser = true;
-  extraGroups = [ "wheel" "video" ];
-  openssh.authorizedKeys.keys = [
-    "<your public key>"
-  ];
-};
-
-security.sudo.wheelNeedsPassword = false;
-
-# Enable Treble service
-services.treble = {
-  enable = true;
-  cameras = [ 0 2 4 6 ];
-  openFirewall = true;
-
-  webClient = {
-    enable = true;
-    port = 8080;
-  };
-};
-```
-
-### 2. Deploying on NixOS
+The SD images target `aarch64-linux` so Python computer vision packages (`opencv4`, `scipy`, `scikit-learn`, `grpcio`) use binary caches instead of cross-compiling. If you build on an `x86_64` Linux machine, ensure QEMU `aarch64` `binfmt` emulation and Nix `extra-platforms` are enabled:
 
 ```bash
-# On the Pi:
-sudo nixos-rebuild switch --flake .#rpi
+# Example on Ubuntu/Debian:
+sudo apt-get install -y qemu-user-static binfmt-support
 
-# Or from development workstation via SSH:
+# Add to /etc/nix/nix.custom.conf (then restart nix-daemon):
+# extra-platforms = aarch64-linux
+# trusted-users = root <your-username>   # needed so --accept-flake-config uses nixos-raspberrypi.cachix.org
+```
+
+### 2. Build the Flashable SD Card Image
+
+Build the compressed `.img.zst` image for your Raspberry Pi model (pass `--accept-flake-config` to use the `nixos-raspberrypi` Cachix binary cache for prebuilt Pi 4/5 kernels):
+
+```bash
+# Raspberry Pi 4:
+nix --accept-flake-config build .#packages.aarch64-linux.rpi4-image
+
+# Raspberry Pi 5:
+nix --accept-flake-config build .#packages.aarch64-linux.rpi5-image
+```
+
+The built image is located at `result/sd-image/*.img.zst`.
+
+### 3. Flash to an SD Card
+
+You can flash the `.img.zst` directly with **Raspberry Pi Imager**, **caligula**, or `zstdcat` + `dd` (replace `/dev/sdX` with your SD card device — **double-check the device path**):
+
+```bash
+zstdcat result/sd-image/*.img.zst | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+```
+
+### 4. First Boot & SSH Key Provisioning
+
+Plug the Raspberry Pi into Ethernet and power it on. On first boot:
+- **Hostname / mDNS**: `treble.local` (via `services.avahi`)
+- **SSH user**: `pi`
+- **Default password**: `treble`
+- **Web Admin UI**: `http://treble.local:8080`
+
+Install your SSH public key from your workstation and lock the default password once key login is verified:
+
+```bash
+# Zero-prompt via Nix (bundles openssh + sshpass):
+nix run .#install-ssh-key
+
+# Or run the standalone script directly:
+./scripts/install-ssh-key.sh
+```
+
+Useful options:
+- `--reset-host-key`: clears an existing `~/.ssh/known_hosts` entry for `treble.local` (helpful after re-flashing an SD card).
+- `--host pi@<ip>` / `--key ~/.ssh/id_ed25519.pub`: specify a custom host or public key.
+- `--keep-password`: keep password login active instead of locking `pi`'s password (`sudo passwd -l pi`).
+
+If you want to switch to Wi-Fi after SSH provisioning, configure it with `NetworkManager`:
+
+```bash
+ssh pi@treble.local "sudo nmcli device wifi connect '<SSID>' password '<PASSWORD>'"
+```
+
+### 5. Updating a Running NixOS Board Server
+
+After bootstrapping SSH, you can deploy configuration updates with `nixos-rebuild` (using `rpi4` or `rpi5`):
+
+```bash
+# On the Pi (from a checkout of this repo):
+sudo nixos-rebuild switch --accept-flake-config --flake .#rpi4   # or .#rpi5
+
+# Or from your workstation via SSH (building on the Pi):
 nix run nixpkgs#nixos-rebuild -- switch \
-  --flake .#rpi \
-  --target-host root@raspberrypi \
-  --build-host root@raspberrypi
+  --accept-flake-config \
+  --flake .#rpi4 \
+  --target-host pi@treble.local \
+  --sudo \
+  --build-host pi@treble.local
 ```
 
 ---
