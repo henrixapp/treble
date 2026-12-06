@@ -5,8 +5,8 @@ import '../generated/service.pb.dart';
 
 class Repository {
   late MyDatabase databaseProvider;
-  Repository() {
-    this.databaseProvider = MyDatabase();
+  Repository({MyDatabase? databaseProvider}) {
+    this.databaseProvider = databaseProvider ?? MyDatabase();
   }
   Future<bool> loadCurrentData() async {
     print("Init State load is called");
@@ -25,9 +25,26 @@ class Repository {
             )
             .getSingleOrNull();
 
+        var dartsQuery = await databaseProvider
+            .customSelect(
+              "SELECT COUNT(*) as darts_count FROM d_thrws JOIN d_turns ON d_thrws.turn_id = d_turns.id JOIN d_legs ON d_legs.id = d_turns.leg_id JOIN d_games ON d_legs.game_id = d_games.id WHERE d_games.player_id = ?",
+              variables: [Variable.withInt(playerId)],
+            )
+            .getSingleOrNull();
+        final dartsCount =
+            (dartsQuery?.data["darts_count"] as num?)?.toInt() ?? 0;
+
         if (statsQuery != null && statsQuery.data["a"] != null) {
+          final avg = (statsQuery.data["a"] as num)
+              .toDouble()
+              .toStringAsFixed(1);
+          final checkout = (statsQuery.data["c"] as num)
+              .toDouble()
+              .toStringAsFixed(1);
           player.stats =
-              "Average: ${(statsQuery.data["a"] as num).toDouble().toStringAsFixed(1)} | Checkout: ${(statsQuery.data["c"] as num).toDouble().toStringAsFixed(1)}%";
+              "Average: $avg | Checkout: $checkout% | Darts: $dartsCount";
+        } else if (dartsCount > 0) {
+          player.stats = "Darts: $dartsCount";
         } else {
           player.stats = "No data yet";
         }

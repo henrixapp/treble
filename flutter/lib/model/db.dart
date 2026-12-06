@@ -25,6 +25,7 @@ part 'hightypes.dart';
 class MyDatabase extends _$MyDatabase {
   // we tell the database where to store the data with this constructor
   MyDatabase() : super(_openConnection());
+  MyDatabase.withExecutor(super.e);
   Future<List<Player>> get allPlayers async =>
       (await select(dPlayers).get()).map((e) => Player.fromDPlayer(e)).toList();
   Future<int> saveGame(Game g) {

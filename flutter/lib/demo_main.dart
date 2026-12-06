@@ -254,13 +254,13 @@ Future<void> main() async {
     id: const drift.Value(1),
     displayName: 'Alex',
     avatarLink: 'start',
-  )..stats = 'Average: 74.8 | Checkout: 38.5%';
+  )..stats = 'Average: 74.8 | Checkout: 38.5% | Darts: 1420';
 
   final sam = Player(
     id: const drift.Value(2),
     displayName: 'Sam',
     avatarLink: 'start',
-  )..stats = 'Average: 68.2 | Checkout: 31.0%';
+  )..stats = 'Average: 68.2 | Checkout: 31.0% | Darts: 985';
 
   final engine = ClassicalGameEngine(
     ClassicalGameEngineSettings(
