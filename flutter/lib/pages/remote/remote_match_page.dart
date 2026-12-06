@@ -2029,11 +2029,12 @@ class _RemoteMatchViewState extends State<_RemoteMatchView> {
 
                   final List<ThrwStats> statsList = [];
                   for (final t in dartsList) {
-                    final existing = statsList
-                        .where((s) => s.thrw.section.value == t.section.value && s.thrw.multiplicity == t.multiplicity)
-                        .firstOrNull;
-                    if (existing != null) {
-                      existing.count++;
+                    final idx = statsList.indexWhere(
+                      (s) => s.thrw.section.value == t.section.value && s.thrw.multiplicity == t.multiplicity,
+                    );
+                    if (idx != -1) {
+                      final existing = statsList[idx];
+                      statsList[idx] = ThrwStats(existing.count + 1, existing.thrw);
                     } else {
                       statsList.add(ThrwStats(1, t));
                     }

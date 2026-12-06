@@ -208,7 +208,6 @@ abstract class GameLogicEngine {
     for (var l in game.legs) {
       for (var t in l.turns) {
         for (var th in t.thrws) {
-          var thWithoutId = th.copyWith(id: Value.absent());
           result.add(th);
         }
       }
@@ -330,7 +329,6 @@ class ClassicalGameEngine extends GameLogicEngine {
       );
     }
     var legsCount = m.games.first.legs.length;
-    var sumAvg = 0;
     List<int> checkoutTries = <int>[];
     List<int> checkouts = <int>[];
     for (int i = 0; i < playerIds_.length; i++) {
@@ -400,7 +398,6 @@ class ClassicalGameEngine extends GameLogicEngine {
                 counted = false;
               }
               if (counted) {
-                sumAvg += turn.simpleScore();
                 sumAvgLeg += turn.simpleScore();
                 if (sb[gId].score == 0) {
                   checkouts[gId]++;
@@ -426,7 +423,6 @@ class ClassicalGameEngine extends GameLogicEngine {
                   );
                   isStarted = true;
                   if (isStarted) {
-                    sumAvg += thr.simpleScore();
                     sumAvgLeg += thr.simpleScore();
                   }
                 }

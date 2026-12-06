@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import 'package:treble/model/db.dart';
 import 'package:flutter/material.dart';
 import '../generated/service.pb.dart';
 

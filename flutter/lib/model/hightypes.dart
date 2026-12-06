@@ -97,7 +97,7 @@ class Turn extends DTurnsCompanion implements Equatable {
        );
 
   List<Thrw> thrws;
-  List<Object> get props => [id, legId ?? -1, ...thrws];
+  List<Object> get props => [id, legId, ...thrws];
   Turn copy({
     Value<int>? id,
     List<Thrw>? thrws,
@@ -137,7 +137,7 @@ class Leg extends DLegsCompanion implements Equatable {
     gameId: gameId ?? this.gameId,
     turns: turns ?? this.turns,
   );
-  List<Object> get props => [id, gameId ?? -1, ...turns];
+  List<Object> get props => [id, gameId, ...turns];
   bool get stringify => true;
   @override
   String toString() {
@@ -170,7 +170,7 @@ class Game extends DGamesCompanion implements Equatable {
     playerId: playerId ?? this.playerId,
     legs: legs ?? this.legs,
   );
-  List<Object> get props => [id, mtchId ?? -1, ...legs];
+  List<Object> get props => [id, mtchId, ...legs];
   bool get stringify => true;
   @override
   String toString() {
@@ -240,7 +240,7 @@ class Mtch extends DMtchsCompanion implements Equatable {
       id: Value<int>.absent(),
       gameType: gameType.value,
       gameMode: gameMode.value,
-      turn: Value(turn.value ?? 0 + 1),
+      turn: Value(turn.value),
       date: date,
       endDate: endDate,
       winnerId: winnerId,

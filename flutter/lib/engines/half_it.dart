@@ -18,9 +18,9 @@ enum HitType {
 }
 
 class HalfChoice extends Equatable {
-  int point;
-  HitType hitType;
-  HalfChoice({required this.point, required this.hitType});
+  final int point;
+  final HitType hitType;
+  const HalfChoice({required this.point, required this.hitType});
 
   @override
   // TODO: implement props

@@ -861,53 +861,41 @@ class _CheckoutPracticeGameSettingsWidgetState
                     ),
                   ),
                   const SizedBox(height: 4),
-                  RadioListTile<BeginnerType>(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text("Winner starts (alternates if unawarded)"),
-                    value: BeginnerType.winner,
+                  RadioGroup<BeginnerType>(
                     groupValue: startPlayer,
                     onChanged: (val) {
+                      if (val == null) return;
                       setState(() {
-                        startPlayer = val!;
+                        startPlayer = val;
                         _updateEngine();
                       });
                     },
-                  ),
-                  RadioListTile<BeginnerType>(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text("Alternating"),
-                    value: BeginnerType.next,
-                    groupValue: startPlayer,
-                    onChanged: (val) {
-                      setState(() {
-                        startPlayer = val!;
-                        _updateEngine();
-                      });
-                    },
-                  ),
-                  RadioListTile<BeginnerType>(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text("Random"),
-                    value: BeginnerType.random,
-                    groupValue: startPlayer,
-                    onChanged: (val) {
-                      setState(() {
-                        startPlayer = val!;
-                        _updateEngine();
-                      });
-                    },
-                  ),
-                  RadioListTile<BeginnerType>(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text("Same player"),
-                    value: BeginnerType.same,
-                    groupValue: startPlayer,
-                    onChanged: (val) {
-                      setState(() {
-                        startPlayer = val!;
-                        _updateEngine();
-                      });
-                    },
+                    child: Column(
+                      children: const [
+                        RadioListTile<BeginnerType>(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            "Winner starts (alternates if unawarded)",
+                          ),
+                          value: BeginnerType.winner,
+                        ),
+                        RadioListTile<BeginnerType>(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text("Alternating"),
+                          value: BeginnerType.next,
+                        ),
+                        RadioListTile<BeginnerType>(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text("Random"),
+                          value: BeginnerType.random,
+                        ),
+                        RadioListTile<BeginnerType>(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text("Same player"),
+                          value: BeginnerType.same,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

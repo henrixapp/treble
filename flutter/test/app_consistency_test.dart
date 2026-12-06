@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:treble/bloc/classical_bloc.dart';
-import 'package:treble/bloc/classical_state.dart';
-import 'package:treble/bloc/game_event.dart';
 import 'package:treble/components/treble_app_bar_title.dart';
 import 'package:treble/components/treble_logo.dart';
 import 'package:treble/engines/game_logic_engine.dart';

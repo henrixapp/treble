@@ -5,26 +5,19 @@ import 'dart:async';
 import 'package:bloc/bloc.dart';
 import 'package:treble/bloc/classical_state.dart';
 import 'package:treble/bloc/game_event.dart';
-import 'package:treble/data/repositories/settings_repository.dart';
 import 'package:treble/engines/aim_assessment.dart';
 import 'package:treble/engines/game_logic_engine.dart';
-import '../engines/checkout_practice.dart';
 import 'package:treble/model/db.dart';
 import 'package:treble/repository.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:web_socket_channel/web_socket_channel.dart';
 import '../data/repositories/dartboard_repository.dart';
 import '../data/turn_feedback_tracker.dart';
 import '../generated/service.pb.dart';
-import 'package:grpc/grpc.dart';
 
 import '../generated/service.pbgrpc.dart';
 import '../main.dart';
-import '../model/db.dart';
-import 'game_event.dart';
 
 class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
   final Repository rep;
@@ -266,7 +259,7 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
         //endgame on watch
         try {
           channel.invokeMethod("sendCurrentPlayerToWatch", -1);
-        } on MissingPluginException catch (e) {}
+        } on MissingPluginException {}
         {
           emit(
             ClassicalLeg(match, scoreBoard ?? [], state.engine!, connected()),
@@ -302,7 +295,7 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
         //end game on watch
         try {
           channel.invokeMethod("sendCurrentPlayerToWatch", -1);
-        } on MissingPluginException catch (e) {}
+        } on MissingPluginException {}
         {
           emit(
             ClassicalEnded(match, scoreBoard ?? [], state.engine, connected()),
@@ -413,7 +406,7 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
       //end game on watch
       try {
         channel.invokeMethod("sendCurrentPlayerToWatch", -1);
-      } on MissingPluginException catch (e) {}
+      } on MissingPluginException {}
       {
         emit(GameNotStarted(connected()));
       }
@@ -430,7 +423,7 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
             player.displayName.value,
             player.id.value,
           ]);
-        } on MissingPluginException catch (e) {}
+        } on MissingPluginException {}
         {}
       } else {
         try {
@@ -439,7 +432,7 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
             "syncPlayerNameToWatch",
             [player.id.value, player.displayName.value],
           );
-        } on MissingPluginException catch (e) {}
+        } on MissingPluginException {}
         {}
       }
     });
@@ -485,7 +478,6 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
         zustand.mtch_,
         zustand.scoreBoard,
       );
-      var player = zustand.engine?.player(plId!);
       var score = 0;
       var sb = zustand.scoreBoard;
       if (sb.isNotEmpty) {
@@ -502,12 +494,6 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
       }
       while (punkte.length < 3) {
         punkte.add([2, 0]);
-      }
-      if (dartboardRepository.isConnected) {
-        var data = "";
-        for (var p in punkte) {
-          data += "|${p[0]}x${p[1]}";
-        }
       }
     }
   }
@@ -522,7 +508,6 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
         zustand.mtch_,
         zustand.scoreBoard,
       );
-      var player = zustand.engine?.player(plId!);
       var score = 0;
       var sb = zustand.scoreBoard;
       if (sb.isNotEmpty) {
@@ -532,9 +517,9 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
       print(score);
       print("Sxnc");
       try {
-        channel.invokeMethod("sendCurrentPlayerToWatch", player?.id.value);
+        channel.invokeMethod("sendCurrentPlayerToWatch", plId ?? -1);
         channel.invokeMethod("sendCurrentScoreToWatch", score);
-      } on MissingPluginException catch (e) {}
+      } on MissingPluginException {}
       {}
       var scores = zustand.syncScores;
       print("scores $scores");
@@ -549,7 +534,7 @@ class ClassicalBloc extends Bloc<GameEvent, ClassicalState> {
       print("punkte${punkte.toString()}");
       try {
         channel.invokeMethod("syncCurrentScoreToWatch", punkte);
-      } on MissingPluginException catch (e) {}
+      } on MissingPluginException {}
       {}
     }
   }

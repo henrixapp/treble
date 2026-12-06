@@ -181,9 +181,9 @@ class Repository {
 }
 
 class ThrwStats extends Equatable {
-  int count;
+  final int count;
   final Thrw thrw;
-  ThrwStats(this.count, this.thrw);
+  const ThrwStats(this.count, this.thrw);
 
   @override
   // TODO: implement props

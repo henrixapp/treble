@@ -58,7 +58,7 @@ class PlayerItem extends StatelessWidget {
                               Player(
                                 avatarLink: avatarLink,
                                 displayName: name,
-                                id: Value.ofNullable(id),
+                                id: Value.absentIfNull(id),
                               ),
                             ),
                           );

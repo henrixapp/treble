@@ -122,7 +122,7 @@ class MyApp extends StatelessWidget {
               BlocProvider.of<PlayersBloc>(context).add(
                 PlayersAddEvent(
                   Player(
-                    id: db.Value.ofNullable(playId) ?? db.Value<int>.absent(),
+                    id: db.Value.absentIfNull(playId),
                     displayName: title,
                     avatarLink: avatarLink,
                   ),
@@ -355,9 +355,7 @@ class _HomePageState extends State<HomePage> {
             }
           }
 
-          int mId = match.id.present && match.id.value != null
-              ? match.id.value!
-              : -1;
+          int mId = match.id.present ? match.id.value : -1;
 
           Navigator.of(context).pushNamed(
             '/specificMatchStatistics',
