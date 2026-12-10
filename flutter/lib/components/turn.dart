@@ -1,7 +1,7 @@
 import 'package:treble/components/phone_field.dart';
 import 'package:treble/model/db.dart';
 import 'package:drift/drift.dart' as drift;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../generated/service.pb.dart';
 
 // ignore: non_constant_identifier_names

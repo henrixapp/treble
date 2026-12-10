@@ -4,7 +4,7 @@ import 'package:treble/generated/service.pb.dart';
 import 'package:treble/model/db.dart';
 import 'package:treble/theme/app_theme.dart';
 import 'package:drift/drift.dart' as drift;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

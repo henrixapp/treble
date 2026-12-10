@@ -6,7 +6,7 @@ import 'package:treble/model/db.dart';
 import 'package:treble/pages/add_edit_player.dart';
 import 'package:treble/pages/player_statistics.dart';
 import 'package:drift/drift.dart' hide Column;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:path/path.dart' as p;

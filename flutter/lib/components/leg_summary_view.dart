@@ -8,7 +8,7 @@ import 'package:treble/generated/service.pb.dart';
 import 'package:treble/model/db.dart';
 import 'package:treble/repository.dart';
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../main.dart';

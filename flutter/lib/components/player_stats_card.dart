@@ -4,7 +4,7 @@ import 'package:treble/components/heatmap.dart';
 import 'package:treble/engines/game_logic_engine.dart';
 import 'package:treble/model/db.dart';
 import 'package:treble/repository.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../main.dart';

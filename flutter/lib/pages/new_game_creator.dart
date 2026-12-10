@@ -3,7 +3,15 @@ import 'package:treble/bloc/classical_bloc.dart';
 import 'package:treble/bloc/players_bloc.dart';
 import 'package:treble/engines/cricket.dart';
 import 'package:treble/model/db.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart' as m
+    show
+        DefaultMaterialLocalizations,
+        InputDecoration,
+        Material,
+        MaterialType,
+        Theme,
+        ThemeData;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_spinbox/material.dart';
 
@@ -147,6 +155,50 @@ class _NewGameCreatorState extends State<NewGameCreator> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpinBoxField extends StatelessWidget {
+  final String labelText;
+  final double min;
+  final double max;
+  final double step;
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  const _SpinBoxField({
+    required this.labelText,
+    required this.min,
+    required this.max,
+    required this.step,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // flutter_spinbox uses flutter/material.dart widgets internally, which
+    // require Material and MaterialLocalizations ancestors from
+    // flutter/material.dart rather than material_ui.
+    return Localizations.override(
+      context: context,
+      delegates: const [m.DefaultMaterialLocalizations.delegate],
+      child: m.Theme(
+        data: m.ThemeData.dark(),
+        child: m.Material(
+          type: m.MaterialType.transparency,
+          child: SpinBox(
+            decoration: m.InputDecoration(labelText: labelText),
+            textStyle: AppTheme.monoMetric(fontSize: 16),
+            min: min,
+            max: max,
+            step: step,
+            value: value,
+            onChanged: onChanged,
           ),
         ),
       ),
@@ -309,11 +361,8 @@ class _ClassicalGameSettingsWidgetState
                     }).toList(),
                   ),
                   const SizedBox(height: 14),
-                  SpinBox(
-                    decoration: const InputDecoration(
-                      labelText: 'Points per Leg',
-                    ),
-                    textStyle: AppTheme.monoMetric(fontSize: 16),
+                  _SpinBoxField(
+                    labelText: 'Points per Leg',
                     step: 100,
                     min: 1,
                     max: 1001,
@@ -324,11 +373,8 @@ class _ClassicalGameSettingsWidgetState
                     }),
                   ),
                   const SizedBox(height: 14),
-                  SpinBox(
-                    decoration: const InputDecoration(
-                      labelText: 'Legs Required to Win',
-                    ),
-                    textStyle: AppTheme.monoMetric(fontSize: 16),
+                  _SpinBoxField(
+                    labelText: 'Legs Required to Win',
                     step: 1,
                     min: 1,
                     max: 35,
@@ -487,11 +533,8 @@ class _HalfItGameSettingsWidgetState extends State<HalfItGameSettingsWidget> {
                 children: [
                   Text("HALF-IT PARAMETERS", style: AppTheme.sectionLabel()),
                   const SizedBox(height: 14),
-                  SpinBox(
-                    decoration: const InputDecoration(
-                      labelText: 'Starting Bank Points',
-                    ),
-                    textStyle: AppTheme.monoMetric(fontSize: 16),
+                  _SpinBoxField(
+                    labelText: 'Starting Bank Points',
                     step: 10,
                     min: 1,
                     max: 1001,
@@ -502,11 +545,8 @@ class _HalfItGameSettingsWidgetState extends State<HalfItGameSettingsWidget> {
                     }),
                   ),
                   const SizedBox(height: 14),
-                  SpinBox(
-                    decoration: const InputDecoration(
-                      labelText: 'Legs Required to Win',
-                    ),
-                    textStyle: AppTheme.monoMetric(fontSize: 16),
+                  _SpinBoxField(
+                    labelText: 'Legs Required to Win',
                     step: 1,
                     min: 1,
                     max: 25,
@@ -614,11 +654,8 @@ class _CricketGameSettingsWidgetState extends State<CricketGameSettingsWidget> {
                 children: [
                   Text("CRICKET RULES", style: AppTheme.sectionLabel()),
                   const SizedBox(height: 14),
-                  SpinBox(
-                    decoration: const InputDecoration(
-                      labelText: 'Hits Required to Open / Close Sector',
-                    ),
-                    textStyle: AppTheme.monoMetric(fontSize: 16),
+                  _SpinBoxField(
+                    labelText: 'Hits Required to Open / Close Sector',
                     step: 1,
                     min: 1,
                     max: 10,
@@ -759,11 +796,8 @@ class _CheckoutPracticeGameSettingsWidgetState
                   ),
                   const SizedBox(height: 8),
                   if (!useCustomList) ...[
-                    SpinBox(
-                      decoration: const InputDecoration(
-                        labelText: 'Starting Score',
-                      ),
-                      textStyle: AppTheme.monoMetric(fontSize: 16),
+                    _SpinBoxField(
+                      labelText: 'Starting Score',
                       min: 2,
                       max: 170,
                       step: 1,
@@ -776,11 +810,8 @@ class _CheckoutPracticeGameSettingsWidgetState
                       },
                     ),
                     const SizedBox(height: 14),
-                    SpinBox(
-                      decoration: const InputDecoration(
-                        labelText: 'Ending Score',
-                      ),
-                      textStyle: AppTheme.monoMetric(fontSize: 16),
+                    _SpinBoxField(
+                      labelText: 'Ending Score',
                       min: 2,
                       max: 170,
                       step: 1,
@@ -834,11 +865,8 @@ class _CheckoutPracticeGameSettingsWidgetState
                   ),
                   if (enableTurnLimit) ...[
                     const SizedBox(height: 8),
-                    SpinBox(
-                      decoration: const InputDecoration(
-                        labelText: 'Max Turns per Leg (k visits)',
-                      ),
-                      textStyle: AppTheme.monoMetric(fontSize: 16),
+                    _SpinBoxField(
+                      labelText: 'Max Turns per Leg (k visits)',
                       min: 1,
                       max: 20,
                       step: 1,
