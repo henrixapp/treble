@@ -54,15 +54,30 @@ class Repository {
     return processed;
   }
 
-  //
-  Future<List<ThrwStats>> loadHeatmap(int playerId) async {
+  Future<List<ThrwStats>> loadHeatmap(int playerId, {int? gameType}) async {
+    final buffer = StringBuffer(
+      "SELECT multiplicityy, section, COUNT(*) as cnt "
+      "FROM d_thrws "
+      "JOIN d_turns ON d_thrws.turn_id = d_turns.id "
+      "JOIN d_legs ON d_legs.id = d_turns.leg_id "
+      "JOIN d_games ON d_legs.game_id = d_games.id ",
+    );
+    final variables = <Variable>[Variable.withInt(playerId)];
+    if (gameType != null) {
+      buffer.write("JOIN d_mtchs ON d_games.mtch_id = d_mtchs.id ");
+    }
+    buffer.write("WHERE d_games.player_id = ? ");
+    if (gameType != null) {
+      buffer.write("AND d_mtchs.game_type = ? ");
+      variables.add(Variable.withInt(gameType));
+    }
+    buffer.write("GROUP BY multiplicityy, section");
+
     var sum = await databaseProvider.customSelect(
-      "SELECT multiplicityy, section, COUNT(*) as cnt FROM d_thrws JOIN d_turns ON d_thrws.turn_id=d_turns.id JOIN d_legs ON d_legs.id = d_turns.leg_id JOIN d_games ON d_legs.game_id= d_games.id  AND d_games.player_id= ${playerId} GROUP BY multiplicityy, section",
-    ); //JOIN mtchs ON mtchs.id = games.mtchId AND  mtchs.gameType=0");
-    print("summe");
-    print(playerId);
+      buffer.toString(),
+      variables: variables,
+    );
     return sum.map((entry) {
-      print(entry);
       return ThrwStats(
         entry.data["cnt"],
         Thrw(
@@ -128,46 +143,50 @@ class Repository {
     return databaseProvider.deletePlayer(player);
   }
 
-  Future<List<Thrw>> loadThrownDarts(int value) async {
-    var res =
-        await (databaseProvider.select(databaseProvider.dThrws)
-              ..join([
-                leftOuterJoin(
-                  databaseProvider.dTurns,
-                  databaseProvider.dTurns.id.equalsExp(
-                    databaseProvider.dThrws.turnId,
-                  ),
-                ),
-                leftOuterJoin(
-                  databaseProvider.dLegs,
-                  databaseProvider.dLegs.id.equalsExp(
-                    databaseProvider.dTurns.legId,
-                  ),
-                ),
-                leftOuterJoin(
-                  databaseProvider.dGames,
-                  databaseProvider.dGames.id.equalsExp(
-                    databaseProvider.dLegs.gameId,
-                  ),
-                ),
-              ]).where(
-                databaseProvider.dThrws.xCoord.isNotNull() &
-                    databaseProvider.dGames.playerId.equals(value),
-              )
-              ..limit(150))
-            .get();
-    return res
-        .map(
-          (s) => Thrw(
-            id: Value<int>(s.id),
-            multiplicity:
-                Multiplicity.valueOf(s.multiplicityy) ?? Multiplicity.MISS,
-            section: s.section,
-            xCoord: Value<double>(s.xCoord ?? 0.0),
-            yCoord: Value<double>(s.yCoord ?? 0.0),
-          ),
-        )
-        .toList();
+  Future<List<Thrw>> loadThrownDarts(int playerId, {int? gameType}) async {
+    final query = databaseProvider.select(databaseProvider.dThrws).join([
+      innerJoin(
+        databaseProvider.dTurns,
+        databaseProvider.dTurns.id.equalsExp(databaseProvider.dThrws.turnId),
+      ),
+      innerJoin(
+        databaseProvider.dLegs,
+        databaseProvider.dLegs.id.equalsExp(databaseProvider.dTurns.legId),
+      ),
+      innerJoin(
+        databaseProvider.dGames,
+        databaseProvider.dGames.id.equalsExp(databaseProvider.dLegs.gameId),
+      ),
+      if (gameType != null)
+        innerJoin(
+          databaseProvider.dMtchs,
+          databaseProvider.dMtchs.id.equalsExp(databaseProvider.dGames.mtchId),
+        ),
+    ]);
+
+    Expression<bool> predicate =
+        databaseProvider.dThrws.xCoord.isNotNull() &
+        databaseProvider.dGames.playerId.equals(playerId);
+    if (gameType != null) {
+      predicate = predicate & databaseProvider.dMtchs.gameType.equals(gameType);
+    }
+
+    query
+      ..where(predicate)
+      ..limit(150);
+
+    final rows = await query.get();
+    return rows.map((row) {
+      final s = row.readTable(databaseProvider.dThrws);
+      return Thrw(
+        id: Value<int>(s.id),
+        multiplicity:
+            Multiplicity.valueOf(s.multiplicityy) ?? Multiplicity.MISS,
+        section: s.section,
+        xCoord: Value<double>(s.xCoord ?? 0.0),
+        yCoord: Value<double>(s.yCoord ?? 0.0),
+      );
+    }).toList();
   }
 
   Future<int> saveMatchStatistic(DMatchStatisticsCompanion stat) async {

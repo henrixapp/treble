@@ -13,8 +13,14 @@ class PlayersStatBloc extends Bloc<PlayersStatEvent, PlayersStat> {
       emit(PlayersLoading());
       print("eventPl");
       print(event);
-      var thrwsStatistics = await rep.loadHeatmap(event.player.id.value);
-      var thrownDarts = await rep.loadThrownDarts(event.player.id.value);
+      var thrwsStatistics = await rep.loadHeatmap(
+        event.player.id.value,
+        gameType: event.gameType,
+      );
+      var thrownDarts = await rep.loadThrownDarts(
+        event.player.id.value,
+        gameType: event.gameType,
+      );
       var matchStats = await rep.getMatchStatistics(
         event.player.id.value,
         event.gameType,
