@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../generated/service.pb.dart';
 import '../theme/app_theme.dart';
 

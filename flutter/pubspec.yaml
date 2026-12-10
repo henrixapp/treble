@@ -21,17 +21,18 @@ environment:
   sdk: ^3.10.7
 
 dependencies:
-  bloc: ^8.0.0
-  flutter_bloc: ^8.1.3
+  bloc: ^9.2.2
+  flutter_bloc: ^9.1.2
   # gRPC
   grpc: ^5.1.0
   protobuf: ^6.0.0
-  equatable: ^2.0.5
+  equatable: ^3.0.0
   activity_ring: ^0.3.0
-  flutter_expandable_fab: ^1.7.0
+  flutter_expandable_fab: ^3.0.0
+  material_ui: ^1.12.0
   flutter_spinbox: ^0.13.1
-  chips_choice: ^2.0.1
-  flutter_slidable: ^3.0.0
+  chips_choice: ^3.0.1
+  flutter_slidable: ^5.2.0
   image_picker: null
   archive: null 
   flutter:
@@ -43,7 +44,7 @@ dependencies:
   cupertino_icons: ^1.0.0
   web_socket_channel: null
   drift: ^2.8.0
-  sqlite3_flutter_libs: ^0.5.0
+  sqlite3_flutter_libs: ^0.6.0+eol
   path_provider: ^2.0.0
   path: ^1.8.3
   flutter_layout_grid: ^2.0.5
@@ -52,11 +53,11 @@ dependencies:
   shared_preferences: ^2.5.5
   mdns_dart: ^2.2.2
   flutter_webrtc: ^1.6.2+hotfix.4
-  permission_handler: ^12.0.3
+  permission_handler: ^13.0.2
   crypto: ^3.0.3
 
 dev_dependencies:
-  bloc_test: ^9.1.5
+  bloc_test: ^10.0.1
   mocktail: ^1.0.1
   drift_dev: ^2.8.2
   build_runner: ^2.4.4

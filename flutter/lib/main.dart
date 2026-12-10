@@ -10,7 +10,7 @@ import 'package:treble/pages/player_statistics.dart';
 import 'package:treble/repository.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:flutter_expandable_fab/flutter_expandable_fab.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -165,11 +165,16 @@ class MainPage extends StatelessWidget {
           floatingActionButton: isMatchActive
               ? null
               : ExpandableFab(
-                  backgroundColor: AppTheme.primaryCyan,
-                  foregroundColor: const Color(0xFF061018),
-                  closeButtonStyle: const ExpandableFabCloseButtonStyle(
-                    backgroundColor: AppTheme.surfaceElevated,
+                  openButtonBuilder: RotateFloatingActionButtonBuilder(
+                    child: const Icon(Icons.menu),
+                    foregroundColor: const Color(0xFF061018),
+                    backgroundColor: AppTheme.primaryCyan,
+                  ),
+                  closeButtonBuilder: DefaultFloatingActionButtonBuilder(
+                    fabSize: ExpandableFabSize.small,
+                    child: const Icon(Icons.close),
                     foregroundColor: Colors.white,
+                    backgroundColor: AppTheme.surfaceElevated,
                   ),
                   children: <Widget>[
                     FloatingActionButton.small(
