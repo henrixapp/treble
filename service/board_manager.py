@@ -14,7 +14,13 @@ try:
         save_dataset_event,
         stage_dataset_event,
     )
-    from .utils.geometry import compute_3d_line_robust, intersect_line_plane, points_to_line
+    from .utils.geometry import (
+        compute_3d_line_robust,
+        estimate_sector_rotation_hint,
+        intersect_line_plane,
+        points_to_line,
+        reprojection_error_2d,
+    )
     from .utils.queue import OneInputQueue, TopicBroadcaster
     from .utils.udev import get_camera_usb_slot
 except ImportError:
@@ -27,7 +33,13 @@ except ImportError:
         save_dataset_event,
         stage_dataset_event,
     )
-    from utils.geometry import compute_3d_line_robust, intersect_line_plane, points_to_line
+    from utils.geometry import (
+        compute_3d_line_robust,
+        estimate_sector_rotation_hint,
+        intersect_line_plane,
+        points_to_line,
+        reprojection_error_2d,
+    )
     from utils.queue import OneInputQueue, TopicBroadcaster
     from utils.udev import get_camera_usb_slot
 
@@ -75,6 +87,15 @@ class BoardManager(object):
         )
         self._triangulation_failed_until: float | None = None
         self._stop_event = __import__("threading").Event()
+        self._calibration_health: dict[str, dict] = {
+            cid: {
+                "consecutive_outliers": 0,
+                "suspect": False,
+                "warning": "",
+                "last_reprojection_error_px": 0.0,
+            }
+            for cid in self.cameras
+        }
 
     def close(self):
         self._stop_event.set()
@@ -122,15 +143,101 @@ class BoardManager(object):
     def publish_cv_debug(self, debug_obj: service_pb2.CvDebugEvent):
         self.broadcaster.publish("cv_debug", debug_obj)
 
+    def _get_or_init_cal_health(self, cid: str) -> dict:
+        if cid not in self._calibration_health:
+            self._calibration_health[cid] = {
+                "consecutive_outliers": 0,
+                "suspect": False,
+                "warning": "",
+                "last_reprojection_error_px": 0.0,
+            }
+        return self._calibration_health[cid]
+
+    def reset_calibration_health(self, cam_id: str | None = None):
+        targets = [cam_id] if cam_id is not None else list(self._calibration_health.keys())
+        for cid in targets:
+            self._calibration_health[cid] = {
+                "consecutive_outliers": 0,
+                "suspect": False,
+                "warning": "",
+                "last_reprojection_error_px": 0.0,
+            }
+
+    def _update_calibration_health(
+        self,
+        reporting_cams: list,
+        lines: list,
+        confidences: list[float],
+        pos1: np.ndarray,
+        pos2: np.ndarray,
+        kept_indices: list[int],
+    ):
+        kept_set = set(kept_indices)
+        outlier_err_thresh = float(getattr(settings, "CALIBRATION_OUTLIER_ERROR_PX", 35.0))
+        outlier_consec_thresh = int(getattr(settings, "CALIBRATION_OUTLIER_CONSECUTIVE", 2))
+        outlier_min_conf = float(getattr(settings, "CALIBRATION_OUTLIER_MIN_CONFIDENCE", 0.5))
+        status_changed = False
+
+        for idx, cam in enumerate(reporting_cams):
+            cid = str(getattr(cam, "cam_id", getattr(cam, "slot_id", idx)))
+            health = self._get_or_init_cal_health(cid)
+            prev_suspect = health["suspect"]
+            prev_warning = health["warning"]
+
+            err = float(reprojection_error_2d(lines[idx][0], lines[idx][1], pos1, pos2))
+            health["last_reprojection_error_px"] = err if np.isfinite(err) else 0.0
+
+            if idx in kept_set:
+                health["consecutive_outliers"] = 0
+                health["suspect"] = False
+                health["warning"] = ""
+            elif err > outlier_err_thresh and confidences[idx] >= outlier_min_conf:
+                health["consecutive_outliers"] += 1
+                if health["consecutive_outliers"] >= outlier_consec_thresh:
+                    health["suspect"] = True
+                    rot_hint = estimate_sector_rotation_hint(
+                        lines[idx][0],
+                        getattr(cam, "camera_matrix", None),
+                        getattr(cam, "rvec", None),
+                        getattr(cam, "tvec", None),
+                        pos1,
+                        pos2,
+                    )
+                    if rot_hint is not None:
+                        steps, _ = rot_hint
+                        abs_steps = abs(steps)
+                        plural = "s" if abs_steps != 1 else ""
+                        health["warning"] = (
+                            f"High reprojection error ({err:.0f}px) — "
+                            f"calibration may be rotated by {abs_steps} sector{plural}"
+                        )
+                    else:
+                        health["warning"] = (
+                            f"High reprojection error ({err:.0f}px) across "
+                            f"{health['consecutive_outliers']} throws — check calibration"
+                        )
+                    self.logger.warning(f"Camera {cid} calibration suspect: {health['warning']}")
+
+            if health["suspect"] != prev_suspect or health["warning"] != prev_warning:
+                status_changed = True
+
+        if status_changed:
+            self.publish_status(self.get_current_status())
+
     def get_camera_statuses(self):
         statuses = []
         for cid, cam in self.cameras.items():
+            health = self._get_or_init_cal_health(cid)
             statuses.append(
                 service_pb2.CameraStatus(
                     cam_id=cid,
                     connected=getattr(cam, "grabbed", False),
                     fps=float(getattr(cam, "fps", 0.0)),
                     dropped_frames=0,
+                    calibration_suspect=bool(health["suspect"]),
+                    calibration_warning=str(health["warning"]),
+                    consecutive_outliers=int(health["consecutive_outliers"]),
+                    last_reprojection_error_px=float(health["last_reprojection_error_px"]),
                 )
             )
         return statuses
@@ -154,6 +261,7 @@ class BoardManager(object):
         for cam_config in board_config.camera_configs:
             if cam_config.cam_id in self.cameras:
                 self.cameras[cam_config.cam_id].configure(cam_config.corners)
+                self.reset_calibration_health(cam_config.cam_id)
         self.set_state(service_pb2.SystemStatus.IDLE, "Configuration updated")
         return service_pb2.ConfigStatus(status=1, status_text="fertig")
 
@@ -337,11 +445,15 @@ class BoardManager(object):
 
         active_cams = self.get_active_cameras()
         lines = []
+        segments_2d = []
+        confidences = []
         reporting_cams = []
         camera_analyses = [cam.get_camera_debug_data() for cam in self.cameras.values()]
 
+        motion_cam_count = 0
         for id, cam in self.cameras.items():
             if cam.has_valid_dart():
+                motion_cam_count += 1
                 dist = np.linalg.norm(
                     cam.current_dart_line[0] - cam.current_dart_line[1]
                 )
@@ -357,8 +469,19 @@ class BoardManager(object):
                         cam.get_projection_matrix(),
                     )
                 )
+                segments_2d.append(
+                    (
+                        np.asarray(triangulation_line[0], dtype=np.float64),
+                        np.asarray(triangulation_line[1], dtype=np.float64),
+                    )
+                )
+                cam_conf = float(getattr(cam, "current_dart_confidence", 1.0))
+                confidences.append(cam_conf if cam_conf > 0.0 else 1.0)
                 reporting_cams.append(cam)
             else:
+                cam_data = getattr(cam, "data", None) or {}
+                if bool(cam_data.get("motion_detected", False)):
+                    motion_cam_count += 1
                 self.logger.debug(f"Camera {id} does not have a valid dart line")
 
         has_disagreement = any(
@@ -368,12 +491,20 @@ class BoardManager(object):
 
         required_threshold = self.required_consensus(len(active_cams))
         self.logger.debug(
-            f"Using {len(lines)}/{len(active_cams)} active cameras for triangulation (required: {required_threshold}, max_dissent: {settings.MAX_DISSENT})"
+            f"Using {len(lines)}/{len(active_cams)} active cameras for triangulation "
+            f"(motion_quorum={motion_cam_count}/{required_threshold}, max_dissent: {settings.MAX_DISSENT})"
         )
 
-        if len(reporting_cams) < required_threshold:
+        # Separate motion quorum from valid-line count: if motion quorum is met
+        # (e.g. a foreshortened camera saw dart motion but abstained), allow >=2 valid lines
+        # gated by strict 2-camera tip & geometry checks in compute_3d_line_robust.
+        quorum_met = len(reporting_cams) >= required_threshold or (
+            motion_cam_count >= required_threshold and len(reporting_cams) >= 2
+        )
+        if not quorum_met:
             self.logger.warning(
-                f"Consensus not met: only {len(reporting_cams)} cameras found valid dart lines (required at least {required_threshold})"
+                f"Consensus not met: {len(reporting_cams)} valid lines, {motion_cam_count} motion cameras "
+                f"(required quorum at least {required_threshold})"
             )
             cv_debug_evt = service_pb2.CvDebugEvent(
                 event_id=event_id,
@@ -386,7 +517,11 @@ class BoardManager(object):
             self.publish_cv_debug(cv_debug_evt)
             return False
 
-        pos1, pos2, kept_indices = compute_3d_line_robust(lines)
+        pos1, pos2, kept_indices = compute_3d_line_robust(
+            lines,
+            segments_2d=segments_2d,
+            confidences=confidences,
+        )
 
         if pos1 is None or pos2 is None:
             self.logger.warning("Not enough lines found or robust triangulation failed")
@@ -401,9 +536,22 @@ class BoardManager(object):
             self.publish_cv_debug(cv_debug_evt)
             return False
 
+        self._update_calibration_health(
+            reporting_cams=reporting_cams,
+            lines=lines,
+            confidences=confidences,
+            pos1=pos1,
+            pos2=pos2,
+            kept_indices=kept_indices,
+        )
+
         dart_coord = intersect_line_plane(pos1, pos2 - pos1, [0, 0, 1, 0])
         mult, section = coords_to_score(dart_coord)
         self.logger.info(f" Detected {mult} {section} {dart_coord}")
+
+        triangulation_confidence = float(
+            len(kept_indices) / max(len(active_cams), 1)
+        )
 
         # Crop hit zoom snapshot around projected 3D board entry point (via cv2.projectPoints)
         hit_zoom_bytes = self._generate_hit_zoom(
@@ -429,7 +577,7 @@ class BoardManager(object):
             board_2d_point=service_pb2.Coordinate(
                 x=float(dart_coord[0]), y=float(dart_coord[1])
             ),
-            confidence=1.0,
+            confidence=triangulation_confidence,
             camera_analyses=camera_analyses,
             has_disagreement=has_disagreement,
             dart_score=score_obj,

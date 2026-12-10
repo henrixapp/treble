@@ -64,6 +64,11 @@ class _SystemStatusPillState extends State<SystemStatusPill> {
       },
       builder: (context, state) {
         final info = _resolveStatus(state);
+        final hasCalibrationWarning =
+            state.systemStatus?.cameraStatuses.any(
+              (cam) => cam.calibrationSuspect,
+            ) ??
+            false;
 
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
@@ -118,6 +123,14 @@ class _SystemStatusPillState extends State<SystemStatusPill> {
                         letterSpacing: -0.2,
                       ),
                     ),
+                    if (hasCalibrationWarning) ...[
+                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        size: 14,
+                        color: AppTheme.accentAmber,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -346,6 +359,7 @@ class _SystemStatusPillState extends State<SystemStatusPill> {
                       ),
                       const SizedBox(height: 8),
                       ...status.cameraStatuses.map((cam) {
+                        final isSuspect = cam.calibrationSuspect;
                         return Container(
                           margin: const EdgeInsets.only(bottom: 8),
                           padding: const EdgeInsets.symmetric(
@@ -353,57 +367,105 @@ class _SystemStatusPillState extends State<SystemStatusPill> {
                             vertical: 12,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.04),
+                            color: isSuspect
+                                ? AppTheme.accentAmber.withValues(alpha: 0.08)
+                                : Colors.white.withValues(alpha: 0.04),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppTheme.borderSubtle),
+                            border: Border.all(
+                              color: isSuspect
+                                  ? AppTheme.accentAmber.withValues(alpha: 0.5)
+                                  : AppTheme.borderSubtle,
+                            ),
                           ),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                cam.connected
-                                    ? Icons.videocam_rounded
-                                    : Icons.videocam_off_rounded,
-                                color: cam.connected
-                                    ? AppTheme.accentEmerald
-                                    : AppTheme.accentCoral,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  "Camera ${cam.camId}",
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
+                              Row(
+                                children: [
+                                  Icon(
+                                    cam.connected
+                                        ? (isSuspect
+                                            ? Icons.warning_amber_rounded
+                                            : Icons.videocam_rounded)
+                                        : Icons.videocam_off_rounded,
+                                    color: !cam.connected
+                                        ? AppTheme.accentCoral
+                                        : isSuspect
+                                            ? AppTheme.accentAmber
+                                            : AppTheme.accentEmerald,
+                                    size: 20,
                                   ),
-                                ),
-                              ),
-                              Text(
-                                "${cam.fps.toStringAsFixed(1)} FPS",
-                                style: AppTheme.monoMetric(
-                                  fontSize: 12,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                              if (cam.droppedFrames > 0) ...[
-                                const SizedBox(width: 10),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.accentAmber.withValues(
-                                      alpha: 0.15,
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      "Camera ${cam.camId}",
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
-                                    borderRadius: BorderRadius.circular(6),
                                   ),
-                                  child: Text(
-                                    "Drop ${cam.droppedFrames}",
+                                  if (isSuspect) ...[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.accentAmber.withValues(
+                                          alpha: 0.18,
+                                        ),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        "Cal Suspect",
+                                        style: AppTheme.monoMetric(
+                                          fontSize: 11,
+                                          color: AppTheme.accentAmber,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  Text(
+                                    "${cam.fps.toStringAsFixed(1)} FPS",
                                     style: AppTheme.monoMetric(
-                                      fontSize: 11,
-                                      color: AppTheme.accentAmber,
+                                      fontSize: 12,
+                                      color: Colors.white70,
                                     ),
+                                  ),
+                                  if (cam.droppedFrames > 0) ...[
+                                    const SizedBox(width: 10),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.accentAmber.withValues(
+                                          alpha: 0.15,
+                                        ),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        "Drop ${cam.droppedFrames}",
+                                        style: AppTheme.monoMetric(
+                                          fontSize: 11,
+                                          color: AppTheme.accentAmber,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              if (isSuspect &&
+                                  cam.calibrationWarning.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  cam.calibrationWarning,
+                                  style: const TextStyle(
+                                    color: AppTheme.accentAmber,
+                                    fontSize: 12,
                                   ),
                                 ),
                               ],

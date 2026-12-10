@@ -80,12 +80,12 @@ class DartLineDetector:
         raw_delta: np.ndarray,
         thresh: np.ndarray,
         min_delta_threshold: int = 22,
-    ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+    ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, bool]:
         num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
             thresh, connectivity=8
         )
         if num_labels <= 1:
-            return None, None, None
+            return None, None, None, False
 
         h_img, w_img = thresh.shape[:2]
         areas = stats[1:, cv2.CC_STAT_AREA]
@@ -122,6 +122,7 @@ class DartLineDetector:
             _KERNEL_27X27,
         )
         shaft_roi = clean_roi.copy()
+        flight_swallowed = False
         if cv2.countNonZero(flight_roi) > 0:
             flight_dilated = cv2.dilate(
                 flight_roi,
@@ -133,6 +134,7 @@ class DartLineDetector:
             nl, lb, st, _ = cv2.connectedComponentsWithStats(
                 shaft_rem, connectivity=8
             )
+            amputated = False
             if nl > 1:
                 scores = [
                     np.hypot(
@@ -147,6 +149,7 @@ class DartLineDetector:
                     st[best_idx, cv2.CC_STAT_HEIGHT],
                 )
                 if st[best_idx, cv2.CC_STAT_AREA] >= 60 and best_diag >= 25.0:
+                    amputated = True
                     shaft_roi = np.where(lb == best_idx, np.uint8(255), np.uint8(0))
                     sy_r, sx_r = np.where(shaft_roi > 0)
                     if len(sx_r) >= 4:
@@ -175,6 +178,8 @@ class DartLineDetector:
                                 and float(np.percentile(ortho_d, 90)) <= 12.0
                             ):
                                 shaft_roi[lb == i] = 255
+            if not amputated:
+                flight_swallowed = True
 
         clean_mask = np.zeros((h_img, w_img), dtype=np.uint8)
         shaft_mask = np.zeros((h_img, w_img), dtype=np.uint8)
@@ -219,7 +224,7 @@ class DartLineDetector:
                         shaft_mask[cy_i, cx_i] = 255
                         clean_mask[cy_i, cx_i] = 255
 
-        return clean_mask, shaft_mask, flight_core
+        return clean_mask, shaft_mask, flight_core, flight_swallowed
 
     @staticmethod
     def _compute_spine_weights(
@@ -325,7 +330,7 @@ class DartLineDetector:
                 fail_reason="No foreground pixels in threshold mask",
             )
 
-        clean_mask, shaft_mask, flight_core = (
+        clean_mask, shaft_mask, flight_core, flight_swallowed = (
             DartLineDetector._isolate_dart_component(
                 raw_delta, thresh, min_delta_threshold=min_delta_threshold
             )
@@ -364,6 +369,27 @@ class DartLineDetector:
                 strategy_name=DartLineDetector.strategy_name,
                 failed=True,
                 fail_reason="Degenerate covariance in foreground points",
+            )
+
+        major_std = float(np.sqrt(max(float(eigvals[-1]), 1e-6)))
+        minor_std = float(np.sqrt(max(float(eigvals[0]), 1e-6)))
+        aspect_ratio = float(major_std / minor_std)
+        min_aspect = float(getattr(settings, "DART_MIN_ASPECT_RATIO", 3.0))
+        if aspect_ratio < min_aspect or (flight_swallowed and aspect_ratio < min_aspect * 1.5):
+            return LineCandidateResult(
+                strategy_name=DartLineDetector.strategy_name,
+                failed=True,
+                fail_reason=(
+                    f"Foreshortened or flight-swallowed dart view "
+                    f"(aspect={aspect_ratio:.2f}, minor_std={minor_std:.1f}px, flight_swallowed={flight_swallowed})"
+                ),
+                details={
+                    "foreshortened": True,
+                    "aspect_ratio": aspect_ratio,
+                    "major_std": major_std,
+                    "minor_std": minor_std,
+                    "flight_swallowed": flight_swallowed,
+                },
             )
 
         u = eigvecs[:, -1].astype(np.float32)
@@ -497,7 +523,8 @@ class DartLineDetector:
         inlier_count = int(np.sum(inliers))
         inlier_ratio = float(inlier_count / len(c_arr))
         length_factor = min(1.0, float(len(c_arr)) / 20.0)
-        confidence = float(inlier_ratio * length_factor)
+        elongation_factor = min(1.0, aspect_ratio / 6.0)
+        confidence = float(inlier_ratio * length_factor * elongation_factor)
 
         return LineCandidateResult(
             p1=p1,
@@ -513,6 +540,9 @@ class DartLineDetector:
                 "num_slices": int(len(c_arr)),
                 "inlier_count": inlier_count,
                 "tip_extension_px": float(best_s_tip - s_max),
+                "aspect_ratio": aspect_ratio,
+                "minor_std": minor_std,
+                "flight_swallowed": flight_swallowed,
             },
         )
 
@@ -709,9 +739,15 @@ class ImageAnalyzer:
             and spine_res.p2 is not None
         )
 
+        spine_foreshortened = bool(
+            spine_res is not None
+            and spine_res.failed
+            and spine_res.details.get("foreshortened", False)
+        )
+
         res = None
         t_ens_start = t_spine_end
-        should_run_ensemble = (
+        should_run_ensemble = (not spine_foreshortened) and (
             (not fallback_only)
             or (not spine_valid)
             or (spine_res.confidence < settings.LINE_FINDER_FALLBACK_CONFIDENCE)

@@ -515,6 +515,34 @@ const CameraStatus$json = {
     {'1': 'connected', '3': 2, '4': 1, '5': 8, '10': 'connected'},
     {'1': 'fps', '3': 3, '4': 1, '5': 2, '10': 'fps'},
     {'1': 'dropped_frames', '3': 4, '4': 1, '5': 5, '10': 'droppedFrames'},
+    {
+      '1': 'calibration_suspect',
+      '3': 5,
+      '4': 1,
+      '5': 8,
+      '10': 'calibrationSuspect'
+    },
+    {
+      '1': 'calibration_warning',
+      '3': 6,
+      '4': 1,
+      '5': 9,
+      '10': 'calibrationWarning'
+    },
+    {
+      '1': 'consecutive_outliers',
+      '3': 7,
+      '4': 1,
+      '5': 5,
+      '10': 'consecutiveOutliers'
+    },
+    {
+      '1': 'last_reprojection_error_px',
+      '3': 8,
+      '4': 1,
+      '5': 2,
+      '10': 'lastReprojectionErrorPx'
+    },
   ],
 };
 
@@ -522,7 +550,11 @@ const CameraStatus$json = {
 final $typed_data.Uint8List cameraStatusDescriptor = $convert.base64Decode(
     'CgxDYW1lcmFTdGF0dXMSFQoGY2FtX2lkGAEgASgJUgVjYW1JZBIcCgljb25uZWN0ZWQYAiABKA'
     'hSCWNvbm5lY3RlZBIQCgNmcHMYAyABKAJSA2ZwcxIlCg5kcm9wcGVkX2ZyYW1lcxgEIAEoBVIN'
-    'ZHJvcHBlZEZyYW1lcw==');
+    'ZHJvcHBlZEZyYW1lcxIvChNjYWxpYnJhdGlvbl9zdXNwZWN0GAUgASgIUhJjYWxpYnJhdGlvbl'
+    'N1c3BlY3QSLwoTY2FsaWJyYXRpb25fd2FybmluZxgGIAEoCVISY2FsaWJyYXRpb25XYXJuaW5n'
+    'EjEKFGNvbnNlY3V0aXZlX291dGxpZXJzGAcgASgFUhNjb25zZWN1dGl2ZU91dGxpZXJzEjsKGm'
+    'xhc3RfcmVwcm9qZWN0aW9uX2Vycm9yX3B4GAggASgCUhdsYXN0UmVwcm9qZWN0aW9uRXJyb3JQ'
+    'eA==');
 
 @$core.Deprecated('Use debugImageInfoDescriptor instead')
 const DebugImageInfo$json = {

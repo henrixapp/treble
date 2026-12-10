@@ -140,6 +140,10 @@ message CameraStatus {
   bool connected = 2;
   float fps = 3;
   int32 dropped_frames = 4;
+  bool calibration_suspect = 5;
+  string calibration_warning = 6;
+  int32 consecutive_outliers = 7;
+  float last_reprojection_error_px = 8;
 }
 
 message DebugImageInfo {

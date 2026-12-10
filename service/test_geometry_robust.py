@@ -183,6 +183,69 @@ class TestGeometryRobust(unittest.TestCase):
         self.assertEqual(sec, 12)
         self.assertEqual(mult, 1)
 
+    def test_tip_aware_two_camera_tie_breaking_rejects_bogus_pair(self):
+        # Construct 3 cameras where Cam 0 and Cam 1 see the true dart,
+        # while Cam 2 sees a bogus line that happens to intersect Cam 1's plane
+        # at a point far from Cam 1's tip.
+        def project_segment(P):
+            h_tail = P @ np.append(self.p2_3d, 1.0)
+            h_tip = P @ np.append(self.p1_3d, 1.0)
+            tail = h_tail[:2] / h_tail[2]
+            tip = h_tip[:2] / h_tip[2]
+            return tail, tip
+
+        seg0 = project_segment(self.P0)
+        seg1 = project_segment(self.P1)
+        # Bogus segment on cam2 shifted far away
+        bogus_tail = np.array([200.0, 100.0])
+        bogus_tip = np.array([250.0, 220.0])
+        bogus_line2 = points_to_line([bogus_tail, bogus_tip])
+
+        lines = [
+            (self.line_params0, self.P0),
+            (self.line_params1, self.P1),
+            (bogus_line2, self.P2),
+        ]
+        segments = [seg0, seg1, (bogus_tail, bogus_tip)]
+        confs = [0.95, 0.95, 0.60]
+
+        p1, p2, kept = compute_3d_line_robust(
+            lines, segments_2d=segments, confidences=confs
+        )
+        self.assertIsNotNone(p1)
+        self.assertEqual(kept, [0, 1])
+        np.testing.assert_allclose(p1[:2], self.p1_3d[:2], atol=1e-2)
+
+    def test_estimate_sector_rotation_hint_detects_rotated_camera(self):
+        from service.utils.geometry import estimate_sector_rotation_hint
+
+        K = np.array([[1000.0, 0.0, 640.0], [0.0, 1000.0, 360.0], [0.0, 0.0, 1.0]])
+        rvec_true = np.array([0.2, -0.1, 0.0])
+        tvec_true = np.array([0.0, 0.0, 2.5])
+        R_true, _ = cv2.Rodrigues(rvec_true)
+        P_true = K @ np.hstack((R_true, tvec_true.reshape(3, 1)))
+
+        # True 3D dart off-center so rotation changes its 2D projection
+        p1_3d = np.array([0.1, 0.7, 0.0])
+        p2_3d = np.array([0.15, 0.75, 0.5])
+        h1 = P_true @ np.append(p1_3d, 1.0)
+        h2 = P_true @ np.append(p2_3d, 1.0)
+        line_2d = points_to_line([h1[:2] / h1[2], h2[:2] / h2[2]])
+
+        # Rotate camera's assumed calibration by 4 sectors (72 deg)
+        theta = np.deg2rad(-4 * 18.0)
+        c, s = np.cos(theta), np.sin(theta)
+        Rz = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+        rvec_rot, _ = cv2.Rodrigues(R_true @ Rz)
+
+        hint = estimate_sector_rotation_hint(
+            line_2d, K, rvec_rot, tvec_true, p1_3d, p2_3d
+        )
+        self.assertIsNotNone(hint)
+        steps, best_err = hint
+        self.assertEqual(abs(steps), 4)
+        self.assertLess(best_err, 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

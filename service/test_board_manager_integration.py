@@ -158,15 +158,20 @@ class TestBoardManagerIntegration(unittest.TestCase):
             cam.rvec = r
             cam.tvec = t
 
-        delta0 = np.zeros((720, 1280), dtype=np.uint8)
-        cv2.line(delta0, (200, 200), (300, 300), 255, thickness=5)
-        cam0.data["frame_delta"] = delta0
-        cam0.detect_dart()
+        p_tip_3d = np.array([0.1, 0.2, 0.0, 1.0])
+        p_tail_3d = np.array([0.45, -0.15, 0.6, 1.0])
 
-        delta1 = np.zeros((720, 1280), dtype=np.uint8)
-        cv2.line(delta1, (220, 190), (320, 290), 255, thickness=5)
-        cam1.data["frame_delta"] = delta1
-        cam1.detect_dart()
+        for cam, r, t in [(cam0, rvec0, tvec0), (cam1, rvec1, tvec1)]:
+            R, _ = cv2.Rodrigues(r)
+            P = K @ np.hstack((R, t.reshape(3, 1)))
+            h_tip = P @ p_tip_3d
+            h_tail = P @ p_tail_3d
+            tip_2d = (int(round(h_tip[0] / h_tip[2])), int(round(h_tip[1] / h_tip[2])))
+            tail_2d = (int(round(h_tail[0] / h_tail[2])), int(round(h_tail[1] / h_tail[2])))
+            delta = np.zeros((720, 1280), dtype=np.uint8)
+            cv2.line(delta, tail_2d, tip_2d, 255, thickness=5)
+            cam.data["frame_delta"] = delta
+            cam.detect_dart()
 
         # cam2 has no dart
         cam2.current_dart_line = None
@@ -191,6 +196,101 @@ class TestBoardManagerIntegration(unittest.TestCase):
         self.assertEqual(len(score_events), 1)
         self.assertEqual(len(cv_debug_events), 1)
         self.assertEqual(cv_debug_events[0].stage_name, "triangulation_success")
+
+    def test_foreshortened_abstention_quorum_and_calibration_health(self):
+        from service.benchmark import BenchmarkCamera
+        from service.image_analyzer import ImageAnalyzer
+
+        # 1. Verify foreshortened / blobby dart mask abstains without ensemble fallback
+        before = np.zeros((720, 1280, 3), dtype=np.uint8)
+        curr = np.zeros((720, 1280, 3), dtype=np.uint8)
+        cv2.ellipse(curr, (640, 360), (32, 22), 0, 0, 360, (220, 220, 220), -1)
+        res = ImageAnalyzer.analyze(
+            "3-2", curr, before, find_lines=True, emit_debug_images=False
+        )
+        self.assertTrue(res.motion_detected)
+        self.assertEqual(res.confidence, 0.0)
+        self.assertFalse(res.HasField("detected_dart_line"))
+        self.assertEqual(len(res.candidate_lines), 1)
+        self.assertTrue(res.candidate_lines[0].failed)
+        self.assertIn("Foreshortened", res.candidate_lines[0].fail_reason)
+
+        # 2. Verify 4-camera motion quorum + 2 valid lines + rotated-camera outlier warning
+        K = np.array([[1000.0, 0.0, 640.0], [0.0, 1000.0, 360.0], [0.0, 0.0, 1.0]])
+        cam_extrinsics = {
+            "cam_a": (np.array([0.0, 0.2, 0.0]), np.array([-0.3, 0.0, 2.2])),
+            "cam_b": (np.array([0.2, 0.0, 0.0]), np.array([0.0, -0.3, 2.2])),
+            "cam_rot": (np.array([-0.15, 0.15, 0.0]), np.array([0.25, 0.25, 2.2])),
+            "cam_fore": (np.array([0.15, -0.15, 0.0]), np.array([-0.25, 0.25, 2.2])),
+        }
+
+        bm = BoardManager(
+            self.logger,
+            list(cam_extrinsics.keys()),
+            camera_factory=lambda cid, l: BenchmarkCamera(cid, l),
+            enable_dataset_staging=False,
+        )
+
+        p_tip_3d = np.array([0.05, 0.70, 0.0, 1.0])
+        p_tail_3d = np.array([0.10, 0.35, 0.55, 1.0])
+
+        for cid, (rvec, tvec) in cam_extrinsics.items():
+            cam = bm.cameras[cid]
+            cam.camera_matrix = K
+            cam.dist_coeffs = np.zeros(5, dtype=np.float64)
+            cam.tvec = tvec.reshape(3, 1)
+            cam.configured = True
+            cam.data["motion_detected"] = True
+
+            R_true, _ = cv2.Rodrigues(rvec)
+            P_true = K @ np.hstack((R_true, tvec.reshape(3, 1)))
+            h_tip = P_true @ p_tip_3d
+            h_tail = P_true @ p_tail_3d
+            tip_2d = h_tip[:2] / h_tip[2]
+            tail_2d = h_tail[:2] / h_tail[2]
+
+            if cid == "cam_rot":
+                # Rotate stored calibration by 4 sectors (72 deg)
+                theta = np.deg2rad(-4 * 18.0)
+                c, s = np.cos(theta), np.sin(theta)
+                Rz = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+                rvec_rot, _ = cv2.Rodrigues(R_true @ Rz)
+                cam.rvec = rvec_rot.reshape(3, 1)
+                cam.current_dart_line = np.array([tail_2d, tip_2d], dtype=np.float32)
+                cam.current_dart_confidence = 0.95
+            elif cid == "cam_fore":
+                # Foreshortened camera saw motion but abstained from emitting a line
+                cam.rvec = rvec.reshape(3, 1)
+                cam.current_dart_line = None
+                cam.current_dart_confidence = 0.0
+            else:
+                cam.rvec = rvec.reshape(3, 1)
+                cam.current_dart_line = np.array([tail_2d, tip_2d], dtype=np.float32)
+                cam.current_dart_confidence = 0.95
+
+        _, sub_scores = bm.subscribe("scores", "test_synthetic_health")
+        self.assertTrue(bm.compute_dart())
+        score = sub_scores.get_nowait()
+        self.assertEqual(score.multiplicity, 1)
+        self.assertEqual(score.section, 20)
+
+        # First outlier throw: consecutive_outliers == 1, not yet suspect
+        statuses_1 = {s.cam_id: s for s in bm.get_camera_statuses()}
+        self.assertFalse(statuses_1["cam_rot"].calibration_suspect)
+        self.assertEqual(statuses_1["cam_rot"].consecutive_outliers, 1)
+
+        # Second consecutive outlier throw: flagged with 4-sector rotation hint
+        self.assertTrue(bm.compute_dart())
+        statuses_2 = {s.cam_id: s for s in bm.get_camera_statuses()}
+        self.assertTrue(statuses_2["cam_rot"].calibration_suspect)
+        self.assertEqual(statuses_2["cam_rot"].consecutive_outliers, 2)
+        self.assertIn("4 sectors", statuses_2["cam_rot"].calibration_warning)
+
+        # Resetting clears calibration health
+        bm.reset_calibration_health("cam_rot")
+        statuses_3 = {s.cam_id: s for s in bm.get_camera_statuses()}
+        self.assertFalse(statuses_3["cam_rot"].calibration_suspect)
+        self.assertEqual(statuses_3["cam_rot"].calibration_warning, "")
 
     def test_detect_motion_bgr_max_diff_and_ema(self):
         bm = BoardManager(self.logger, [0])

@@ -107,11 +107,24 @@ const stateCfg = computed(() => STATE_CONFIG[stateEnum.value] || STATE_CONFIG[Sy
         v-for="cam in effectiveStatus.camera_statuses"
         :key="cam.cam_id"
         class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono"
-        :class="cam.connected ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400' : 'bg-rose-500/10 border border-rose-500/30 text-rose-400'"
-        :title="cam.connected ? `Cam ${cam.cam_id}: ${cam.fps.toFixed(1)} FPS, ${cam.dropped_frames} dropped` : `Cam ${cam.cam_id}: Disconnected`"
+        :class="
+          !cam.connected
+            ? 'bg-rose-500/10 border border-rose-500/30 text-rose-400'
+            : cam.calibration_suspect
+              ? 'bg-amber-500/15 border border-amber-500/50 text-amber-300'
+              : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400'
+        "
+        :title="
+          !cam.connected
+            ? `Cam ${cam.cam_id}: Disconnected`
+            : cam.calibration_suspect
+              ? `Cam ${cam.cam_id}: ${cam.calibration_warning || 'Calibration suspect'} (${cam.fps.toFixed(1)} FPS)`
+              : `Cam ${cam.cam_id}: ${cam.fps.toFixed(1)} FPS, ${cam.dropped_frames} dropped`
+        "
       >
-        <Camera :size="11" />
-        <span>C{{ cam.cam_id }}: {{ cam.connected ? `${cam.fps.toFixed(0)}fps` : 'OFF' }}</span>
+        <AlertTriangle v-if="cam.connected && cam.calibration_suspect" :size="11" />
+        <Camera v-else :size="11" />
+        <span>C{{ cam.cam_id }}: {{ cam.connected ? (cam.calibration_suspect ? 'CAL!' : `${cam.fps.toFixed(0)}fps`) : 'OFF' }}</span>
       </div>
     </div>
 

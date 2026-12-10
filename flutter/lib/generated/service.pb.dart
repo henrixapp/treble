@@ -1205,12 +1205,24 @@ class CameraStatus extends $pb.GeneratedMessage {
     $core.bool? connected,
     $core.double? fps,
     $core.int? droppedFrames,
+    $core.bool? calibrationSuspect,
+    $core.String? calibrationWarning,
+    $core.int? consecutiveOutliers,
+    $core.double? lastReprojectionErrorPx,
   }) {
     final result = CameraStatus._();
     if (camId != null) result.camId = camId;
     if (connected != null) result.connected = connected;
     if (fps != null) result.fps = fps;
     if (droppedFrames != null) result.droppedFrames = droppedFrames;
+    if (calibrationSuspect != null)
+      result.calibrationSuspect = calibrationSuspect;
+    if (calibrationWarning != null)
+      result.calibrationWarning = calibrationWarning;
+    if (consecutiveOutliers != null)
+      result.consecutiveOutliers = consecutiveOutliers;
+    if (lastReprojectionErrorPx != null)
+      result.lastReprojectionErrorPx = lastReprojectionErrorPx;
     return result;
   }
 
@@ -1232,6 +1244,11 @@ class CameraStatus extends $pb.GeneratedMessage {
     ..aOB(2, _omitFieldNames ? '' : 'connected')
     ..aD(3, _omitFieldNames ? '' : 'fps', fieldType: $pb.PbFieldType.OF)
     ..aI(4, _omitFieldNames ? '' : 'droppedFrames')
+    ..aOB(5, _omitFieldNames ? '' : 'calibrationSuspect')
+    ..aOS(6, _omitFieldNames ? '' : 'calibrationWarning')
+    ..aI(7, _omitFieldNames ? '' : 'consecutiveOutliers')
+    ..aD(8, _omitFieldNames ? '' : 'lastReprojectionErrorPx',
+        fieldType: $pb.PbFieldType.OF)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1291,6 +1308,42 @@ class CameraStatus extends $pb.GeneratedMessage {
   $core.bool hasDroppedFrames() => $_has(3);
   @$pb.TagNumber(4)
   void clearDroppedFrames() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get calibrationSuspect => $_getBF(4);
+  @$pb.TagNumber(5)
+  set calibrationSuspect($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasCalibrationSuspect() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearCalibrationSuspect() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get calibrationWarning => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set calibrationWarning($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasCalibrationWarning() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearCalibrationWarning() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get consecutiveOutliers => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set consecutiveOutliers($core.int value) => $_setSignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasConsecutiveOutliers() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearConsecutiveOutliers() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.double get lastReprojectionErrorPx => $_getN(7);
+  @$pb.TagNumber(8)
+  set lastReprojectionErrorPx($core.double value) => $_setFloat(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasLastReprojectionErrorPx() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearLastReprojectionErrorPx() => $_clearField(8);
 }
 
 class DebugImageInfo extends $pb.GeneratedMessage {

@@ -12,9 +12,23 @@ import {
 import { trebleClient } from '../client';
 import {
   Save, RefreshCw, Crosshair, ZoomIn, ZoomOut, Hand, RotateCcw, RotateCw,
-  Keyboard, CheckCircle2, ChevronLeft, ChevronRight, X, Sparkles
+  Keyboard, CheckCircle2, ChevronLeft, ChevronRight, X, Sparkles, AlertTriangle
 } from 'lucide-vue-next';
 import { imageToDataUrl } from '../utils/imageUtils';
+import { useStreamSystemStatus } from '../composables/useStreamSystemStatus';
+import type { CameraStatus } from '../proto/service';
+
+const { status: systemStatus } = useStreamSystemStatus();
+const cameraStatusById = computed<Record<string, CameraStatus>>(() => {
+  const map: Record<string, CameraStatus> = {};
+  for (const cs of systemStatus.value?.camera_statuses ?? []) {
+    map[cs.cam_id] = cs;
+  }
+  return map;
+});
+const selectedCamStatus = computed<CameraStatus | null>(
+  () => cameraStatusById.value[selectedCam.value] ?? null
+);
 
 const selectedCam = ref<string>('1-1.2');
 const availableCameras = ref<{ cam_id: string; dev_path: string }[]>([]);
@@ -1241,7 +1255,7 @@ async function handleSave() {
             class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 focus:outline-none cursor-pointer"
           >
             <option v-for="cam in availableCameras" :key="cam.cam_id" :value="cam.cam_id">
-              Camera {{ cam.cam_id }} {{ cam.dev_path ? `(${cam.dev_path})` : '' }}
+              {{ cameraStatusById[cam.cam_id]?.calibration_suspect ? '⚠ ' : '' }}Camera {{ cam.cam_id }} {{ cam.dev_path ? `(${cam.dev_path})` : '' }}
             </option>
             <option v-if="availableCameras.length === 0" value="1-1.2">Camera 1-1.2</option>
             <option v-if="availableCameras.length === 0" value="1-1.3">Camera 1-1.3</option>
@@ -1255,6 +1269,18 @@ async function handleSave() {
           >
             <RefreshCw :size="16" />
           </button>
+        </div>
+      </div>
+
+      <!-- Calibration Suspect Warning Banner -->
+      <div
+        v-if="selectedCamStatus?.calibration_suspect"
+        class="mb-4 px-4 py-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-2.5"
+      >
+        <AlertTriangle :size="16" class="text-amber-400 shrink-0" />
+        <div class="flex-1">
+          <span class="font-bold text-amber-300">Calibration Warning (Cam {{ selectedCam }}):</span>
+          <span class="ml-1.5">{{ selectedCamStatus.calibration_warning || 'Repeated reprojection outliers detected.' }}</span>
         </div>
       </div>
 
